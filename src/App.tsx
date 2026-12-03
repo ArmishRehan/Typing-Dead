@@ -1,0 +1,29 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { GameCanvas } from './components/GameCanvas';
+import { Hud } from './components/Hud';
+import { Screens } from './components/Screens';
+import { TouchKeyboard } from './components/TouchKeyboard';
+import { attachInput } from './game/input';
+import { useGame } from './game/store';
+
+const Game3D = lazy(() => import('./render3d/Game3D'));
+
+function canRun3D(): boolean {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
+
+export function App() {
+  const [flat, setFlat] = useState(() => !canRun3D());
+  const touch = useGame(s => s.touch), phase = useGame(s => s.phase);
+  useEffect(attachInput, []);
+  return (
+    <div id="app" className={(touch ? 'touch ' : '') + (phase === 'playing' ? 'playing' : '')}>
+      <Hud />
+      <main id="stage">
+        {flat ? <GameCanvas /> : <Suspense fallback={null}><Game3D onFail={() => setFlat(true)} /></Suspense>}
+        <Screens />
+      </main>
+      <TouchKeyboard />
+    </div>
+  );
+}

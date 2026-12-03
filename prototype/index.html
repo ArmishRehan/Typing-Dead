@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1a1c">
+  <meta name="description" content="Zombies are coming. Type their words to shoot them before they reach your fence.">
+  <title>Dead Keys: a zombie typing game</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230e1a1c'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23ff8a3d' stroke-width='3'/><path d='M16 2v9M16 21v9M2 16h9M21 16h9' stroke='%23ff8a3d' stroke-width='3'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="stat"><span>Score</span><b id="hud-score">0</b></div>
+      <div class="stat"><span>Streak</span><b id="hud-mult">x1</b></div>
+      <div class="stat"><span>WPM</span><b id="hud-wpm">0</b></div>
+      <div class="stat"><span>Wave</span><b id="hud-wave">1</b></div>
+      <div class="stat fence"><span>Fence</span><b id="hud-lives" aria-label="Fence strength"></b></div>
+      <button id="btn-mute" class="icon" aria-label="Mute sound">♪</button>
+      <button id="btn-pause" class="icon" aria-label="Pause">II</button>
+    </header>
+
+    <main id="stage">
+      <canvas id="game" aria-label="Zombie field"></canvas>
+
+      <section id="screen-start" class="overlay">
+        <h1>Dead Keys</h1>
+        <p class="lead">Every zombie wears a word. Type it to load your rifle, and the last letter pulls the trigger.</p>
+        <div class="modes" role="group" aria-label="Difficulty">
+          <button data-mode="easy" aria-pressed="false">Easy</button>
+          <button data-mode="normal" aria-pressed="true">Normal</button>
+          <button data-mode="hard" aria-pressed="false">Hard</button>
+        </div>
+        <button id="btn-start" class="primary">Start hunting</button>
+        <p class="hint">Best score: <b id="best">0</b></p>
+        <p class="hint keys"><kbd>Backspace</kbd> fix a letter <kbd>Space</kbd> drop the word <kbd>Esc</kbd> pause</p>
+      </section>
+
+      <section id="screen-pause" class="overlay" hidden>
+        <h2>Paused</h2>
+        <button id="btn-resume" class="primary">Keep hunting</button>
+        <button id="btn-quit" class="ghost">Quit to menu</button>
+      </section>
+
+      <section id="screen-over" class="overlay" hidden>
+        <h2 id="over-title">They got through</h2>
+        <p class="final" id="over-score">0</p>
+        <dl>
+          <div><dt>Speed</dt><dd id="over-wpm"></dd></div>
+          <div><dt>Accuracy</dt><dd id="over-acc"></dd></div>
+          <div><dt>Kills</dt><dd id="over-kills"></dd></div>
+          <div><dt>Best streak</dt><dd id="over-streak"></dd></div>
+          <div><dt>Wave</dt><dd id="over-wave"></dd></div>
+          <div><dt>Best score</dt><dd id="over-best"></dd></div>
+        </dl>
+        <button id="btn-again" class="primary">Hunt again</button>
+        <button id="btn-menu" class="ghost">Back to menu</button>
+      </section>
+    </main>
+
+    <div id="keyboard" aria-label="On-screen keyboard"></div>
+  </div>
+  <script src="words.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+import * as THREE from 'three';
+import type { GameEngine } from '../engine/engine';
+import type { Bullet } from '../engine/types';
+import { useGame } from '../game/store';
+import { damp, stage } from './shared';
+import { drawSplat } from './textures';
+import { bodies, chestOf, headOf } from './Zombies';
+
+interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
+interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
+interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
+
+const v = new THREE.Vector3();
+
+/** Words, typed letters and messages, drawn as page text on top of the 3D picture so they stay sharp. */
+export class WordLayer {
+  private tags = new Map<number, Tag>();
+  private flying: Flying[] = [];
+  private points: Points[] = [];
+  private missTime = 0;
+  private bannerTime = 0;
+  private hurtTime = 0;
+  private readonly loaded: HTMLDivElement;
+  private readonly banner: HTMLDivElement;
+  private readonly hurt: HTMLDivElement;
+  private readonly stop: () => void;
+
+  private readonly host: HTMLElement;
+  private readonly engine: GameEngine;
+
+  constructor(host: HTMLElement, engine: GameEngine) {
+    this.host = host;
+    this.engine = engine;
+    this.loaded = this.add('div', '', 'loaded');
+    this.banner = this.add('div', '', 'banner');
+    this.hurt = this.add('div', '', 'hurt');
+    this.stop = engine.on(e => {
+      if (e.type === 'miss') this.missTime = 0.25;
+      else if (e.type === 'wave') { this.banner.textContent = 'Wave ' + e.wave; this.bannerTime = 1.8; }
+      else if (e.type === 'bite') this.hit();
+      else if (e.type === 'shot') {
+        const b = bodies.get(e.bullet.zombie.id);
+        if (!b) return;
+        const el = this.add('div', 'shot');
+        el.textContent = e.bullet.zombie.word;
+        this.flying.push({ el, bullet: e.bullet, from: stage.muzzle.clone(), to: chestOf(b, new THREE.Vector3()) });
+      } else if (e.type === 'kill') {
+        const b = bodies.get(e.bullet.zombie.id);
+        const el = this.add('div', 'points');
+        el.textContent = '+' + e.bullet.points;
+        this.points.push({ el, at: b ? headOf(b, new THREE.Vector3()) : new THREE.Vector3(0, 1.5, -8), age: 0 });
+      }
+    });
+  }
+
+  private add(tag: 'div', className: string, id?: string): HTMLDivElement {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (id) el.id = id;
+    this.host.append(el);
+    return el;
+  }
+
+  /** Blood on the player's face. */
+  private hit() {
+    this.hurtTime = 1;
+    this.hurt.replaceChildren();
+    if (!useGame.getState().blood) return;
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d')!;
+    for (let i = 0; i < 5; i++) {
+      const edge = Math.random() < 0.5, s = 130 + Math.random() * 190;
+      g.save();
+      g.translate(edge ? Math.random() * 512 : (Math.random() < 0.5 ? 20 : 490), edge ? (Math.random() < 0.5 ? 20 : 490) : Math.random() * 512);
+      g.translate(-s / 2, -s / 2);
+      drawSplat(g, s, Math.floor(Math.random() * 900) + 1, false);
+      g.restore();
+    }
+    this.hurt.append(c);
+  }
+
+  private project(p: THREE.Vector3, camera: THREE.Camera, W: number, H: number): THREE.Vector3 {
+    p.project(camera);
+    return p.set((p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H, p.z);
+  }
+
+  update(dt: number, camera: THREE.Camera, W: number, H: number): void {
+    const { engine } = this, typed = engine.typed, target = engine.target;
+    const live = new Set<number>();
+    const list: Tag[] = [];
+    for (const z of engine.zombies) {
+      const b = bodies.get(z.id);
+      if (!b || z.doomed) continue;
+      live.add(z.id);
+      let t = this.tags.get(z.id);
+      if (!t) {
+        const el = this.add('div', 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
+        el.append(done, rest);
+        t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
+        this.tags.set(z.id, t);
+      }
+      const locked = z === target, done = locked ? typed : '';
+      if (t.shown !== done) { t.done.textContent = done; t.rest.data = z.word.slice(done.length); t.shown = done; }
+      t.el.classList.toggle('locked', locked);
+      t.el.classList.toggle('close', z.p > 0.72);
+      this.project(headOf(b, v), camera, W, H);
+      t.baseX = Math.min(Math.max(v.x - t.w / 2, 4), Math.max(4, W - t.w - 4));
+      t.baseY = Math.min(Math.max(v.y - t.h, 2), H - t.h - 2);
+      t.p = z.p;
+      list.push(t);
+    }
+    for (const [id, t] of this.tags) if (!live.has(id)) { t.el.remove(); this.tags.delete(id); }
+
+    // Closest zombies choose first; others take the nearest free spot.
+    list.sort((a, b) => b.p - a.p);
+    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    for (const t of list) {
+      const free = (x: number, y: number) => x >= 2 && y >= 2 && x + t.w <= W - 2 && y + t.h <= H - 2 &&
+        !boxes.some(b => x < b.x + b.w + 3 && x + t.w + 3 > b.x && y < b.y + b.h + 3 && y + t.h + 3 > b.y);
+      let sx = t.baseX, sy = t.baseY, found = false;
+      for (const dx of [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) for (const dy of [0, -0.5, -1, -1.5, -2, -3, 0.5, 1, 1.5, 2]) {
+        if (!found && free(t.baseX + dx * t.w, t.baseY + dy * (t.h + 4))) { sx = t.baseX + dx * t.w; sy = t.baseY + dy * (t.h + 4); found = true; }
+      }
+      boxes.push({ x: sx, y: sy, w: t.w, h: t.h });
+      const k = damp(22, dt || 0.016);
+      t.slide += (sx - t.baseX - t.slide) * k;
+      t.lift += (sy - t.baseY - t.lift) * k;
+      t.el.style.transform = `translate(${(t.baseX + t.slide).toFixed(1)}px,${(t.baseY + t.lift).toFixed(1)}px)`;
+    }
+
+    // The word itself is the bullet.
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const f = this.flying[i]!, k = Math.min(1, f.bullet.t);
+      if (f.bullet.t >= 1) { f.el.remove(); this.flying.splice(i, 1); continue; }
+      const a = this.project(v.copy(f.from), camera, W, H), ax = a.x, ay = a.y;
+      const b = this.project(v.copy(f.to), camera, W, H);
+      let angle = Math.atan2(b.y - ay, b.x - ax);
+      if (Math.abs(angle) > Math.PI / 2) angle += Math.PI;
+      const x = ax + (b.x - ax) * k, y = ay + (b.y - ay) * k;
+      f.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${angle}rad) scale(${1.3 - k * 0.6})`;
+    }
+    for (let i = this.points.length - 1; i >= 0; i--) {
+      const p = this.points[i]!;
+      p.age += dt;
+      if (p.age > 1) { p.el.remove(); this.points.splice(i, 1); continue; }
+      this.project(v.copy(p.at), camera, W, H);
+      p.el.style.transform = `translate(${Math.min(Math.max(v.x, 40), W - 40)}px,${v.y - p.age * 40}px) translate(-50%,-50%)`;
+      p.el.style.opacity = String(Math.min(1, (1 - p.age) * 2));
+    }
+
+    this.missTime = Math.max(0, this.missTime - dt);
+    this.bannerTime = Math.max(0, this.bannerTime - dt);
+    this.hurtTime = Math.max(0, this.hurtTime - dt * 0.6);
+    const text = typed || (this.missTime > 0 ? '?' : '');
+    if (this.loaded.textContent !== text) this.loaded.textContent = text;
+    this.loaded.classList.toggle('miss', this.missTime > 0);
+    this.banner.classList.toggle('on', this.bannerTime > 0 && useGame.getState().phase === 'playing');
+    this.hurt.style.opacity = String(this.hurtTime);
+  }
+
+  destroy(): void {
+    this.stop();
+    this.host.replaceChildren();
+  }
+}

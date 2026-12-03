@@ -1,0 +1,26 @@
+import type { Kind, KindName, Mode, ModeName } from './types';
+
+/** Tuning. Change these to rebalance the game. */
+export const CONFIG = {
+  lives: 5,
+  /** Clean kills needed for each +1 multiplier. */
+  killsPerMultiplier: 4,
+  maxMultiplier: 8,
+  pointsPerLetter: 10,
+  /** Seconds for the word-bullet to reach its zombie. */
+  bulletTime: 0.16,
+  maxAlive: 12,
+} as const;
+
+/** cross: seconds a walker takes to reach the fence. gap: seconds between spawns. */
+export const MODES: Record<ModeName, Mode> = {
+  easy: { cross: 17, gap: 3.0, score: 0.8 },
+  normal: { cross: 13, gap: 2.3, score: 1 },
+  hard: { cross: 10, gap: 1.7, score: 1.5 },
+};
+
+export const KINDS: Record<KindName, Kind> = {
+  walker: { name: 'walker', pool: 'medium', speed: 1, damage: 1 },
+  runner: { name: 'runner', pool: 'short', speed: 1.35, damage: 1 },
+  brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
+};

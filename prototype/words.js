@@ -1,0 +1,21 @@
+// Word pools. Lowercase a-z only. Edit freely.
+const WORDS = {
+  short: `axe bat bite bone claw cold crow dark dawn dead door dusk fang fear fire fog gate
+    gore grim grip gun hide howl hunt iron jaw kill king lamp limb lock loot maze mist moan
+    moon mud nail neck nest oak odd owl pit prey quit rage rat raw rise rot run rust scar
+    skin slay snap soil team tomb trap urn vein vile walk warn web wild wolf yard yell zone`.split(/\s+/),
+  medium: `alarm ambush attack bandit barrel basic beacon blood border branch breath bullet bunker
+    candle carve casket chain choke coffin corpse creep cursed danger decay demon escape fever
+    flame flesh forest ghost ghoul grave groan hammer haunt hollow horde hunter infect insane
+    jacket jungle killer knife ladder lantern lurker marrow mutant night orphan panic plague
+    poison quake rabid ranger reload rescue rifle rotten savage scream shadow shovel signal
+    silent skull spine stalk swamp target terror throat torch undead unholy vault venom victim
+    virus voodoo weapon wither wound yellow zombie`.split(/\s+/),
+  long: `abandoned adrenaline ammunition apocalypse barricade bloodshot butcher catacomb cemetery
+    chainsaw contagion creature crossbow darkness desperate doomsday epidemic evacuate explosion
+    flashlight forbidden frightened graveyard gunpowder headstone horrible infection junkyard
+    lumbering massacre midnight moonlight mortuary nightfall nightmare outbreak pandemic paralyzed
+    quarantine ravenous relentless sanctuary scavenger shotgun shuffling skeleton slaughter
+    stronghold survivor tombstone treacherous underground unstoppable vengeance wasteland
+    werewolf wilderness`.split(/\s+/),
+};
