@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { Hud } from './components/Hud';
@@ -24,6 +25,7 @@ export function App() {
         <Screens />
       </main>
       <TouchKeyboard />
+      <Analytics />
     </div>
   );
 }
