@@ -2,11 +2,11 @@ import { useGLTF } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { connectEvents } from '../game/events';
-import { useGame } from '../game/store';
+import { useGame, type Quality } from '../game/store';
 import { applyMaterials } from './cheap';
 import { Blood } from './Blood';
 import { Hunter } from './Hunter';
@@ -109,27 +109,35 @@ function Overlay({ engine, host }: { engine: GameEngine; host: React.RefObject<H
   return null;
 }
 
+/** The sharpest picture this quality level allows on this screen. */
+function bestDpr(quality: Quality, width: number, height: number): number {
+  const q = SETTINGS[quality];
+  return Math.min(devicePixelRatio || 1, q.dpr, Math.sqrt(q.pixels / Math.max(1, width * height)));
+}
+
 /** Lowers sharpness first, then whole quality levels, when the game cannot keep up. */
-function SpeedWatch() {
-  const setDpr = useThree(s => s.setDpr);
+function SpeedWatch({ setDpr }: { setDpr(dpr: number): void }) {
+  const size = useThree(s => s.size);
   const quality = useGame(s => s.quality), auto = useGame(s => s.qualityChoice === 'auto');
   const watch = useRef({ frames: 0, time: 0, dpr: 1, slow: 0 });
   useEffect(() => {
-    const dpr = Math.min(devicePixelRatio || 1, SETTINGS[quality].dpr);
+    const dpr = bestDpr(quality, size.width, size.height);
     watch.current = { frames: 0, time: 0, dpr, slow: 0 };
     setDpr(dpr);
-  }, [quality, setDpr]);
+  }, [quality, size.width, size.height, setDpr]);
   useFrame((_, dt) => {
     const w = watch.current;
     if (!auto || dt > 0.25 || useGame.getState().phase !== 'playing') return;
     w.frames++; w.time += dt;
-    if (w.time < 2) return;
+    if (w.time < 1.5) return;
     const fps = w.frames / w.time;
     w.frames = w.time = 0;
-    w.slow = fps < 38 ? w.slow + 1 : 0;
-    if (!w.slow) return;
-    if (w.dpr > 0.8) { w.dpr = Math.max(0.75, w.dpr - 0.3); setDpr(w.dpr); }
-    else if (w.slow >= 2) useGame.getState().lowerQuality();
+    w.slow = fps < 48 ? w.slow + 1 : 0;
+    if (w.slow < 2) return;   // one slow moment is not enough
+    w.slow = 0;
+    const floor = bestDpr(quality, size.width, size.height) * 0.65;
+    if (quality !== 'low') useGame.getState().lowerQuality();
+    else if (w.dpr > floor) { w.dpr = Math.max(floor, w.dpr * 0.85); setDpr(w.dpr); }
   });
   return null;
 }
@@ -164,15 +172,16 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
 export default function Game3D({ onFail }: { onFail(): void }) {
   const engine = useGame(s => s.engine), quality = useGame(s => s.quality);
   const host = useRef<HTMLDivElement>(null);
+  const [dpr, setDpr] = useState(1);
   return (
     <Guard onFail={onFail}>
       <div id="stage3d">
         <Canvas
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={Math.min(devicePixelRatio || 1, SETTINGS[quality].dpr)}
+          dpr={dpr}
           gl={{ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false }}
           camera={{ fov: 45, near: 0.05, far: 120, position: [-1.15, 1.5, -1.75] }}
-          onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = import.meta.env.DEV; }}
+          onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = false; }}
         >
           <Suspense fallback={null}>
             <Director engine={engine} />
@@ -181,7 +190,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Zombies engine={engine} />
             <Blood />
             <Overlay engine={engine} host={host} />
-            <SpeedWatch />
+            <SpeedWatch setDpr={setDpr} />
             <Effects />
           </Suspense>
         </Canvas>

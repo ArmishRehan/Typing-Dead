@@ -87,6 +87,31 @@ test('switches view, kills in both views, and can turn blood off', async ({ page
   expect(await state(page, s => s.view)).toBe('third');
 });
 
+test('a long game stays clean: bodies are removed and never stretch', async ({ page, hasTouch }) => {
+  await begin(page, hasTouch);
+  await page.evaluate(() => {
+    const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
+    engine.lives = 1e6;
+    setInterval(() => {
+      const z = engine.target ?? engine.match('');
+      if (z && z.p > 0.1) engine.type(z.word[engine.typed.length]);
+    }, 40);
+  });
+  await page.waitForTimeout(50_000);
+  const r = await page.evaluate(() => {
+    const { scene } = (window as any).stage3d;
+    let skinned = 0, worst = 0;
+    scene.traverse((o: any) => {
+      if (o.isSkinnedMesh) skinned++;
+      if (o.isBone) worst = Math.max(worst, Math.abs(o.quaternion.length() - 1));
+    });
+    return { skinned, worst, kills: (window as any).deadKeys.getState().engine.kills };
+  });
+  expect(r.kills).toBeGreaterThan(15);
+  expect(r.worst).toBeLessThan(0.001);
+  expect(r.skinned).toBeLessThan(60);   // 3 parts each: hunter, living zombies and a few bodies
+});
+
 test('falls back to the flat version when 3D is not available', async ({ page, hasTouch }) => {
   await page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext;

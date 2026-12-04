@@ -19,6 +19,28 @@ const STYLE: Record<KindName, { bodies: number[]; walks: { clip: string; pace: n
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
 };
 const FALL_TIME = 0.75;
+/** Seconds a body stays before it sinks into the mud. */
+const BODY_TIME = 4;
+/** Every bone the code below bends. */
+const POSED = ['L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Hand', 'R_Hand', 'Head', 'Spine1', 'L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'];
+
+/** Plays the recorded walk from where it was, without anything added on top. */
+function animate(b: Body, dt: number): void {
+  for (const [bone, rot] of b.base) bone.quaternion.copy(rot);
+  b.mixer.update(dt);
+  for (const [bone, rot] of b.base) rot.copy(bone.quaternion);
+}
+const nothing = () => {};
+/** A body at rest costs almost nothing: its bones are not worked out again until it moves. */
+function freeze(b: Body, on: boolean): void {
+  if (b.frozen === on) return;
+  b.frozen = on;
+  if (on) b.root.updateMatrixWorld(true);
+  for (const o of [b.root, ...b.skeletons] as { updateMatrixWorld?: unknown; update?: unknown }[]) {
+    const key = o === b.root ? 'updateMatrixWorld' : 'update';
+    if (on) { if (key === 'update') (o as THREE.Skeleton).update(); o[key] = nothing; } else delete o[key];
+  }
+}
 
 export interface Body {
   zombie: Zombie | null;
@@ -30,8 +52,8 @@ export interface Body {
   scale: number;
   phase: number;
   walkSpeed: number;
-  /** Walking, jumping at the fence, or falling dead. */
-  mode: 'walk' | 'lunge' | 'fall';
+  /** Walking, jumping at the fence, falling dead, lying still, sinking away. */
+  mode: 'walk' | 'lunge' | 'fall' | 'rest' | 'sink';
   t: number;
   forwardFall: boolean;
   side: number;
@@ -39,6 +61,10 @@ export interface Body {
   pooled: boolean;
   /** Animation time not shown yet. */
   owed: number;
+  /** Rotations before the zombie look is added, so it is never added twice. */
+  base: [THREE.Object3D, THREE.Quaternion][];
+  skeletons: THREE.Skeleton[];
+  frozen: boolean;
 }
 
 /** Read by the word tags. */
@@ -88,7 +114,11 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     const mixer = new THREE.AnimationMixer(inner);
     const actions: Body['actions'] = {};
     for (const [name, c] of Object.entries(clips)) actions[name] = mixer.clipAction(c);
-    return { zombie: null, root, bones: findBones(inner), mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0 };
+    const bones = findBones(inner);
+    const base = POSED.map(n => [bones[n]!, bones[n]!.quaternion.clone()] as [THREE.Object3D, THREE.Quaternion]);
+    const skeletons = new Set<THREE.Skeleton>();
+    inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
+    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0 };
   }
   function take(z: Zombie): Body {
     const style = STYLE[z.kind.name];
@@ -101,7 +131,9 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     b.scale = style.scale * rand(0.95, 1.05);
     b.phase = rand(0, 6); b.side = Math.random() < 0.5 ? -1 : 1; b.forwardFall = Math.random() < 0.35;
     b.walkSpeed = (z.speed * (END_Z - START_Z)) / walk.pace / b.scale;
+    freeze(b, false);
     b.mixer.stopAllAction();
+    for (const [bone, rot] of b.base) rot.copy(bone.quaternion);
     const a = b.actions[walk.clip]!;
     a.reset().play();
     a.time = rand(0, a.getClip().duration);
@@ -117,6 +149,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     dead.current.push(b);
   }
   function release(b: Body) {
+    freeze(b, false);
     b.root.removeFromParent();
     b.wound?.removeFromParent(); b.wound = null;
     pool.current.push(b);
@@ -175,7 +208,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
       // On "low", far zombies move their limbs every second frame. Nobody can see the difference.
       b.owed += z.doomed ? dt * 0.2 : dt * b.walkSpeed;
       if (cheap && z.p < 0.45 && (tick.current + z.id) % 2) continue;
-      b.mixer.update(b.owed);
+      animate(b, b.owed);
       b.owed = 0;
       pose(b, Math.min(1, Math.max(0, (z.p - 0.35) / 0.4)));
     }
@@ -183,9 +216,15 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     for (let i = dead.current.length - 1; i >= 0; i--) {
       const b = dead.current[i]!;
       b.t += dt;
-      if (b.mode === 'lunge') lunge(b, dt); else fall(b, dt);
+      if (b.mode === 'lunge') { lunge(b, dt); continue; }
+      if (b.mode === 'fall') {
+        fall(b, dt);
+        if (b.t > FALL_TIME + 0.1) { b.mode = 'rest'; freeze(b, true); }
+        continue;
+      }
       const tooMany = dead.current.length - i > keep;
-      if (b.mode === 'fall' && (b.t > 14 || (tooMany && b.t > 2))) b.root.position.y -= dt * 0.5;
+      if (b.mode === 'rest' && (b.t > BODY_TIME || tooMany)) { b.mode = 'sink'; freeze(b, false); }
+      if (b.mode === 'sink') b.root.position.y -= dt * 0.8;
       if (b.root.position.y < -0.6) { dead.current.splice(i, 1); release(b); }
     }
   }, -2);
@@ -210,7 +249,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
   }
 
   function lunge(b: Body, dt: number) {
-    b.mixer.update(dt * 1.4);
+    animate(b, dt * 1.4);
     pose(b, 1);
     const k = Math.sin(Math.min(1, b.t / 0.45) * Math.PI);
     b.root.position.z = END_Z + k * 0.35;
@@ -225,12 +264,12 @@ export function Zombies({ engine }: { engine: GameEngine }) {
   /** Falls like a cut-down body: jerks from the hit, knees give, then drops with a small bounce. */
   function fall(b: Body, dt: number) {
     const k = Math.min(1, b.t / FALL_TIME);
-    b.mixer.update(dt * Math.max(0, 0.5 - k));
+    animate(b, dt * Math.max(0, 0.5 - k));
     const drop = k < 0.82 ? (k / 0.82) ** 2 : 1 - Math.sin(((k - 0.82) / 0.18) * Math.PI) * 0.04;
     const dir = b.forwardFall ? 1 : -1;
     b.root.rotation.x = dir * drop * 1.5;
     b.root.rotation.z = b.side * drop * 0.16;
-    if (b.root.position.y > -0.05 || b.t < 2) b.root.position.y = drop * 0.12;
+    b.root.position.y = drop * 0.12;
     if (b.t < FALL_TIME) b.root.position.z -= dt * (b.forwardFall ? 0.1 : 1.1) * (1 - k);
     const jerk = Math.max(0, 1 - b.t / 0.3);
     turnAround(b.bones.Spine1!, X, -dir * 0.1 - jerk * 0.55);

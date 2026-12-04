@@ -38,7 +38,7 @@ function Menu() {
   const { start, setMode } = useGame.getState();
   return (
     <section className="overlay menu">
-      <h1>Dead Keys</h1>
+      <h1>Typing Dead</h1>
       <p className="lead">Every zombie wears a word. Type it to load your rifle, and the last letter pulls the trigger.</p>
       <div className="modes" role="group" aria-label="Difficulty">
         {MODE_LABELS.map(([m, label]) => <button key={m} aria-pressed={m === mode} onClick={() => setMode(m)}>{label}</button>)}

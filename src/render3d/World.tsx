@@ -34,10 +34,10 @@ function useSurface(name: string, repeatX: number, repeatY: number) {
 
 const skyMaterial = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { time: { value: 0 }, low: { value: new THREE.Color(FOG) } },
+  uniforms: { low: { value: new THREE.Color(FOG) } },
   vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `
-    varying vec3 d; uniform float time; uniform vec3 low;
+    varying vec3 d; uniform vec3 low;
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
@@ -48,7 +48,7 @@ const skyMaterial = new THREE.ShaderMaterial({
       float m = dot(v, moonDir);
       vec3 col = mix(low, vec3(.008, .016, .03), smoothstep(.0, .5, v.y));
       vec2 p = v.xz / max(v.y + .22, .08);
-      float c = smoothstep(.36, .8, fbm(p * 1.5 + time * .012));
+      float c = smoothstep(.36, .8, fbm(p * 1.5));
       col += vec3(.16, .21, .26) * c * smoothstep(.02, .3, v.y) * (.18 + .95 * pow(max(m, 0.), 10.));
       col += vec3(.5, .6, .68) * pow(max(m, 0.), 90.) * .5;
       float disc = smoothstep(.99875, .9991, m);
@@ -60,27 +60,30 @@ const skyMaterial = new THREE.ShaderMaterial({
     }`,
 });
 
-function Sky() {
+/** The sky is painted once into a picture. Painting it every frame is too slow for weak graphics chips. */
+function Sky({ size }: { size: number }) {
   const { gl, scene } = useThree();
   useEffect(() => {
-    // Reflections for the rifle and wet ground, made from the sky itself.
-    const pmrem = new THREE.PMREMGenerator(gl);
     const little = new THREE.Scene();
-    little.add(new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), skyMaterial));
-    const target = pmrem.fromScene(little, 0.02);
-    scene.environment = target.texture;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), skyMaterial);
+    little.add(dome);
+    const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
+    new THREE.CubeCamera(0.1, 20, cube).update(gl, little);
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const light = pmrem.fromScene(little, 0.02);   // reflections for the rifle and wet ground
+    pmrem.dispose(); dome.geometry.dispose();
+    scene.environment = light.texture;
     scene.environmentIntensity = 0.9;
-    scene.fog = new THREE.FogExp2(FOG, 0.046);
-    scene.background = new THREE.Color(FOG);
-    return () => { scene.environment = null; target.dispose(); pmrem.dispose(); };
-  }, [gl, scene]);
-  useFrame(() => { skyMaterial.uniforms.time!.value = stage.time; });
-  return <mesh material={skyMaterial} renderOrder={5} frustumCulled={false}><sphereGeometry args={[90, 32, 20]} /></mesh>;
+    scene.background = cube.texture;
+    return () => { scene.environment = scene.background = null; light.dispose(); cube.dispose(); };
+  }, [gl, scene, size]);
+  useEffect(() => { scene.fog = new THREE.FogExp2(FOG, 0.046); return () => { scene.fog = null; }; }, [scene]);
+  return null;
 }
 
 /* ----- lights ----- */
 
-function Lights({ shadow }: { shadow: number }) {
+function Lights({ shadow, low }: { shadow: number; low: boolean }) {
   const torch = useRef<THREE.SpotLight>(null), lamp = useRef<THREE.PointLight>(null), flash = useRef<THREE.PointLight>(null);
   useFrame(() => {
     const t = torch.current!;
@@ -92,19 +95,21 @@ function Lights({ shadow }: { shadow: number }) {
     const menu = useGame.getState().phase === 'menu';
     if (menu) lamp.current!.position.set(2.4, 2.1, 4.3); else lamp.current!.position.set(-1.75, 1.45, FENCE_Z + 0.1);
     lamp.current!.intensity = (menu ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
-    flash.current!.position.copy(stage.muzzle);
-    flash.current!.intensity = stage.flash * 60;
+    if (flash.current) {
+      flash.current.position.copy(stage.muzzle);
+      flash.current.intensity = stage.flash * 60;
+    } else t.intensity = 9 + stage.flash * 14;
   });
   return (
     <>
-      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} />
+      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={low ? 6.5 : 1.15} />
       <directionalLight key={shadow} position={[7, 11, -16]} intensity={1.5} color="#a9c7e6" castShadow={shadow > 0}
         shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={12} shadow-camera-bottom={-16}
         shadow-camera-near={1} shadow-camera-far={50} shadow-bias={-0.0006} shadow-normalBias={0.03} />
       <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
       <pointLight ref={lamp} position={[-1.75, 1.45, FENCE_Z + 0.1]} color="#ff9a4a" distance={12} decay={1.6} />
-      <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />
-      <directionalLight position={[-3, 6, 10]} intensity={0.85} color="#b4c0c8" />
+      {!low && <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />}
+      {!low && <directionalLight position={[-3, 6, 10]} intensity={0.85} color="#b4c0c8" />}
     </>
   );
 }
@@ -385,8 +390,8 @@ export function World() {
   const q = SETTINGS[quality];
   return (
     <>
-      <Sky />
-      <Lights shadow={q.shadow} />
+      <Sky size={quality === 'high' ? 1024 : 768} />
+      <Lights shadow={q.shadow} low={quality === 'low'} />
       <Ground />
       <Trees count={q.trees} />
       <Plants ferns={q.ferns} grass={q.grass} />

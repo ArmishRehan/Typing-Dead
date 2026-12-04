@@ -5,7 +5,7 @@ import { useGame } from '../game/store';
 import { rand, SETTINGS } from './shared';
 import { droplet, pool as poolTexture, softDot, splat } from './textures';
 
-const MAX_DROPS = 420, MAX_MIST = 36, SPLATS = 3, PER_SPLAT = 60, MAX_POOLS = 14;
+const MAX_DROPS = 420, MAX_MIST = 36, SPLATS = 3, PER_SPLAT = 22, MAX_POOLS = 8;
 
 interface Drop { p: THREE.Vector3; v: THREE.Vector3; size: number; life: number; stains: boolean }
 interface Puff { p: THREE.Vector3; v: THREE.Vector3; age: number; life: number; size: number }
@@ -85,7 +85,7 @@ export function Blood() {
       if (d.p.y <= 0.02 || d.life <= 0) {
         if (d.stains && d.p.y <= 0.02) {
           if (stains.length >= SPLATS * PER_SPLAT) stains.shift();
-          stains.push({ p: d.p.clone(), size: d.size * rand(7, 16), turn: rand(0, 6.28) });
+          stains.push({ p: d.p.clone(), size: d.size * rand(5, 11), turn: rand(0, 6.28) });
           stainsChanged = true;
         }
         drops.splice(i, 1);
@@ -131,11 +131,12 @@ export function Blood() {
     }
 
     const pm = poolRef.current!;
+    while (pools.length && pools[0]!.age > 16) pools.shift();
     pm.count = pools.length;
     pools.forEach((p, i) => {
       p.age += dt;
-      const k = 1 - Math.exp(-p.age * 0.8);
-      o.position.set(p.p.x, 0.026 + i * 0.001, p.p.z); o.rotation.set(-Math.PI / 2, 0, p.turn); o.scale.setScalar(0.2 + p.size * k);
+      const k = (1 - Math.exp(-p.age * 0.8)) * Math.min(1, Math.max(0, (16 - p.age) / 4));   // soaks into the mud at the end
+      o.position.set(p.p.x, 0.026 + i * 0.001, p.p.z); o.rotation.set(-Math.PI / 2, 0, p.turn); o.scale.setScalar(0.001 + p.size * k);
       o.updateMatrix(); pm.setMatrixAt(i, o.matrix);
     });
     if (pm.count) pm.instanceMatrix.needsUpdate = true;

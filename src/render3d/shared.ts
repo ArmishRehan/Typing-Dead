@@ -8,13 +8,13 @@ export const START_Z = -15.5;
 export const END_Z = -2.75;
 
 export interface Settings {
-  dpr: number; shadow: number; trees: number; ferns: number; grass: number; rain: number;
+  dpr: number; pixels: number; shadow: number; trees: number; ferns: number; grass: number; rain: number;
   mist: number; effects: 0 | 1 | 2; bloodDrops: number; corpses: number;
 }
 export const SETTINGS: Record<Quality, Settings> = {
-  low: { dpr: 1, shadow: 0, trees: 34, ferns: 26, grass: 500, rain: 260, mist: 3, effects: 0, bloodDrops: 22, corpses: 3 },
-  medium: { dpr: 1.4, shadow: 1024, trees: 54, ferns: 60, grass: 1400, rain: 600, mist: 6, effects: 1, bloodDrops: 40, corpses: 5 },
-  high: { dpr: 1.75, shadow: 2048, trees: 80, ferns: 110, grass: 3000, rain: 1100, mist: 9, effects: 2, bloodDrops: 70, corpses: 8 },
+  low: { dpr: 1.15, pixels: 0.72e6, shadow: 0, trees: 34, ferns: 26, grass: 500, rain: 260, mist: 2, effects: 0, bloodDrops: 22, corpses: 3 },
+  medium: { dpr: 1.5, pixels: 1.2e6, shadow: 1024, trees: 54, ferns: 60, grass: 1400, rain: 600, mist: 6, effects: 1, bloodDrops: 40, corpses: 5 },
+  high: { dpr: 2, pixels: 2.4e6, shadow: 2048, trees: 80, ferns: 110, grass: 3000, rain: 1100, mist: 9, effects: 2, bloodDrops: 70, corpses: 8 },
 };
 
 /** Values the parts of the scene share every frame, without going through React. */

@@ -1,5 +1,5 @@
 {
-  "name": "dead-keys",
+  "name": "typing-dead",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -8,6 +8,7 @@
     "dev:phone": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "play": "vite build && vite preview --host --open",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test"

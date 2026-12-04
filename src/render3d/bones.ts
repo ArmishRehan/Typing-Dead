@@ -22,7 +22,7 @@ function worldRotation(o: THREE.Object3D, out: THREE.Quaternion): THREE.Quaterni
 /** Sets a bone's rotation in world space. weight 0 keeps it as it is, 1 moves it fully. */
 export function setWorld(bone: THREE.Object3D, world: THREE.Quaternion, weight = 1): void {
   worldRotation(bone.parent!, parentQ);
-  parentQ.invert().multiply(world);
+  parentQ.normalize().invert().multiply(world).normalize();
   if (weight >= 1) bone.quaternion.copy(parentQ); else bone.quaternion.slerp(parentQ, weight);
 }
 

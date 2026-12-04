@@ -1,4 +1,4 @@
-# Dead Keys: roadmap
+# Typing Dead: roadmap
 
 From a typing prototype to a 3D story game with accounts, cloud saves and 10 levels.
 A milestone is finished only when every "Done when" line is true. Each one ends with something playable.
