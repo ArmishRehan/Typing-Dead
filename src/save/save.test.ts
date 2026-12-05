@@ -39,10 +39,10 @@ describe('merging saves', () => {
     for (const r of results) expect(same(r, results[0]!)).toBe(true);
   });
 
-  it('does not lose a game played on a device while offline', () => {
-    const cloud = merge(laptop(), phone());
-    const offline = addRun(cloud, 'phone', run);   // the phone plays on without a connection
-    const laptopMeanwhile = addRun(cloud, 'laptop', run);
+  it('does not lose games played on two devices between save codes', () => {
+    const both = merge(laptop(), phone());
+    const offline = addRun(both, 'phone', run);   // each device plays on by itself
+    const laptopMeanwhile = addRun(both, 'laptop', run);
     expect(totals(merge(offline, laptopMeanwhile)).games).toBe(5);
   });
 });
@@ -71,7 +71,7 @@ describe('reading saves', () => {
 });
 
 describe('the save on this device', () => {
-  it('moves saves from before accounts into the new save, once', async () => {
+  it('moves saves from before save codes into the new save, once', async () => {
     const store = new Map<string, string>(Object.entries({
       'deadkeys.progress': JSON.stringify({ cabin: { stars: 2, best: 700 } }),
       'deadkeys.best': '4321', 'deadkeys.mode': 'hard', 'deadkeys.view': 'third', 'deadkeys.blood': '0', 'deadkeys.muted': '1',
@@ -85,14 +85,41 @@ describe('the save on this device', () => {
     expect(s.endlessBest).toBe(4321);
     expect(s.settings).toMatchObject({ mode: 'hard', view: 'third', blood: false });
     expect([...store.keys()].sort()).toEqual(['deadkeys.device', 'deadkeys.muted', 'deadkeys.save']);
-    expect(local.owner()).toBe(null);
 
     const device = local.device();
-    local.setOwner('someone');
     local.reset();
     expect(local.get()).toEqual(emptySave());
-    expect(local.owner()).toBe(null);
-    expect(local.device()).not.toBe(device);   // new counts, so the old account's counts are not reused
+    expect(local.device()).not.toBe(device);   // counts start again from zero on this device
     vi.unstubAllGlobals();
+  });
+});
+
+describe('save codes', () => {
+  it('carry a whole save, and survive being broken into lines', async () => {
+    const { encodeSave, decodeSave } = await import('./code');
+    const save = merge(laptop(), phone());
+    const code = await encodeSave(save);
+    expect(code).toMatch(/^TD1\.[A-Za-z0-9_-]+$/);
+    expect(code.length).toBeLessThan(1000);
+    expect(await decodeSave(code)).toEqual(save);
+    const wrapped = '  ' + code.match(/.{1,40}/g)!.join('\n') + '\n';
+    expect(await decodeSave(wrapped)).toEqual(save);
+  });
+
+  it('turn away anything that is not a whole code', async () => {
+    const { encodeSave, decodeSave } = await import('./code');
+    const code = await encodeSave(laptop());
+    await expect(decodeSave('hello')).rejects.toThrow(/not a Typing Dead save code/);
+    await expect(decodeSave(code.slice(0, code.length / 2))).rejects.toThrow(/damaged or cut short/);
+    await expect(decodeSave('TD1.' + 'x'.repeat(40))).rejects.toThrow(/damaged or cut short/);
+  });
+
+  it('loading one twice, or an old one, loses nothing', async () => {
+    const { encodeSave, decodeSave } = await import('./code');
+    const old = await encodeSave(laptop());
+    const now = addRun(merge(laptop(), phone()), 'phone', run);
+    const once = merge(now, await decodeSave(old));
+    expect(same(merge(once, await decodeSave(old)), once)).toBe(true);
+    expect(totals(once)).toEqual(totals(now));
   });
 });

@@ -11,7 +11,7 @@ A milestone is finished only when every "Done when" line is true. Each one ends 
 | 3D | Three.js with React Three Fiber and drei | Real models, lights, shadows and fog in the browser |
 | Screen effects | react-postprocessing | Film grain, bloom, vignette |
 | Game state | Zustand, plus a game engine in plain TypeScript | Engine can be tested without graphics |
-| Accounts and saves | Supabase (login and Postgres database) | Google and email login; each player can only read and write their own save |
+| Saves | Local storage, plus save codes between devices | No accounts or server to run; nothing to pay for or pause |
 | Sound | Howler | Positional zombie sounds, music, radio voice |
 | Tests | Vitest, Playwright | Scoring and save logic; full level playthroughs |
 | Hosting | Vercel | Automatic deploy from GitHub |
@@ -84,20 +84,20 @@ Reloading from the Cabin row moved to M7, where weapons change how typing works.
 
 **Done when:** three levels play start to finish and a fourth can be added with one data file and its scenery.
 
-### M4. Accounts and saves
+### M4. Saves
 
-**Status:** built and tested on 2026-12-05 against a stand-in server. Still open: your Supabase project and
-Google sign-in (steps in `supabase/README.md`), then `npm run check:saves` against it and a real laptop-to-phone try.
-Sound and graphics quality stay with each device on purpose; difficulty, view and blood follow the player.
-Upgrades have a place in the save, filled in by M7. "Offline" means a dropped connection mid-session; opening
-the game with no connection at all needs an offline cache, which fits M10's speed work.
+**Status:** built and tested on 2026-12-05. Changed from the plan: no accounts for now. Supabase was set up and
+passed its security checks, then dropped as too much setup and upkeep for this stage (free projects pause when
+unused). Progress saves on each device by itself; a save code moves it to another device or keeps a backup.
+Accounts can come back later if real players need automatic syncing; the save format already merges safely.
 
-- Play as guest, or sign in with Google or email
-- Save unlocked levels, stars, upgrades, settings and lifetime stats
-- Guest progress moves into the account at sign-in; works offline and syncs later
-- Delete-account option and privacy page
+- Progress saves on the device automatically: unlocked levels, stars, scores, upgrades (filled in by M7), settings and lifetime stats
+- Save code: copy or share it on one device, paste it on another. Loading merges, so an old code never wipes newer progress
+- Sound and graphics quality stay with each device; difficulty, view and blood travel in the save code
+- Erase-progress option and privacy page
 
-**Done when:** you can start on a laptop and continue on a phone, and one player cannot read or change another's save.
+**Done when:** you can start on a laptop and continue on a phone. *(Met with a save code; tested in `e2e/save.spec.ts`.)*
+Nothing is stored on a server, so no player can read or change another's save.
 
 ### M5. Story presentation
 - Intro, scenes between levels, Kai's radio messages with subtitles
@@ -140,7 +140,7 @@ the game with no connection at all needs an offline cache, which fits M10's spee
 
 - **Realism:** this can look like a good indie 3D game, not like a big console game. It must run in a phone browser.
 - **3D models:** quality depends on ready-made models and animations, mostly free. Every licence is checked and credited. Some licences do not allow the model files in a public GitHub repository.
-- **Accounts:** you will need your own Supabase, Google Cloud, GitHub and Vercel accounts. Free plans should be enough to start, but free Supabase projects can pause when unused, so check this before sharing the portfolio link.
+- **Accounts:** you need your own GitHub and Vercel accounts. Player accounts are left out for now; M9's server-checked leaderboards will need a server again, so that milestone decides how.
 
 ## Your ideas
 

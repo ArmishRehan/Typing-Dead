@@ -16,7 +16,7 @@ export function attachInput(): () => void {
     const game = useGame.getState();
     if (e.key === 'Escape') {
       if (e.repeat) return;
-      if (game.phase === 'account') { game.toMenu(); return; }
+      if (game.phase === 'save') { game.toMenu(); return; }
       if (game.phase === 'paused') game.resume(); else game.pause();
       return;
     }

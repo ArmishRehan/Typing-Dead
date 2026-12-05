@@ -1,6 +1,6 @@
 import { emptySave, merge, sanitize, type SaveData } from './save';
 
-// The save on this device. It is always the one the game uses; the cloud copy is merged into it.
+// The save on this device, kept in local storage. Save codes from other devices are merged into it.
 const PREFIX = 'deadkeys.';
 function read(key: string): string | null {
   try { return localStorage.getItem(PREFIX + key); } catch { return null; }
@@ -47,18 +47,15 @@ function load(): SaveData {
 
 let save = load();
 let device = read('device') ?? newDevice();
-type Source = 'game' | 'cloud' | 'reset';
+/** game: from play. code: a save code was loaded. reset: progress was erased. */
+type Source = 'game' | 'code' | 'reset';
 const listeners = new Set<(save: SaveData, source: Source) => void>();
 
 export const local = {
   get: () => save,
   /** A random id for this device's lifetime counts. */
   device: () => device,
-  /** The account this save belongs to, or null for a guest. */
-  owner: () => read('owner'),
-  setOwner(id: string | null) { write('owner', id); },
-
-  /** Changes the save, stores it, and tells everyone listening (the game screens and the cloud sync). */
+  /** Changes the save, stores it, and tells the game screens. */
   update(change: (s: SaveData) => SaveData, source: Source = 'game') {
     const next = change(save);
     if (next === save) return;
@@ -66,9 +63,8 @@ export const local = {
     write('save', JSON.stringify(save));
     for (const l of listeners) l(save, source);
   },
-  /** Back to a new guest: an empty save and a new device id. Used when signing out and deleting the account. */
+  /** Erases everything: an empty save and a new device id. */
   reset() {
-    write('owner', null);
     device = newDevice();
     local.update(() => emptySave(), 'reset');
   },

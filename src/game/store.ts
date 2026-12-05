@@ -10,9 +10,9 @@ import { storage } from './storage';
 export type { ViewName } from '../save/save';
 export type Quality = 'low' | 'medium' | 'high';
 export type QualityChoice = 'auto' | Quality;
-export type Phase = 'menu' | 'map' | 'playing' | 'paused' | 'over' | 'account';
+export type Phase = 'menu' | 'map' | 'playing' | 'paused' | 'over' | 'save';
 /** The screens before a game, where the scene idles behind the menus. */
-export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'account';
+export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
 export interface Hud { score: number; multiplier: number; wpm: number; goalLabel: string; goal: string; lives: number }
@@ -69,8 +69,8 @@ interface Store {
   hud: Hud;
   result: Result | null;
   openMap(): void;
-  /** Sign-in, saves and lifetime stats. */
-  openAccount(): void;
+  /** Save codes and lifetime stats. */
+  openSave(): void;
   selectLevel(id: string): void;
   /** Plays the level chosen on the map. */
   start(): void;
@@ -181,7 +181,7 @@ export const useGame = create<Store>((set, get) => ({
     if (get().phase === 'paused') recordRun(get().engine);
     set({ phase: 'map', endless: false });
   },
-  openAccount() { set({ phase: 'account' }); },
+  openSave() { set({ phase: 'save' }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   start() {
     wakeAudio();
@@ -270,12 +270,10 @@ export const useGame = create<Store>((set, get) => ({
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
 
-
-// The save can change from here, from another device (through the cloud), or by signing out.
+// The save can change from here, from a save code, or by erasing it.
 local.listen((save, source) => {
-  const state = useGame.getState();
   const update: Partial<Store> = fromSave(save);
-  // The chosen level may now be locked (after signing out) or cleared (progress from another device).
-  if (source === 'reset' || (source === 'cloud' && state.phase === 'menu')) update.levelId = currentLevel(save.progress).id;
+  // The chosen level may now be locked (after erasing) or cleared (progress from another device).
+  if (source === 'reset' || source === 'code') update.levelId = currentLevel(save.progress).id;
   useGame.setState(update);
 });

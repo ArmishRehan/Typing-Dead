@@ -31,7 +31,7 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .stat b { font-size: clamp(16px, 2.4vw, 22px); font-variant-numeric: tabular-nums; }
 .stat.fence { margin-left: auto; }
 /* Nothing to report before a game starts. */
-.phase-menu #hud .stat, .phase-map #hud .stat, .phase-account #hud .stat { visibility: hidden; }
+.phase-menu #hud .stat, .phase-map #hud .stat, .phase-save #hud .stat { visibility: hidden; }
 #hud-lives { display: flex; gap: 3px; align-items: center; height: 1.15em; }
 #hud-lives i { width: 6px; height: 16px; background: var(--ember); border-radius: 3px 3px 0 0; }
 #hud-lives i.lost { background: var(--line); height: 7px; align-self: flex-end; }
@@ -108,7 +108,7 @@ kbd { font: inherit; color: var(--bone); border: 1px solid var(--line); border-r
 .modes button[aria-pressed="true"] { background: var(--bone); color: var(--ink); font-weight: 700; }
 .modes button:focus-visible { outline-offset: -4px; outline-color: var(--ember); }
 .primary { background: var(--ember); color: #1c0e04; border: 0; border-radius: 8px; padding: 14px 32px; font-size: 20px; font-weight: 700; min-height: 48px; }
-.primary:hover { background: #ffa264; }
+.primary:hover:not(:disabled) { background: #ffa264; }
 .ghost { background: none; border: 0; color: var(--dim); text-decoration: underline; min-height: 44px; }
 .final { margin: 0; font-size: clamp(48px, 11vw, 80px); font-weight: 700; line-height: 1; color: var(--ember); font-variant-numeric: tabular-nums; }
 dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 28px; margin: 0; }
@@ -184,46 +184,45 @@ blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: va
   .overlay.cleared .rules { display: none; }
 }
 
-/* Account and lifetime stats */
+/* Save screen and lifetime stats */
 .menu-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; }
-.account-link { font-size: 15px; padding: 0 4px; text-shadow: 0 1px 12px #000; }
-.overlay.account {
-  display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 360px); grid-template-rows: auto 1fr;
+.save-link { font-size: 15px; padding: 0 4px; text-shadow: 0 1px 12px #000; }
+.overlay.save {
+  display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 360px); grid-template-rows: auto 1fr;
   grid-template-areas: "top top" "main stats"; justify-content: center; align-content: start; align-items: start; text-align: left;
   gap: 20px 48px; padding: 24px clamp(16px, 4vw, 48px); background: rgb(5 9 11 / .9);
 }
-.overlay.account .map-top { grid-area: top; }
-.account-main { grid-area: main; display: flex; flex-direction: column; gap: 14px; line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
-.account-main p { margin: 0; text-wrap: pretty; }
-.signin, .signin form, .signed-in, .confirm { display: flex; flex-direction: column; gap: 12px; }
-.signin label { display: flex; flex-direction: column; gap: 6px; color: var(--dim); font-size: 14px; }
-.signin input {
-  font: inherit; font-size: 17px; color: var(--bone); background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-  min-height: 48px; padding: 0 12px; user-select: text; -webkit-user-select: text;
+.overlay.save .map-top { grid-area: top; }
+.save-main { grid-area: main; display: flex; flex-direction: column; gap: 16px; line-height: 1.45; min-width: 0; }
+.save-main p { margin: 0; text-wrap: pretty; }
+.code-box, .confirm { display: flex; flex-direction: column; gap: 10px; }
+.code-box h3 { margin: 0; font-size: 16px; color: var(--dim); font-weight: 400; }
+.code-box textarea {
+  font: 14px/1.4 var(--type); color: var(--bone); background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 12px; resize: none; word-break: break-all; user-select: text; -webkit-user-select: text;
+  field-sizing: content; min-height: calc(3lh + 22px); max-height: calc(8lh + 22px);
 }
-.signin input:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
-.signin input[inputmode="numeric"] { letter-spacing: .3em; font-size: 22px; }
-.or { color: var(--dim); text-align: center; }
-.email { overflow-wrap: anywhere; }
-.sync.synced { color: #9ed59a; }
-.sync.offline, .sync.error { color: #ffd27a; }
+.code-box textarea:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
+.code-box textarea[readonly] { color: var(--dim); }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.row-buttons > * { flex: 1 1 auto; }
+.done { color: #9ed59a; }
 .error { color: #ff9a8f; }
 .danger { background: var(--blood); color: #fff; border: 0; border-radius: 8px; padding: 10px 24px; min-height: 44px; font-weight: 700; }
 .danger-link { color: #ff9a8f; align-self: flex-start; padding: 0; }
-.account a { color: var(--bone); }
+.overlay.save a { color: var(--bone); }
 .lifetime { grid-area: stats; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
 .lifetime h3 { margin: 0 0 12px; font: 400 24px/1 var(--title); }
 .lifetime dl { grid-template-columns: repeat(2, 1fr); gap: 12px 20px; }
 @media (max-width: 799px) and (min-height: 481px) {
-  .overlay.account { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "top" "main" "stats"; gap: 16px; padding: 14px; }
-  .overlay.account .map-top h2 { order: 0; flex-basis: auto; }
+  .overlay.save { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "top" "main" "stats"; gap: 16px; padding: 14px; }
+  .overlay.save .map-top h2 { order: 0; flex-basis: auto; }
 }
 @media (max-height: 480px) {
-  .overlay.account { gap: 8px 24px; padding: 8px 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
-  .account-main { gap: 8px; font-size: 14px; }
-  .signin, .signin form, .signed-in, .confirm { gap: 8px; }
-  .signin input { min-height: 40px; }
-  .or { display: none; }
+  .overlay.save { gap: 8px 24px; padding: 8px 14px; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+  .save-main { gap: 10px; font-size: 14px; }
+  .code-box { gap: 6px; }
+  .code-box textarea { font-size: 13px; }
   .lifetime { padding: 10px 12px; }
   .lifetime h3 { font-size: 20px; margin-bottom: 6px; }
   .lifetime dd { font-size: 16px; }

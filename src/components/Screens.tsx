@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { ModeName } from '../engine/types';
 import { isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef } from '../levels';
 import { canStart, useGame, type QualityChoice } from '../game/store';
-import { AccountLink, AccountScreen } from './Account';
+import { SaveLink, SaveScreen } from './SaveScreen';
 
 const MODE_LABELS: [ModeName, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 
@@ -67,7 +67,7 @@ function Menu() {
       <Settings />
       <div className="menu-foot">
         <p className="hint">Endless best: <b>{best.toLocaleString()}</b></p>
-        <AccountLink />
+        <SaveLink />
       </div>
       <p className="hint keys"><kbd>Backspace</kbd><span>fix a letter</span><kbd>Space</kbd><span>drop the word</span><kbd>Tab</kbd><span>switch view</span><kbd>Esc</kbd><span>pause</span></p>
     </section>
@@ -201,6 +201,6 @@ export function Screens() {
   if (phase === 'map') return <LevelMap />;
   if (phase === 'paused') return <Paused />;
   if (phase === 'over') return <GameOver />;
-  if (phase === 'account') return <AccountScreen />;
+  if (phase === 'save') return <SaveScreen />;
   return null;
 }

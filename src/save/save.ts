@@ -21,7 +21,7 @@ export interface Stats {
   bestWpm: number;
 }
 
-/** Everything a player keeps. The same shape on the device and in the cloud. */
+/** Everything a player keeps. The same shape on the device and in a save code. */
 export interface SaveData {
   v: 1;
   /** Stars and best score of each level, by level id. */
