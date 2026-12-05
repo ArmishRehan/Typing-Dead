@@ -1,6 +1,7 @@
 import { CONFIG } from '../engine/config';
 import type { GameEngine } from '../engine/engine';
 import type { Bullet, GameEvent, KindName, Zombie } from '../engine/types';
+import { waveBanner } from '../game/banner';
 
 /** Flat canvas renderer. Milestone 2 replaces this file with the 3D one; the engine stays. */
 
@@ -9,6 +10,7 @@ const LOOKS: Record<KindName, Look> = {
   walker: { size: 1, skin: '#8fa864', cloth: '#4b5a6e' },
   runner: { size: 0.82, skin: '#c2b56a', cloth: '#8a3b34' },
   brute: { size: 1.35, skin: '#6f9a80', cloth: '#3c3350' },
+  barrel: { size: 0.9, skin: '#b3261e', cloth: '#f2c230' },
 };
 
 interface View {
@@ -112,7 +114,14 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     switch (e.type) {
       case 'miss': fx.missFlash = 0.25; break;
       case 'bite': fx.hurt = 0.5; fx.shake = 12; break;
-      case 'wave': fx.banner = 'Wave ' + e.wave; fx.bannerTime = 1.8; break;
+      case 'wave': fx.banner = waveBanner(engine, e.wave); fx.bannerTime = 1.8; break;
+      case 'checkpoint': fx.banner = 'Checkpoint'; fx.bannerTime = 1.8; break;
+      case 'blast': {
+        const v = ensureView(e.zombie), y = v.y - 25 * v.s;
+        fx.shake = 16;
+        for (let i = 0; i < 40; i++) bits.push({ x: v.x, y, vx: rand(-320, 320) * unit, vy: rand(-380, 60) * unit, life: rand(0.4, 1.1), r: rand(3, 9) * unit, color: ['#ffd27a', '#ff8a3d', '#e2483d', '#3a3330'][i % 4]! });
+        break;
+      }
       case 'shot': {
         const v = ensureView(e.bullet.zombie), h = hunterPos(), len = 84 * unit;
         fx.aim = aimAt(v); fx.flash = 0.09; fx.shake = Math.max(fx.shake, 3);
@@ -195,7 +204,23 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     return c;
   }
 
+  function drawBarrel(z: View) {
+    ctx.save();
+    ctx.translate(z.x, z.y);
+    ctx.scale(z.s, z.s);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = z.look.skin;
+    ctx.beginPath(); ctx.roundRect(-17, -52, 34, 52, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.fillRect(-17, -38, 34, 3); ctx.fillRect(-17, -16, 34, 3);
+    ctx.fillStyle = z.look.cloth;
+    ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(9, -19); ctx.lineTo(-9, -19); ctx.fill();
+    ctx.restore();
+  }
+
   function drawZombie(z: View, time: number) {
+    if (z.z.kind.blast) { drawBarrel(z); return; }
     const k = z.look, step = Math.sin(time * 5 * z.z.kind.speed + z.phase);
     ctx.save();
     ctx.translate(z.x, z.y);

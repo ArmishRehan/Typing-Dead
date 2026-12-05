@@ -27,7 +27,7 @@ handset and guides you toward the source.
 
 | # | Level | What happens | New gameplay |
 |---|---|---|---|
-| 1 | The Cabin | The first infected reach your fence | Basics: type, shoot, reload |
+| 1 | The Cabin | The first infected reach your fence | Basics: type, shoot, fix and drop words |
 | 2 | Dead Road | You follow Kai's voice past wrecked cars | Runners |
 | 3 | Gas Station | You hold out while a generator starts | Timed defence, explosive barrel words |
 | 4 | Harrow Creek | You search the town for Kai's family | Brutes, survivors you must not shoot |
@@ -74,6 +74,10 @@ Stars, hard mode and endless mode add time after that.
 *This is the biggest risk, so it comes early. You approve the look before any other level is built.*
 
 ### M3. Level system
+
+**Status:** built on 2026-12-05, waiting for your playtest. How to add a level is in `src/levels/README.md`.
+Reloading from the Cabin row moved to M7, where weapons change how typing works.
+
 - Levels described in data files, so adding level 11 needs no engine changes
 - Level map, objectives, checkpoints, three-star ratings, locked and unlocked levels
 - Levels 1 to 3 playable
@@ -81,6 +85,13 @@ Stars, hard mode and endless mode add time after that.
 **Done when:** three levels play start to finish and a fourth can be added with one data file and its scenery.
 
 ### M4. Accounts and saves
+
+**Status:** built and tested on 2026-12-05 against a stand-in server. Still open: your Supabase project and
+Google sign-in (steps in `supabase/README.md`), then `npm run check:saves` against it and a real laptop-to-phone try.
+Sound and graphics quality stay with each device on purpose; difficulty, view and blood follow the player.
+Upgrades have a place in the save, filled in by M7. "Offline" means a dropped connection mid-session; opening
+the game with no connection at all needs an offline cache, which fits M10's speed work.
+
 - Play as guest, or sign in with Google or email
 - Save unlocked levels, stars, upgrades, settings and lifetime stats
 - Guest progress moves into the account at sign-in; works offline and syncs later

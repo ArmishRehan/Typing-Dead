@@ -13,7 +13,7 @@ import { END_Z, rand, SETTINGS, stage, START_Z, zombieX } from './shared';
 
 const FILES = [1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`);
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
-const STYLE: Record<KindName, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
+const STYLE: Record<Exclude<KindName, 'barrel'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
@@ -121,7 +121,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0 };
   }
   function take(z: Zombie): Body {
-    const style = STYLE[z.kind.name];
+    const style = STYLE[z.kind.name as keyof typeof STYLE];
     const type = style.bodies[z.id % style.bodies.length]!;
     const at = pool.current.findIndex(b => b.type === type);
     const b = at >= 0 ? pool.current.splice(at, 1)[0]! : make(type);
@@ -200,6 +200,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     const target = engine.target, cheap = useGame.getState().quality === 'low';
     tick.current++;
     for (const z of engine.zombies) {
+      if (z.kind.blast) continue;   // drawn by Barrels
       const b = bodies.get(z.id) ?? take(z);
       const pz = START_Z + (END_Z - START_Z) * z.p;
       b.root.position.set(zombieX(z.lane, pz), 0, pz);

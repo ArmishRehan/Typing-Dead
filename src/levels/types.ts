@@ -1,0 +1,30 @@
+import type { Plan } from '../engine/types';
+
+/** Each scenery is built in src/render3d/scenery. */
+export type SceneryName = 'cabin' | 'road' | 'station';
+
+/** One star. Every star also needs the level to be cleared. */
+export type StarRule =
+  | { type: 'clear' }
+  | { type: 'accuracy'; min: number }
+  /** Fence sections still standing at the end (out of 5). */
+  | { type: 'fence'; min: number }
+  | { type: 'streak'; min: number }
+  | { type: 'blasts'; min: number };
+
+/** A whole level: story, place, waves, goal and stars. One file per level in this folder. */
+export interface LevelDef extends Plan {
+  /** Used in saves. Never change it after release. */
+  id: string;
+  /** Order on the map, from 1. */
+  number: number;
+  title: string;
+  /** Where it happens, shown under the title. */
+  place: string;
+  /** Kai's radio message before the level. */
+  brief: string;
+  /** The goal in a few words, shown on the map and in the HUD. */
+  goal: string;
+  scenery: SceneryName;
+  stars: readonly [StarRule, StarRule, StarRule];
+}

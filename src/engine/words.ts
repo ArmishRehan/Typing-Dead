@@ -25,4 +25,7 @@ export const WORDS: Record<PoolName, readonly string[]> = {
     pandemic paralyzed quarantine ravenous relentless sanctuary scavenger shotgun shuffling
     skeleton slaughter stronghold survivor tombstone treacherous underground unstoppable
     vengeance wasteland werewolf wilderness`),
+  // Painted on fuel barrels.
+  barrel: list(`
+    fuel spark fuse boom blast petrol diesel ignite propane kaboom detonate gasoline inferno napalm`),
 };

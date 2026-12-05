@@ -30,6 +30,9 @@ export const stage = {
   recoil: 0,
   flash: 0,
   shake: 0,
+  /** 1 right as a barrel explodes, then falls to 0. */
+  boom: 0,
+  boomAt: new THREE.Vector3(),
   time: 0,
 };
 

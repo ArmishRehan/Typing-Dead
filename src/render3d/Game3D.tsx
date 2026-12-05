@@ -2,12 +2,13 @@ import { useGLTF } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { connectEvents } from '../game/events';
-import { useGame, type Quality } from '../game/store';
+import { inMenus, useGame, type Quality } from '../game/store';
 import { applyMaterials } from './cheap';
+import { Barrels } from './Barrels';
 import { Blood } from './Blood';
 import { Hunter } from './Hunter';
 import { damp, HUNTER_Z, rand, SETTINGS, stage } from './shared';
@@ -15,7 +16,7 @@ import { WordLayer } from './words';
 import { World } from './World';
 import { Zombies } from './Zombies';
 
-for (const n of ['hunter', 'rifle', 'walks', 'fern', 'rocks', 'stump', 'lantern', 'zombie1', 'zombie2', 'zombie3', 'zombie4', 'zombie5']) {
+for (const n of ['hunter', 'rifle', 'walks', 'fern', 'rocks', 'stump', 'lantern', 'barrel', 'zombie1', 'zombie2', 'zombie3', 'zombie4', 'zombie5']) {
   useGLTF.preload(`/models/${n}.glb`, false, true);
 }
 
@@ -43,11 +44,12 @@ function Director({ engine }: { engine: GameEngine }) {
     stage.recoil = Math.max(0, stage.recoil - dt * 5);
     stage.flash = Math.max(0, stage.flash - dt * 16);
     stage.shake = Math.max(0, stage.shake - dt * 2.4);
+    stage.boom = Math.max(0, stage.boom - dt * 2.2);
     if (!stage.hasAim && stage.recoil <= 0) stage.aim.lerp(look.set(0, 1.25, -9), damp(2, dt));
 
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tall = aspect < 1;
     let fov: number;
-    if (phase === 'menu') {
+    if (inMenus(phase)) {
       wantPos.set(-1.15 + Math.sin(stage.time * 0.2) * 0.15, 1.5, -1.75);
       wantLook.set(tall ? 0 : 0.75, tall ? 1.0 : 1.35, HUNTER_Z + 0.4);
       fov = tall ? 52 : 46;
@@ -60,7 +62,7 @@ function Director({ engine }: { engine: GameEngine }) {
       wantLook.set(0.15 + stage.aim.x * 0.08, 1.05, -8);
       fov = tall ? 58 : 44;
     }
-    const k = first.current ? 1 : damp(phase === 'menu' ? 3 : 7, dt);
+    const k = first.current ? 1 : damp(inMenus(phase) ? 3 : 7, dt);
     first.current = false;
     cam.position.lerp(wantPos, k);
     look.copy(cam.userData.look ?? wantLook).lerp(wantLook, k);
@@ -74,7 +76,7 @@ function Director({ engine }: { engine: GameEngine }) {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     stage.spread = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * aspect;
-    stage.cameraZ = phase === 'menu' ? HUNTER_Z : cam.position.z;
+    stage.cameraZ = inMenus(phase) ? HUNTER_Z : cam.position.z;
   }, -3);
   return null;
 }
@@ -116,8 +118,9 @@ function bestDpr(quality: Quality, width: number, height: number): number {
 }
 
 /** Lowers sharpness first, then whole quality levels, when the game cannot keep up. */
-function SpeedWatch({ setDpr }: { setDpr(dpr: number): void }) {
-  const size = useThree(s => s.size);
+/** Changes resolution through three.js directly, so the scene does not re-render through React. */
+function SpeedWatch() {
+  const size = useThree(s => s.size), setDpr = useThree(s => s.setDpr);
   const quality = useGame(s => s.quality), auto = useGame(s => s.qualityChoice === 'auto');
   const watch = useRef({ frames: 0, time: 0, dpr: 1, slow: 0 });
   useEffect(() => {
@@ -128,16 +131,21 @@ function SpeedWatch({ setDpr }: { setDpr(dpr: number): void }) {
   useFrame((_, dt) => {
     const w = watch.current;
     if (!auto || dt > 0.25 || useGame.getState().phase !== 'playing') return;
-    w.frames++; w.time += dt;
+    w.time += dt;
+    if (w.time <= 0) return;
+    w.frames++;
     if (w.time < 1.5) return;
     const fps = w.frames / w.time;
     w.frames = w.time = 0;
     w.slow = fps < 48 ? w.slow + 1 : 0;
     if (w.slow < 2) return;   // one slow moment is not enough
     w.slow = 0;
+    // Every change stalls a frame or two (shaders rebuild, the canvas resizes), so make few, large ones,
+    // and do not count the moment after a change: it would look slow and start another.
+    w.time = -1;
     const floor = bestDpr(quality, size.width, size.height) * 0.65;
     if (quality !== 'low') useGame.getState().lowerQuality();
-    else if (w.dpr > floor) { w.dpr = Math.max(floor, w.dpr * 0.85); setDpr(w.dpr); }
+    else if (w.dpr > floor) { w.dpr = floor; setDpr(floor); }
   });
   return null;
 }
@@ -172,13 +180,12 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
 export default function Game3D({ onFail }: { onFail(): void }) {
   const engine = useGame(s => s.engine), quality = useGame(s => s.quality);
   const host = useRef<HTMLDivElement>(null);
-  const [dpr, setDpr] = useState(1);
   return (
     <Guard onFail={onFail}>
       <div id="stage3d">
         <Canvas
           shadows={{ type: THREE.PCFShadowMap }}
-          dpr={dpr}
+          dpr={1}
           gl={{ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false }}
           camera={{ fov: 45, near: 0.05, far: 120, position: [-1.15, 1.5, -1.75] }}
           onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = false; }}
@@ -188,9 +195,10 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <World />
             <Hunter />
             <Zombies engine={engine} />
+            <Barrels engine={engine} />
             <Blood />
             <Overlay engine={engine} host={host} />
-            <SpeedWatch setDpr={setDpr} />
+            <SpeedWatch />
             <Effects />
           </Suspense>
         </Canvas>

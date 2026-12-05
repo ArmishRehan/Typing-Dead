@@ -2,7 +2,7 @@ import { CONFIG } from '../engine/config';
 import { useGame } from '../game/store';
 
 export function Hud() {
-  const { score, multiplier, wpm, wave, lives } = useGame(s => s.hud);
+  const { score, multiplier, wpm, goalLabel, goal, lives } = useGame(s => s.hud);
   const muted = useGame(s => s.muted);
   const phase = useGame(s => s.phase);
   const view = useGame(s => s.view);
@@ -12,7 +12,7 @@ export function Hud() {
       <div className="stat"><span>Score</span><b data-testid="score">{score.toLocaleString()}</b></div>
       <div className="stat"><span>Streak</span><b className={multiplier > 1 ? 'hot' : ''}>x{multiplier}</b></div>
       <div className="stat"><span>WPM</span><b>{wpm}</b></div>
-      <div className="stat"><span>Wave</span><b>{wave}</b></div>
+      <div className="stat goal"><span>{goalLabel}</span><b data-testid="goal">{goal}</b></div>
       <div className="stat fence">
         <span>Fence</span>
         <b id="hud-lives" role="img" aria-label={`Fence strength ${lives} of ${CONFIG.lives}`}>

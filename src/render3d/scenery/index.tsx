@@ -1,0 +1,22 @@
+import type { SceneryName } from '../../levels';
+import type { Quality } from '../../game/store';
+import { Cabin } from './Cabin';
+import { Road } from './Road';
+import { Station } from './Station';
+
+export interface Scenery {
+  build: (props: { quality: Quality }) => React.ReactNode;
+  /** Colour of the fog and the bottom of the sky. */
+  fog: string;
+  /** Where the warm lamp hangs while the menu shows the scene. */
+  menuLamp: [number, number, number];
+  /** Model files to fetch early. */
+  files: string[];
+}
+
+/** Every place a level can happen. A new level either reuses one or adds one here. */
+export const SCENERY: Record<SceneryName, Scenery> = {
+  cabin: { build: Cabin, fog: '#16242e', menuLamp: [2.4, 2.1, 4.3], files: [] },
+  road: { build: Road, fog: '#18232a', menuLamp: [-4.2, 3.6, 3.4], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
+  station: { build: Station, fog: '#1b2226', menuLamp: [0, 3.9, 5.4], files: ['car', 'barrier', 'tyre', 'streetlamp', 'barrel'] },
+};

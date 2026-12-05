@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, MODES } from './config';
 import { GameEngine } from './engine';
+import type { Plan } from './types';
 import { accuracy, multiplier, wordScore, wpm } from './scoring';
 import type { GameEvent } from './types';
 import { WORDS } from './words';
@@ -155,5 +156,106 @@ describe('a whole game', () => {
     expect(engine.over).toBe(false);
     expect(engine.wave).toBeGreaterThan(5);
     expect(engine.accuracy).toBe(100);
+  });
+});
+
+describe('levels', () => {
+  const twoWaves: Plan = { objective: { type: 'waves' }, waves: [{ count: 2, mix: { walker: 1 } }, { count: 3, mix: { runner: 1 } }], checkpoints: [2] };
+  function clearAll(engine: GameEngine) {
+    for (let i = 0; i < 20000 && !engine.over; i++) {
+      engine.update(0.05);
+      const z = engine.match('');
+      if (z) for (const c of z.word) engine.type(c);
+    }
+  }
+  it('wins once the last wave is cleared, and stops', () => {
+    const engine = new GameEngine({ mode: 'normal', plan: twoWaves, random: seeded(4) });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    clearAll(engine);
+    expect(engine.won).toBe(true);
+    expect(engine.wave).toBe(2);
+    expect(engine.kills).toBe(5);
+    expect(events.filter(e => e.type === 'won').length).toBe(1);
+    expect(events.filter(e => e.type === 'over').length).toBe(0);
+    // Every kill is reported before the win.
+    expect(events.findIndex(e => e.type === 'won')).toBeGreaterThan(events.map(e => e.type).lastIndexOf('kill'));
+  });
+  it('uses the kinds each wave asks for', () => {
+    const engine = new GameEngine({ mode: 'normal', plan: twoWaves, random: seeded(4) });
+    const kinds: string[] = [];
+    engine.on(e => { if (e.type === 'shot') kinds.push(e.bullet.zombie.kind.name); });
+    clearAll(engine);
+    expect(kinds).toEqual(['walker', 'walker', 'runner', 'runner', 'runner']);
+  });
+  it('reports a checkpoint and can start again from it', () => {
+    const engine = new GameEngine({ mode: 'normal', plan: twoWaves, random: seeded(4) });
+    let saved: ReturnType<GameEngine['snapshot']> | undefined;
+    engine.on(e => { if (e.type === 'checkpoint') saved = engine.snapshot(); });
+    clearAll(engine);
+    expect(saved?.wave).toBe(2);
+    expect(saved!.score).toBeGreaterThan(0);
+    const again = new GameEngine({ mode: 'normal', plan: twoWaves, resume: { ...saved!, lives: 3 }, random: seeded(4) });
+    again.update(0.05);
+    expect(again.wave).toBe(2);
+    expect(again.score).toBe(saved!.score);
+    expect(again.lives).toBe(3);
+  });
+  it('a hold level counts down, stops sending zombies, and is won once the field is clear', () => {
+    const plan: Plan = { objective: { type: 'hold', seconds: 30, label: 'Generator' }, waves: [{ count: 4, mix: { walker: 1 } }], checkpoints: [] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(2) });
+    engine.lives = 1e6;
+    for (let i = 0; i < 30 / 0.05 - 2; i++) engine.update(0.05);
+    expect(engine.wave).toBeGreaterThan(1);      // the wave list repeats
+    expect(engine.won).toBe(false);
+    clearAll(engine);
+    expect(engine.won).toBe(true);
+    expect(engine.holdLeft).toBe(0);
+  });
+});
+
+describe('barrels', () => {
+  function withBarrel() {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 6, mix: { walker: 1 }, barrels: 1 }], checkpoints: [] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5) });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    engine.update(0.05);
+    const barrel = engine.zombies.find(z => z.kind.blast)!;
+    return { engine, events, barrel };
+  }
+  it('stand still and never bite', () => {
+    const { engine, barrel } = withBarrel();
+    const p = barrel.p;
+    engine.lives = 1e6;
+    for (let i = 0; i < 400; i++) engine.update(0.05);
+    expect(barrel.p).toBe(p);
+    expect(engine.zombies).toContain(barrel);
+  });
+  it('kill the zombies near them, but not ones far away', () => {
+    const { engine, events, barrel } = withBarrel();
+    const walker = engine.zombies.find(z => !z.kind.blast) ?? (engine.update(3), engine.zombies.find(z => !z.kind.blast)!);
+    const near = { ...walker, id: 501, word: 'qqq', lane: barrel.lane + 0.05, p: barrel.p + 0.05 };
+    const far = { ...walker, id: 502, word: 'xxx', lane: barrel.lane > 0 ? -0.9 : 0.9, p: 0.95 };
+    engine.zombies.push(near, far);
+    for (const c of barrel.word) engine.type(c);
+    engine.update(0.3);
+    expect(near.doomed).toBe(true);
+    expect(far.doomed).toBe(false);
+    expect(engine.zombies).not.toContain(near);
+    expect(engine.blastKills).toBeGreaterThanOrEqual(1);
+    expect(events.some(e => e.type === 'blast')).toBe(true);
+    expect(events.some(e => e.type === 'kill' && e.bullet.zombie === near)).toBe(true);
+  });
+  it('do not count as kills or hold up the next wave', () => {
+    const { engine, barrel } = withBarrel();
+    for (let i = 0; i < 20000 && !engine.over; i++) {
+      engine.update(0.05);
+      const z = engine.zombies.find(z => !z.doomed && !z.kind.blast);
+      if (z) for (const c of z.word) engine.type(c);
+    }
+    expect(engine.won).toBe(true);
+    expect(engine.kills).toBe(6);
+    expect(engine.zombies).toContain(barrel);
   });
 });

@@ -18,14 +18,15 @@ export function App() {
   const touch = useGame(s => s.touch), phase = useGame(s => s.phase);
   useEffect(attachInput, []);
   return (
-    <div id="app" className={(touch ? 'touch ' : '') + (phase === 'playing' ? 'playing' : '')}>
+    <div id="app" className={(touch ? 'touch ' : '') + (phase === 'playing' ? 'playing ' : '') + 'phase-' + phase}>
       <Hud />
       <main id="stage">
         {flat ? <GameCanvas /> : <Suspense fallback={null}><Game3D onFail={() => setFlat(true)} /></Suspense>}
         <Screens />
       </main>
       <TouchKeyboard />
-      <Analytics />
+      {/* Vercel's visitor counts. Left out of test builds, where there is no Vercel to report to. */}
+      {import.meta.env.MODE !== 'e2e' && <Analytics />}
     </div>
   );
 }

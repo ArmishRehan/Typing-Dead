@@ -56,7 +56,7 @@ export function Hunter() {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05), s = state.current, g = root.current!;
     const { view, phase } = useGame.getState();
-    const menu = phase === 'menu';
+    const menu = phase === 'menu' || phase === 'account';
 
     // Turn towards the target.
     const dx = stage.aim.x, dz = HUNTER_Z - stage.aim.z, dy = stage.aim.y - 1.42;

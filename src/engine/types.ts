@@ -1,9 +1,13 @@
 export type ModeName = 'easy' | 'normal' | 'hard';
-export type KindName = 'walker' | 'runner' | 'brute';
-export type PoolName = 'short' | 'medium' | 'long';
+export type KindName = 'walker' | 'runner' | 'brute' | 'barrel';
+export type PoolName = 'short' | 'medium' | 'long' | 'barrel';
 
 export interface Mode { cross: number; gap: number; score: number }
-export interface Kind { name: KindName; pool: PoolName; speed: number; damage: number }
+export interface Kind {
+  name: KindName; pool: PoolName; speed: number; damage: number;
+  /** Stands still and explodes when shot, killing the zombies around it. */
+  blast?: boolean;
+}
 
 export interface Zombie {
   readonly id: number;
@@ -21,11 +25,49 @@ export interface Zombie {
 
 export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number }
 
+/** One wave of a level. */
+export interface WaveSpec {
+  /** Zombies in the wave. */
+  count: number;
+  /** How often each kind appears, relative to each other. */
+  mix: Partial<Record<'walker' | 'runner' | 'brute', number>>;
+  /** Multiplies zombie speed. Default 1. */
+  speed?: number;
+  /** Multiplies the time between zombies. Default 1. */
+  gap?: number;
+  /** Explosive barrels set out when the wave starts (at most 3 on the field). */
+  barrels?: number;
+}
+
+export type Objective =
+  | { type: 'endless' }
+  /** Clear every wave in the list. */
+  | { type: 'waves' }
+  /** Survive until the clock runs out, then clear the field. Waves repeat, faster each time. */
+  | { type: 'hold'; seconds: number; label: string };
+
+/** The game rules a level adds: its waves, its goal and where you can restart. */
+export interface Plan {
+  objective: Objective;
+  waves: readonly WaveSpec[];
+  /** Waves you can restart from after losing. */
+  checkpoints: readonly number[];
+}
+
+/** Everything needed to restart from the start of a wave. */
+export interface Checkpoint {
+  wave: number; score: number; lives: number; kills: number; hits: number; strokes: number;
+  activeTime: number; bestStreak: number; blastKills: number; holdLeft: number;
+}
+
 export type GameEvent =
   | { type: 'key' }
   | { type: 'miss' }
   | { type: 'shot'; bullet: Bullet }
   | { type: 'kill'; bullet: Bullet }
+  | { type: 'blast'; zombie: Zombie; victims: number }
   | { type: 'bite'; zombie: Zombie }
   | { type: 'wave'; wave: number }
+  | { type: 'checkpoint'; wave: number }
+  | { type: 'won' }
   | { type: 'over' };

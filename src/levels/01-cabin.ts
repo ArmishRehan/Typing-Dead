@@ -1,0 +1,21 @@
+import type { LevelDef } from './types';
+
+export default {
+  id: 'cabin',
+  number: 1,
+  title: 'The Cabin',
+  place: 'Pine Ridge, past the end of the power lines',
+  brief: 'Is anyone on this channel? My name is Kai. The broadcast went out at dusk, and everyone who heard it changed. They are climbing the ridge toward your lights. Hold your fence, and keep this radio on.',
+  goal: 'Survive 5 waves',
+  scenery: 'cabin',
+  objective: { type: 'waves' },
+  waves: [
+    { count: 6, mix: { walker: 1 }, speed: 0.85, gap: 1.25 },
+    { count: 8, mix: { walker: 1, runner: 0.15 }, speed: 0.92 },
+    { count: 10, mix: { walker: 1, runner: 0.3 } },
+    { count: 12, mix: { walker: 1, runner: 0.35, brute: 0.1 }, speed: 1.04 },
+    { count: 14, mix: { walker: 1, runner: 0.4, brute: 0.15 }, speed: 1.08, gap: 0.9 },
+  ],
+  checkpoints: [3],
+  stars: [{ type: 'clear' }, { type: 'accuracy', min: 85 }, { type: 'fence', min: 4 }],
+} satisfies LevelDef;

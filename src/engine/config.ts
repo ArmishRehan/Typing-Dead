@@ -10,6 +10,10 @@ export const CONFIG = {
   /** Seconds for the word-bullet to reach its zombie. */
   bulletTime: 0.16,
   maxAlive: 12,
+  /** Explosive barrels on the field at once. */
+  maxBarrels: 3,
+  /** Metres around a barrel that its blast reaches. */
+  blastRadius: 3.4,
 } as const;
 
 /** cross: seconds a walker takes to reach the fence. gap: seconds between spawns. */
@@ -23,4 +27,5 @@ export const KINDS: Record<KindName, Kind> = {
   walker: { name: 'walker', pool: 'medium', speed: 1, damage: 1 },
   runner: { name: 'runner', pool: 'short', speed: 1.35, damage: 1 },
   brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
+  barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, blast: true },
 };

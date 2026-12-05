@@ -1,25 +1,59 @@
 import { create } from 'zustand';
 import { setMuted, wakeAudio } from '../audio/sound';
-import { CONFIG } from '../engine/config';
 import { GameEngine } from '../engine/engine';
-import type { ModeName } from '../engine/types';
+import type { Checkpoint, ModeName } from '../engine/types';
+import { currentLevel, LEVELS, levelById, nextLevel, starsEarned, type LevelDef, type Progress, type SceneryName } from '../levels';
+import { local } from '../save/local';
+import { addRun, type SaveData, type ViewName } from '../save/save';
 import { storage } from './storage';
 
-export type ViewName = 'first' | 'third';
+export type { ViewName } from '../save/save';
 export type Quality = 'low' | 'medium' | 'high';
 export type QualityChoice = 'auto' | Quality;
-export type Phase = 'menu' | 'playing' | 'paused' | 'over';
+export type Phase = 'menu' | 'map' | 'playing' | 'paused' | 'over' | 'account';
+/** The screens before a game, where the scene idles behind the menus. */
+export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'account';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
-export interface Hud { score: number; multiplier: number; wpm: number; wave: number; lives: number }
-export interface Result { score: number; wpm: number; accuracy: number; kills: number; streak: number; wave: number; record: boolean }
+export interface Hud { score: number; multiplier: number; wpm: number; goalLabel: string; goal: string; lives: number }
+export interface Result {
+  score: number; wpm: number; accuracy: number; kills: number; streak: number; wave: number;
+  /** Best score for this level, or for endless. */
+  record: boolean;
+  won: boolean;
+  /** The level played, or null for endless. */
+  level: string | null;
+  /** Which of the level's three stars this run earned. */
+  stars: boolean[];
+}
 
-const freshHud: Hud = { score: 0, multiplier: 1, wpm: 0, wave: 1, lives: CONFIG.lives };
+/** Seconds as 2:05. */
+function clock(seconds: number): string {
+  const s = Math.ceil(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+function hudOf(e: GameEngine): Hud {
+  const o = e.plan.objective;
+  return {
+    score: e.score, multiplier: e.multiplier, wpm: e.wpm, lives: e.lives,
+    goalLabel: o.type === 'hold' ? o.label : 'Wave',
+    goal: o.type === 'hold' ? clock(e.holdLeft) : e.totalWaves ? `${Math.max(1, e.wave)}/${e.totalWaves}` : String(Math.max(1, e.wave)),
+  };
+}
 
 interface Store {
   phase: Phase;
   engine: GameEngine;
   mode: ModeName;
+  /** The level chosen on the map. */
+  levelId: string;
+  /** The current game is endless mode, not a level. */
+  endless: boolean;
+  progress: Progress;
+  /** Where a lost level can restart, if a checkpoint was reached. */
+  checkpoint: Checkpoint | null;
+  /** The scenery that has loaded and is ready to show. */
+  sceneryReady: SceneryName | null;
   muted: boolean;
   touch: boolean;
   view: ViewName;
@@ -27,16 +61,29 @@ interface Store {
   qualityChoice: QualityChoice;
   /** The quality in use right now. */
   quality: Quality;
-  /** True once the 3D scene has loaded. */
+  /** True once the 3D scene (or the flat backup) has loaded. */
   ready: boolean;
+  /** Running the flat backup, which has no scenery to wait for. */
+  flat: boolean;
   best: number;
   hud: Hud;
   result: Result | null;
+  openMap(): void;
+  /** Sign-in, saves and lifetime stats. */
+  openAccount(): void;
+  selectLevel(id: string): void;
+  /** Plays the level chosen on the map. */
   start(): void;
+  startEndless(): void;
+  /** Plays the same thing again, from the checkpoint if asked and there is one. */
+  retry(fromCheckpoint?: boolean): void;
+  /** After a cleared level: the map, with the next level chosen. */
+  goNext(): void;
   pause(): void;
   resume(): void;
   toMenu(): void;
   finish(): void;
+  saveCheckpoint(): void;
   setMode(mode: ModeName): void;
   toggleMute(): void;
   setTouch(touch: boolean): void;
@@ -46,7 +93,8 @@ interface Store {
   setQuality(choice: QualityChoice): void;
   /** Called when the game runs slowly. Only acts on "auto". */
   lowerQuality(): void;
-  setReady(): void;
+  setReady(flat?: boolean): void;
+  setSceneryReady(name: SceneryName): void;
 }
 
 const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -74,28 +122,89 @@ export function guessQuality(): Quality {
   return cores >= 6 ? 'high' : 'medium';
 }
 
-const firstQuality = storage.quality();
-const firstMode = storage.mode(), firstMuted = storage.muted();
+/** The scenery to show: the chosen level's. Endless mode plays there too. */
+export function sceneryOf(s: { levelId: string }): SceneryName {
+  return (levelById(s.levelId) ?? LEVELS[0]!).scenery;
+}
+
+/** The chosen level can start: everything it shows has loaded. */
+export const canStart = (s: { ready: boolean; flat: boolean; sceneryReady: SceneryName | null; levelId: string }) =>
+  s.ready && (s.flat || s.sceneryReady === sceneryOf(s));
+
+function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint) {
+  return new GameEngine({ mode, plan: level ?? undefined, resume });
+}
+
+/** The parts of the store that come from the save. */
+function fromSave(s: SaveData) {
+  return { mode: s.settings.mode, view: s.settings.view, blood: s.settings.blood, progress: s.progress, best: s.endlessBest };
+}
+const changeSettings = (change: Partial<SaveData['settings']>) =>
+  local.update(s => ({ ...s, settings: { ...s.settings, ...change, at: Date.now() } }));
+
+/** Adds a game to the lifetime counts, once, whether it was finished or abandoned. */
+const counted = new WeakSet<GameEngine>();
+function recordRun(e: GameEngine) {
+  if (counted.has(e) || e.strokes === 0) return;
+  counted.add(e);
+  local.update(s => addRun(s, local.device(), { won: e.won, kills: e.kills, letters: e.hits, keystrokes: e.strokes, seconds: e.activeTime, wpm: e.wpm }));
+}
+
+const firstQuality = storage.quality(), firstMuted = storage.muted();
+const first = fromSave(local.get());
+const firstLevel = currentLevel(first.progress);
+const firstMode = first.mode;
 setMuted(firstMuted);
 
 export const useGame = create<Store>((set, get) => ({
   phase: 'menu',
-  engine: new GameEngine({ mode: firstMode }),
+  engine: makeEngine(firstMode, firstLevel),
   mode: firstMode,
+  levelId: firstLevel.id,
+  endless: false,
+  progress: first.progress,
+  checkpoint: null,
+  sceneryReady: null,
   muted: firstMuted,
   touch: isTouch,
-  view: storage.view(),
-  blood: storage.blood(),
+  view: first.view,
+  blood: first.blood,
   qualityChoice: firstQuality,
   quality: firstQuality === 'auto' ? guessQuality() : firstQuality,
   ready: false,
-  best: storage.best(),
-  hud: freshHud,
+  flat: false,
+  best: first.best,
+  hud: hudOf(makeEngine(firstMode, firstLevel)),
   result: null,
 
+  openMap() {
+    if (get().phase === 'paused') recordRun(get().engine);
+    set({ phase: 'map', endless: false });
+  },
+  openAccount() { set({ phase: 'account' }); },
+  selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   start() {
     wakeAudio();
-    set({ phase: 'playing', engine: new GameEngine({ mode: get().mode }), hud: freshHud, result: null });
+    const engine = makeEngine(get().mode, levelById(get().levelId)!);
+    set({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null, checkpoint: null });
+  },
+  startEndless() {
+    wakeAudio();
+    const engine = makeEngine(get().mode, null);
+    set({ phase: 'playing', endless: true, engine, hud: hudOf(engine), result: null, checkpoint: null });
+  },
+  retry(fromCheckpoint = false) {
+    const { endless, checkpoint } = get();
+    if (endless) { get().startEndless(); return; }
+    if (!fromCheckpoint || !checkpoint) { get().start(); return; }
+    wakeAudio();
+    // The fence is patched up a little, so a checkpoint is never a lost cause.
+    const engine = makeEngine(get().mode, levelById(get().levelId)!, { ...checkpoint, lives: Math.max(checkpoint.lives, 3) });
+    set({ phase: 'playing', engine, hud: hudOf(engine), result: null });
+  },
+  goNext() {
+    const level = levelById(get().levelId), next = level && nextLevel(level);
+    set({ phase: 'map', endless: false, levelId: next?.id ?? get().levelId });
   },
   pause() { if (get().phase === 'playing') set({ phase: 'paused' }); },
   resume() {
@@ -103,19 +212,36 @@ export const useGame = create<Store>((set, get) => ({
     wakeAudio();
     set({ phase: 'playing' });
   },
-  toMenu() { set({ phase: 'menu', engine: new GameEngine({ mode: get().mode }), hud: freshHud }); },
-  finish() {
-    const { engine: e, best } = get();
-    const record = e.score > best;
-    if (record) storage.saveBest(e.score);
-    get().syncHud();
-    set({
-      phase: 'over',
-      best: Math.max(best, e.score),
-      result: { score: e.score, wpm: e.wpm, accuracy: e.accuracy, kills: e.kills, streak: e.bestStreak, wave: e.wave, record },
-    });
+  toMenu() {
+    if (get().phase === 'paused') recordRun(get().engine);
+    const engine = makeEngine(get().mode, levelById(get().levelId)!);
+    set({ phase: 'menu', endless: false, engine, hud: hudOf(engine) });
   },
-  setMode(mode) { storage.saveMode(mode); set({ mode }); },
+  finish() {
+    const { engine: e, best, endless, levelId, progress } = get();
+    get().syncHud();
+    recordRun(e);
+    const base = { score: e.score, wpm: e.wpm, accuracy: e.accuracy, kills: e.kills, streak: e.bestStreak, wave: e.wave, won: e.won };
+    if (endless) {
+      const record = e.score > best;
+      if (record) local.update(s => ({ ...s, endlessBest: Math.max(s.endlessBest, e.score) }));
+      set({ phase: 'over', result: { ...base, record, level: null, stars: [] } });
+      return;
+    }
+    const level = levelById(levelId)!, old = progress[levelId];
+    const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills });
+    const count = stars.filter(Boolean).length;
+    const record = e.won && e.score > (old?.best ?? 0);
+    if (e.won) {
+      local.update(s => {
+        const was = s.progress[levelId];
+        return { ...s, progress: { ...s.progress, [levelId]: { stars: Math.max(was?.stars ?? 0, count), best: Math.max(was?.best ?? 0, e.score) } } };
+      });
+    }
+    set({ phase: 'over', result: { ...base, record, level: levelId, stars } });
+  },
+  saveCheckpoint() { if (!get().endless) set({ checkpoint: get().engine.snapshot() }); },
+  setMode(mode) { changeSettings({ mode }); },
   toggleMute() {
     const muted = !get().muted;
     storage.saveMuted(muted);
@@ -125,15 +251,13 @@ export const useGame = create<Store>((set, get) => ({
   setTouch(touch) { if (get().touch !== touch) set({ touch }); },
   syncHud() {
     const { engine: e, hud: old } = get();
-    const hud: Hud = { score: e.score, multiplier: e.multiplier, wpm: e.wpm, wave: Math.max(1, e.wave), lives: e.lives };
+    const hud = hudOf(e);
     if ((Object.keys(hud) as (keyof Hud)[]).some(k => hud[k] !== old[k])) set({ hud });
   },
   toggleView() {
-    const view = get().view === 'first' ? 'third' : 'first';
-    storage.saveView(view);
-    set({ view });
+    changeSettings({ view: get().view === 'first' ? 'third' : 'first' });
   },
-  setBlood(blood) { storage.saveBlood(blood); set({ blood }); },
+  setBlood(blood) { changeSettings({ blood }); },
   setQuality(choice) {
     storage.saveQuality(choice);
     set({ qualityChoice: choice, quality: choice === 'auto' ? guessQuality() : choice });
@@ -142,5 +266,16 @@ export const useGame = create<Store>((set, get) => ({
     const { qualityChoice, quality } = get();
     if (qualityChoice === 'auto' && quality !== 'low') set({ quality: quality === 'high' ? 'medium' : 'low' });
   },
-  setReady() { if (!get().ready) set({ ready: true }); },
+  setReady(flat = false) { if (!get().ready || flat !== get().flat) set({ ready: true, flat }); },
+  setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
+
+
+// The save can change from here, from another device (through the cloud), or by signing out.
+local.listen((save, source) => {
+  const state = useGame.getState();
+  const update: Partial<Store> = fromSave(save);
+  // The chosen level may now be locked (after signing out) or cleared (progress from another device).
+  if (source === 'reset' || (source === 'cloud' && state.phase === 'menu')) update.levelId = currentLevel(save.progress).id;
+  useGame.setState(update);
+});

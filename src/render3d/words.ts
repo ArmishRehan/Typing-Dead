@@ -4,6 +4,8 @@ import type { Bullet } from '../engine/types';
 import { useGame } from '../game/store';
 import { damp, stage } from './shared';
 import { drawSplat } from './textures';
+import { waveBanner } from '../game/banner';
+import { barrels } from './Barrels';
 import { bodies, chestOf, headOf } from './Zombies';
 
 interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
@@ -11,6 +13,14 @@ interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: 
 interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
 
 const v = new THREE.Vector3();
+
+/** Where a zombie's (or barrel's) head or chest is, or null if it is not drawn yet. */
+function anchor(id: number, part: 'head' | 'chest', out: THREE.Vector3): THREE.Vector3 | null {
+  const b = bodies.get(id);
+  if (b) return part === 'head' ? headOf(b, out) : chestOf(b, out);
+  const barrel = barrels.get(id);
+  return barrel ? out.copy(barrel.position).setY(part === 'head' ? 1.2 : 0.5) : null;
+}
 
 /** Words, typed letters and messages, drawn as page text on top of the 3D picture so they stay sharp. */
 export class WordLayer {
@@ -36,22 +46,25 @@ export class WordLayer {
     this.hurt = this.add('div', '', 'hurt');
     this.stop = engine.on(e => {
       if (e.type === 'miss') this.missTime = 0.25;
-      else if (e.type === 'wave') { this.banner.textContent = 'Wave ' + e.wave; this.bannerTime = 1.8; }
+      else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
+      else if (e.type === 'checkpoint') this.say('Checkpoint');
       else if (e.type === 'bite') this.hit();
       else if (e.type === 'shot') {
-        const b = bodies.get(e.bullet.zombie.id);
-        if (!b) return;
+        const to = anchor(e.bullet.zombie.id, 'chest', new THREE.Vector3());
+        if (!to) return;
         const el = this.add('div', 'shot');
         el.textContent = e.bullet.zombie.word;
-        this.flying.push({ el, bullet: e.bullet, from: stage.muzzle.clone(), to: chestOf(b, new THREE.Vector3()) });
+        this.flying.push({ el, bullet: e.bullet, from: stage.muzzle.clone(), to });
       } else if (e.type === 'kill') {
-        const b = bodies.get(e.bullet.zombie.id);
+        if (!e.bullet.points) return;
         const el = this.add('div', 'points');
         el.textContent = '+' + e.bullet.points;
-        this.points.push({ el, at: b ? headOf(b, new THREE.Vector3()) : new THREE.Vector3(0, 1.5, -8), age: 0 });
+        this.points.push({ el, at: anchor(e.bullet.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8), age: 0 });
       }
     });
   }
+
+  private say(text: string) { this.banner.textContent = text; this.bannerTime = 1.8; }
 
   private add(tag: 'div', className: string, id?: string): HTMLDivElement {
     const el = document.createElement(tag);
@@ -90,12 +103,11 @@ export class WordLayer {
     const live = new Set<number>();
     const list: Tag[] = [];
     for (const z of engine.zombies) {
-      const b = bodies.get(z.id);
-      if (!b || z.doomed) continue;
+      if (z.doomed || !anchor(z.id, 'head', v)) continue;
       live.add(z.id);
       let t = this.tags.get(z.id);
       if (!t) {
-        const el = this.add('div', 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
+        const el = this.add('div', z.kind.blast ? 'word barrel' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
         el.append(done, rest);
         t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);
@@ -104,7 +116,7 @@ export class WordLayer {
       if (t.shown !== done) { t.done.textContent = done; t.rest.data = z.word.slice(done.length); t.shown = done; }
       t.el.classList.toggle('locked', locked);
       t.el.classList.toggle('close', z.p > 0.72);
-      this.project(headOf(b, v), camera, W, H);
+      this.project(v, camera, W, H);
       t.baseX = Math.min(Math.max(v.x - t.w / 2, 4), Math.max(4, W - t.w - 4));
       t.baseY = Math.min(Math.max(v.y - t.h, 2), H - t.h - 2);
       t.p = z.p;

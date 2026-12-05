@@ -9,15 +9,43 @@ async function press(page: Page, key: string, touch: boolean) {
   if (touch) await page.locator(`[data-key="${key}"]`).tap();
   else await page.keyboard.press(key === 'erase' ? 'Backspace' : key === 'drop' ? 'Space' : key);
 }
-async function begin(page: Page, touch: boolean) {
-  await page.goto('/');
-  const start = page.getByRole('button', { name: 'Start hunting' });
-  await expect(start).toBeVisible({ timeout: 60_000 });   // the 3D scene has loaded
-  await expect(start).toBeInViewport({ ratio: 1 });
-  if (touch) await start.tap(); else await page.keyboard.press('Enter');
-  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
-  await expect.poll(() => state(page, s => s.engine.zombies.length), { timeout: 15_000 }).toBeGreaterThan(0);
+async function tapOrEnter(page: Page, name: string | RegExp, touch: boolean) {
+  const button = page.getByRole('button', { name });
+  await expect(button).toBeEnabled({ timeout: 60_000 });   // the 3D scene has loaded
+  await expect(button).toBeInViewport({ ratio: 1 });
+  if (touch) await button.tap(); else { await expect(button).toBeFocused(); await page.keyboard.press('Enter'); }
 }
+/** Opens the game and starts a level from the map (unlocking it first), or endless mode. */
+async function begin(page: Page, touch: boolean, level = 'cabin') {
+  if (level !== 'cabin' && level !== 'endless') {
+    await page.addInitScript(() => localStorage.setItem('deadkeys.progress', JSON.stringify({ cabin: { stars: 1, best: 1 }, 'dead-road': { stars: 1, best: 1 } })));
+  }
+  await page.goto('/');
+  if (level === 'endless') {
+    const endless = page.getByRole('button', { name: 'Endless hunt' });
+    await expect(endless).toBeEnabled({ timeout: 60_000 });
+    if (touch) await endless.tap(); else await endless.click();
+  } else {
+    await tapOrEnter(page, /the story/, touch);
+    if (level !== 'cabin') {
+      const stop = page.getByRole('button', { name: new RegExp(`^Level \\d, ${level === 'gas-station' ? 'Gas Station' : 'Dead Road'}`) });
+      if (touch) await stop.tap(); else await stop.click();
+      await page.getByRole('button', { name: 'Start hunting' }).focus();
+    }
+    await tapOrEnter(page, 'Start hunting', touch);
+  }
+  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
+  await expect.poll(() => state(page, s => s.engine.zombies.some((z: any) => !z.kind.blast)), { timeout: 15_000 }).toBe(true);
+}
+/** Types every word, closest first, until the game ends. Runs the game clock as fast as possible. */
+const autoplay = (page: Page, until = 'over') => page.evaluate(until => {
+  const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
+  for (let i = 0; i < 40000 && !engine.over && !(until === 'checkpoint' && engine.wave >= 3); i++) {
+    engine.update(0.05);
+    const z = engine.zombies.find((z: any) => !z.doomed && !z.kind.blast);
+    if (z) for (const c of z.word) engine.type(c);
+  }
+}, until);
 
 test.setTimeout(150_000);
 let errors: string[];
@@ -52,9 +80,10 @@ test('shoot, fix a letter, pause, lose and restart', async ({ page, hasTouch }, 
     const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
     for (let i = 0; i < 20000 && !engine.over; i++) engine.update(0.05);
   });
-  const again = page.getByRole('button', { name: 'Hunt again' });
+  await expect(page.getByRole('heading', { name: 'The fence fell' })).toBeVisible();
+  const again = page.getByRole('button', { name: 'Try again' });
   await expect(again).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: 'Back to menu' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Level map' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath('over.png') });
   await again.click();
   expect(await state(page, s => s.engine.score)).toBe(0);
@@ -88,7 +117,7 @@ test('switches view, kills in both views, and can turn blood off', async ({ page
 });
 
 test('a long game stays clean: bodies are removed and never stretch', async ({ page, hasTouch }) => {
-  await begin(page, hasTouch);
+  await begin(page, hasTouch, 'endless');
   await page.evaluate(() => {
     const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
     engine.lives = 1e6;
@@ -127,7 +156,8 @@ test('first load stays under 15 MB', async ({ page }) => {
   let bytes = 0;
   page.on('response', async r => { bytes += (await r.body().catch(() => Buffer.alloc(0))).length; });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Start hunting' })).toBeVisible({ timeout: 60_000 });
+  // The endless button waits for the scenery as well as the models.
+  await expect(page.getByRole('button', { name: 'Endless hunt' })).toBeEnabled({ timeout: 60_000 });
   console.log(`download before compression: ${(bytes / 1e6).toFixed(1)} MB`);
   expect(bytes).toBeGreaterThan(1e6);
   expect(bytes).toBeLessThan(15e6);
@@ -144,15 +174,72 @@ test('remembers difficulty, sound and best score', async ({ page }) => {
   await expect(page.getByText('4,321')).toBeAttached();   // hidden on small sideways screens
 });
 
-test('stays smooth with a full field', async ({ page, hasTouch }, info) => {
+test('clearing a level gives stars and unlocks the next one, even after a reload', async ({ page, hasTouch }, info) => {
   await begin(page, hasTouch);
+  expect(await state(page, s => s.hud.goal)).toBe('1/5');
+  await autoplay(page);
+  await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /of 3 stars/ }).first()).toBeVisible();
+  expect(await state(page, s => s.result.stars.filter(Boolean).length)).toBeGreaterThanOrEqual(2);   // perfect typing
+  await page.screenshot({ path: info.outputPath('cleared.png') });
+  const next = page.getByRole('button', { name: 'Next: Dead Road' });
+  if (hasTouch) await next.tap(); else await next.click();
+  await expect(page.getByRole('heading', { name: 'Dead Road' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Continue the story' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('button', { name: /^Level 2, Dead Road$/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Level 3, Gas Station, locked$/ })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('map.png') });
+});
+
+test('losing after a checkpoint can restart from it', async ({ page, hasTouch }) => {
+  await begin(page, hasTouch);
+  await autoplay(page, 'checkpoint');
+  const saved = await state(page, s => s.checkpoint);
+  expect(saved.wave).toBe(3);
+  // Stop typing and let them through.
+  await page.evaluate(() => {
+    const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
+    for (let i = 0; i < 20000 && !engine.over; i++) engine.update(0.05);
+  });
+  await expect(page.getByRole('heading', { name: 'The fence fell' })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Retry from wave 3' });
+  if (hasTouch) await retry.tap(); else await retry.click();
+  await expect.poll(() => state(page, s => s.engine.wave)).toBe(3);
+  expect(await state(page, s => s.engine.score)).toBe(saved.score);
+  expect(await state(page, s => s.engine.lives)).toBeGreaterThanOrEqual(3);
+});
+
+test('a barrel explodes and takes the zombies near it', async ({ page, hasTouch }, info) => {
+  await begin(page, hasTouch, 'gas-station');
+  await expect(page.locator('.word.barrel').first()).toBeVisible();
+  expect(await state(page, s => s.hud.goalLabel)).toBe('Generator');
+  await page.evaluate(() => {
+    const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
+    const barrel = engine.zombies.find((z: any) => z.kind.blast);
+    const zombie = engine.zombies.find((z: any) => !z.kind.blast && !z.doomed);
+    zombie.p = barrel.p + 0.02;
+    zombie.lane = barrel.lane + 0.05;
+    engine.zombies.push({ ...zombie, id: 990, word: 'qqqq', lane: barrel.lane - 0.05 });
+    engine.lives = 1e6;
+    for (const c of barrel.word) engine.type(c);
+  });
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: info.outputPath('blast.png') });
+  expect(await state(page, s => s.engine.blastKills)).toBeGreaterThanOrEqual(2);
+  expect(await state(page, s => s.engine.zombies.some((z: any) => z.id === 990))).toBe(false);
+});
+
+test('stays smooth with a full field', async ({ page, hasTouch }, info) => {
+  await begin(page, hasTouch, 'gas-station');   // the busiest scenery
   // Phones are slower than this computer, so slow the processor down. Twice is roughly a mid-range phone.
   const cdp = await page.context().newCDPSession(page);
   if (hasTouch) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 2 });
   await page.evaluate(() => {
     const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
-    const first = engine.zombies[0];
-    engine.zombies = 'abcdefghijkl'.split('').map((c, i) => ({ ...first, id: 900 + i, word: c + 'zzzzz', lane: i / 6 - 0.92, p: 0.1 + (i % 4) * 0.15, speed: 0.01 }));
+    const first = engine.zombies.find((z: any) => !z.kind.blast);
+    engine.lives = 1e6;
+    engine.zombies = [...engine.zombies.filter((z: any) => z.kind.blast), ...'abcdefghijkl'.split('').map((c, i) => ({ ...first, id: 900 + i, word: c + 'zzzzz', lane: i / 6 - 0.92, p: 0.1 + (i % 4) * 0.15, speed: 0.01 }))];
   });
   await page.waitForTimeout(6000);   // let automatic quality settle
   const fps = await page.evaluate(() => new Promise<number>(done => {

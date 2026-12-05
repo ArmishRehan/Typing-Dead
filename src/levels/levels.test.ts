@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { GameEngine } from '../engine/engine';
+import type { Plan } from '../engine/types';
+import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned, UPCOMING } from './index';
+
+function seeded(seed = 1) {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+}
+/** Types every word at the given speed until the game ends. */
+function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
+  const engine = new GameEngine({ mode: 'normal', plan, random: seeded(3) });
+  let budget = 0;
+  for (let t = 0; t < seconds && !engine.over; t += 0.05) {
+    engine.update(0.05);
+    budget += lettersPerSecond * 0.05;
+    while (budget >= 1) {
+      budget--;
+      // Zombies first, the way a player would. Barrels only when they are worth it.
+      const z = engine.target ?? engine.zombies.filter(z => !z.doomed && !z.kind.blast).sort((a, b) => b.p - a.p)[0] ?? engine.match('');
+      if (z) engine.type(z.word[engine.typed.length]!);
+    }
+  }
+  return engine;
+}
+
+describe('level files', () => {
+  it('are numbered 1, 2, 3… with unique ids', () => {
+    expect(LEVELS.map(l => l.number)).toEqual(LEVELS.map((_, i) => i + 1));
+    expect(new Set(LEVELS.map(l => l.id)).size).toBe(LEVELS.length);
+    expect(LEVELS.length + UPCOMING.length).toBe(10);
+  });
+  it('only put checkpoints on waves that exist', () => {
+    for (const l of LEVELS) for (const c of l.checkpoints) {
+      expect(c).toBeGreaterThan(1);
+      if (l.objective.type === 'waves') expect(c).toBeLessThanOrEqual(l.waves.length);
+    }
+  });
+  it.each(LEVELS.map(l => [l.title, l] as const))('%s can be finished by a 50 WPM typist', (_, level) => {
+    const engine = play(level, 50 * 5 / 60);
+    expect(engine.won).toBe(true);
+    expect(engine.lives).toBeGreaterThan(0);
+  });
+  it.each(LEVELS.map(l => [l.title, l] as const))('%s beats someone who does not type', (_, level) => {
+    expect(play(level, 0).won).toBe(false);
+  });
+});
+
+describe('map', () => {
+  it('unlocks each level when the one before is cleared', () => {
+    const [a, b, c] = LEVELS;
+    expect(isUnlocked(a!, {})).toBe(true);
+    expect(isUnlocked(b!, {})).toBe(false);
+    expect(isUnlocked(b!, { [a!.id]: { stars: 1, best: 10 } })).toBe(true);
+    expect(currentLevel({ [a!.id]: { stars: 2, best: 10 } })).toBe(b);
+    expect(nextLevel(b!)).toBe(c);
+  });
+  it('gives stars only for a cleared level', () => {
+    const level = LEVELS[0]!;
+    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99 };
+    expect(starsEarned(level, great)).toEqual([true, true, true]);
+    expect(starsEarned(level, { ...great, won: false })).toEqual([false, false, false]);
+    expect(starsEarned(level, { ...great, accuracy: 50 }).filter(Boolean).length).toBe(2);
+  });
+});

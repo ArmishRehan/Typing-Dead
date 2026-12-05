@@ -11,7 +11,7 @@ export function GameCanvas() {
   useEffect(() => {
     const renderer = createCanvasRenderer(ref.current!, engine);
     const stop = connectEvents(engine);
-    useGame.getState().setReady();
+    useGame.getState().setReady(true);
     let last = performance.now(), hudIn = 0, id = 0;
     const loop = (time: number) => {
       const ms = Math.max(0, time - last), dt = Math.min(0.05, ms / 1000);

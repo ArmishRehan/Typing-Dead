@@ -48,4 +48,7 @@ export const sound = {
   bite() { noise(0.4, 0.8, 500); tone('sawtooth', 110, 35, 0.4, 0.2); },
   wave() { tone('sine', 196, 98, 0.9, 0.2); },
   over() { tone('sawtooth', 160, 30, 1.3, 0.2); },
+  blast() { noise(0.5, 1, 900); noise(0.45, 0.8, 260); tone('sine', 70, 28, 1.1, 0.6); },
+  checkpoint() { tone('sine', 330, 330, 0.25, 0.12); tone('sine', 440, 440, 0.5, 0.1); },
+  won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };
