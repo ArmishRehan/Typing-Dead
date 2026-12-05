@@ -11,6 +11,8 @@ import { applyMaterials } from './cheap';
 import { Barrels } from './Barrels';
 import { Blood } from './Blood';
 import { Hunter } from './Hunter';
+import { Pages } from './Pages';
+import { live } from '../story/live';
 import { damp, HUNTER_Z, rand, SETTINGS, stage } from './shared';
 import { WordLayer } from './words';
 import { World } from './World';
@@ -45,11 +47,21 @@ function Director({ engine }: { engine: GameEngine }) {
     stage.flash = Math.max(0, stage.flash - dt * 16);
     stage.shake = Math.max(0, stage.shake - dt * 2.4);
     stage.boom = Math.max(0, stage.boom - dt * 2.2);
-    if (!stage.hasAim && stage.recoil <= 0) stage.aim.lerp(look.set(0, 1.25, -9), damp(2, dt));
+    if (!stage.hasAim && stage.recoil <= 0) {
+      if (phase === 'scene' && live.aim) look.fromArray(live.aim); else look.set(0, 1.25, -9);
+      stage.aim.lerp(look, damp(phase === 'scene' ? 6 : 2, dt));
+    }
 
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tall = aspect < 1;
+    const scene = phase === 'scene';
     let fov: number;
-    if (inMenus(phase)) {
+    if (scene) {
+      // Scenes are framed for a wide screen. Narrower screens see a little more above and below instead of losing the sides.
+      wantPos.fromArray(live.camera.pos);
+      wantLook.fromArray(live.camera.look);
+      const wide = Math.tan(THREE.MathUtils.degToRad(live.camera.fov) / 2) * (16 / 9);
+      fov = Math.min(Math.max(live.camera.fov, THREE.MathUtils.radToDeg(2 * Math.atan(wide / aspect)) * 0.82), 74);
+    } else if (inMenus(phase)) {
       wantPos.set(-1.15 + Math.sin(stage.time * 0.2) * 0.15, 1.5, -1.75);
       wantLook.set(tall ? 0 : 0.75, tall ? 1.0 : 1.35, HUNTER_Z + 0.4);
       fov = tall ? 52 : 46;
@@ -62,7 +74,8 @@ function Director({ engine }: { engine: GameEngine }) {
       wantLook.set(0.15 + stage.aim.x * 0.08, 1.05, -8);
       fov = tall ? 58 : 44;
     }
-    const k = first.current ? 1 : damp(inMenus(phase) ? 3 : 7, dt);
+    // Scenes move their own camera smoothly and cut between shots, so they are followed exactly.
+    const k = first.current || scene ? 1 : damp(inMenus(phase) ? 3 : 7, dt);
     first.current = false;
     cam.position.lerp(wantPos, k);
     look.copy(cam.userData.look ?? wantLook).lerp(wantLook, k);
@@ -75,8 +88,9 @@ function Director({ engine }: { engine: GameEngine }) {
     }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    stage.spread = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * aspect;
-    stage.cameraZ = inMenus(phase) ? HUNTER_Z : cam.position.z;
+    // In a scene the infected stand where they would in a game seen through Rook's eyes, wherever the camera is.
+    stage.spread = scene ? Math.tan(THREE.MathUtils.degToRad(47) / 2) * (16 / 9) : Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * aspect;
+    stage.cameraZ = inMenus(phase) ? HUNTER_Z : scene ? HUNTER_Z - 0.06 : cam.position.z;
   }, -3);
   return null;
 }
@@ -196,6 +210,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Hunter />
             <Zombies engine={engine} />
             <Barrels engine={engine} />
+            <Pages engine={engine} />
             <Blood />
             <Overlay engine={engine} host={host} />
             <SpeedWatch />

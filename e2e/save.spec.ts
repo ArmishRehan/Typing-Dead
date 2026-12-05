@@ -12,6 +12,8 @@ async function tap(page: Page, name: string | RegExp, role: 'button' | 'tab' = '
 async function clearLevel(page: Page) {
   await tap(page, /the story/);
   await tap(page, 'Start hunting');
+  // Not a story test: any opening scene is skipped at once.
+  await page.evaluate(() => (window as any).deadKeys.getState().endScene());
   await expect.poll(() => state(page, s => s.engine.zombies.some((z: any) => !z.kind.blast)), { timeout: 15_000 }).toBe(true);
   await page.evaluate(() => {
     const { engine } = (window as any).deadKeys.getState();

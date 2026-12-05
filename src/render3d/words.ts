@@ -6,6 +6,8 @@ import { damp, stage } from './shared';
 import { drawSplat } from './textures';
 import { waveBanner } from '../game/banner';
 import { barrels } from './Barrels';
+import { pages } from './Pages';
+import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
 
 interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
@@ -19,7 +21,9 @@ function anchor(id: number, part: 'head' | 'chest', out: THREE.Vector3): THREE.V
   const b = bodies.get(id);
   if (b) return part === 'head' ? headOf(b, out) : chestOf(b, out);
   const barrel = barrels.get(id);
-  return barrel ? out.copy(barrel.position).setY(part === 'head' ? 1.2 : 0.5) : null;
+  if (barrel) return out.copy(barrel.position).setY(part === 'head' ? 1.2 : 0.5);
+  const page = pages.get(id);
+  return page ? out.copy(page.position).setY(part === 'head' ? 1.25 : 0.85) : null;
 }
 
 /** Words, typed letters and messages, drawn as page text on top of the 3D picture so they stay sharp. */
@@ -107,7 +111,7 @@ export class WordLayer {
       live.add(z.id);
       let t = this.tags.get(z.id);
       if (!t) {
-        const el = this.add('div', z.kind.blast ? 'word barrel' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
+        const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
         el.append(done, rest);
         t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);
@@ -126,7 +130,8 @@ export class WordLayer {
 
     // Closest zombies choose first; others take the nearest free spot.
     list.sort((a, b) => b.p - a.p);
-    const boxes: { x: number; y: number; w: number; h: number }[] = [];
+    // Kai's subtitles hold their own space: words move out from under them.
+    const boxes: { x: number; y: number; w: number; h: number }[] = story.radio ? [story.radio] : [];
     for (const t of list) {
       const free = (x: number, y: number) => x >= 2 && y >= 2 && x + t.w <= W - 2 && y + t.h <= H - 2 &&
         !boxes.some(b => x < b.x + b.w + 3 && x + t.w + 3 > b.x && y < b.y + b.h + 3 && y + t.h + 3 > b.y);

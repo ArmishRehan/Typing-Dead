@@ -27,5 +27,6 @@ export const KINDS: Record<KindName, Kind> = {
   walker: { name: 'walker', pool: 'medium', speed: 1, damage: 1 },
   runner: { name: 'runner', pool: 'short', speed: 1.35, damage: 1 },
   brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
-  barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, blast: true },
+  barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
+  page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
 };

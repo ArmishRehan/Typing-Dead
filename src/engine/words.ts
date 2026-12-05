@@ -28,4 +28,7 @@ export const WORDS: Record<PoolName, readonly string[]> = {
   // Painted on fuel barrels.
   barrel: list(`
     fuel spark fuse boom blast petrol diesel ignite propane kaboom detonate gasoline inferno napalm`),
+  // Written on journal pages when the page's own word is taken.
+  page: list(`
+    page note diary letter scrap memo journal record`),
 };

@@ -103,6 +103,14 @@ Accounts can come back later if real players need automatic syncing; the save fo
 Nothing is stored on a server, so no player can read or change another's save.
 
 ### M5. Story presentation
+
+**Status:** built on 2026-12-06, waiting for a playtest with someone new. The story system plus content for the intro
+and levels 1 to 3: a 45-second intro in the game's own 3D scenes, a scene after each level (the one after level 3 teases
+Harrow Creek), Kai on the radio during levels, and six journal pages to find. Skip button on every scene, a
+"Story: Skip all" setting, and scenes can be watched again from the map. Story is kept in `NN-name.story.ts` files next to
+the levels (see `src/levels/README.md`), so M6 adds story without code changes. Kai's voice is a radio sound under the
+subtitles, not recorded speech.
+
 - Intro, scenes between levels, Kai's radio messages with subtitles
 - Journal pages to collect; skip button on every scene
 

@@ -11,6 +11,7 @@ export function connectEvents(engine: GameEngine): () => void {
       return;
     }
     if (e.type === 'checkpoint') useGame.getState().saveCheckpoint();
+    if (e.type === 'page') useGame.getState().findPage(e.id);
     if (e.type !== 'kill') sound[e.type]();
     if (e.type === 'blast') navigator.vibrate?.(200);
     if (e.type === 'bite') navigator.vibrate?.(120);

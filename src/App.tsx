@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { Hud } from './components/Hud';
+import { Radio } from './components/Radio';
 import { Screens } from './components/Screens';
 import { TouchKeyboard } from './components/TouchKeyboard';
 import { attachInput } from './game/input';
@@ -21,6 +22,7 @@ export function App() {
     <div id="app" className={(touch ? 'touch ' : '') + (phase === 'playing' ? 'playing ' : '') + 'phase-' + phase}>
       <Hud />
       <main id="stage">
+        <Radio />
         {flat ? <GameCanvas /> : <Suspense fallback={null}><Game3D onFail={() => setFlat(true)} /></Suspense>}
         <Screens />
       </main>

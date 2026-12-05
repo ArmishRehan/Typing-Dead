@@ -13,7 +13,7 @@ import { END_Z, rand, SETTINGS, stage, START_Z, zombieX } from './shared';
 
 const FILES = [1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`);
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
-const STYLE: Record<Exclude<KindName, 'barrel'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
+const STYLE: Record<Exclude<KindName, 'barrel' | 'page'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
@@ -200,7 +200,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     const target = engine.target, cheap = useGame.getState().quality === 'low';
     tick.current++;
     for (const z of engine.zombies) {
-      if (z.kind.blast) continue;   // drawn by Barrels
+      if (z.kind.still) continue;   // drawn by Barrels and Pages
       const b = bodies.get(z.id) ?? take(z);
       const pz = START_Z + (END_Z - START_Z) * z.p;
       b.root.position.set(zombieX(z.lane, pz), 0, pz);

@@ -1,18 +1,21 @@
 import { create } from 'zustand';
-import { setMuted, wakeAudio } from '../audio/sound';
+import { hush, setMuted, wakeAudio } from '../audio/sound';
 import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
 import { local } from '../save/local';
 import { addRun, type SaveData, type ViewName } from '../save/save';
+import { sceneById, storyOf } from '../story';
 import { storage } from './storage';
 
 export type { ViewName } from '../save/save';
 export type Quality = 'low' | 'medium' | 'high';
 export type QualityChoice = 'auto' | Quality;
-export type Phase = 'menu' | 'map' | 'playing' | 'paused' | 'over' | 'save';
+export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save';
 /** The screens before a game, where the scene idles behind the menus. */
-export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save';
+export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal';
+/** What happens when a story scene ends. level: the chosen level starts. map: back to the map. next: the map, with the next level chosen. */
+export type AfterScene = 'level' | 'map' | 'next';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
 export interface Hud { score: number; multiplier: number; wpm: number; goalLabel: string; goal: string; lives: number }
@@ -56,6 +59,13 @@ interface Store {
   touch: boolean;
   view: ViewName;
   blood: boolean;
+  /** Play story scenes and radio lines. */
+  story: boolean;
+  /** Scenes already shown, and journal pages found. */
+  seen: readonly string[];
+  pages: readonly string[];
+  /** The story scene playing, and what comes after it. */
+  scene: { id: string; then: AfterScene } | null;
   qualityChoice: QualityChoice;
   /** The quality in use right now. */
   quality: Quality;
@@ -72,6 +82,16 @@ interface Store {
   /** Save codes and lifetime stats. */
   openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
+  openJournal(): void;
+  /** Plays a story scene. Shown scenes are remembered, so they do not play again by themselves. */
+  playScene(id: string, then: AfterScene): void;
+  /** The scene player swaps in a fresh engine for each shot, with that shot's infected on the field. */
+  setSceneEngine(engine: GameEngine): void;
+  /** The scene finished or was skipped. */
+  endScene(): void;
+  /** A journal page was picked up. */
+  findPage(id: string): void;
+  setStory(on: boolean): void;
   /** Plays the level chosen on the map: from its saved checkpoint if asked, otherwise from the start. */
   start(fromCheckpoint?: boolean): void;
   startEndless(): void;
@@ -122,22 +142,29 @@ export function guessQuality(): Quality {
   return cores >= 6 ? 'high' : 'medium';
 }
 
-/** The scenery to show: the chosen level's. Endless mode plays there too. */
-export function sceneryOf(s: { levelId: string }): SceneryName {
-  return (levelById(s.levelId) ?? LEVELS[0]!).scenery;
+/** The scenery to show: the story scene's, or else the chosen level's. Endless mode plays there too. */
+export function sceneryOf(s: { levelId: string; phase?: Phase; scene?: { id: string } | null }): SceneryName {
+  const scene = s.phase === 'scene' ? sceneById(s.scene?.id) : undefined;
+  return scene?.scenery ?? (levelById(s.levelId) ?? LEVELS[0]!).scenery;
 }
 
 /** The chosen level can start: everything it shows has loaded. */
 export const canStart = (s: { ready: boolean; flat: boolean; sceneryReady: SceneryName | null; levelId: string }) =>
   s.ready && (s.flat || s.sceneryReady === sceneryOf(s));
 
-function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint) {
-  return new GameEngine({ mode, plan: level ?? undefined, resume });
+/** A game of the level (or endless), with the journal pages not yet found set out in their waves. */
+function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint, found: readonly string[] = []) {
+  if (!level) return new GameEngine({ mode, resume });
+  const pages = (storyOf(level.id)?.journal ?? []).filter(p => !found.includes(p.id)).map(({ id, wave, word }) => ({ id, wave, word }));
+  return new GameEngine({ mode, plan: { ...level, pages }, resume });
 }
 
 /** The parts of the store that come from the save. */
 function fromSave(s: SaveData) {
-  return { mode: s.settings.mode, view: s.settings.view, blood: s.settings.blood, progress: s.progress, best: s.endlessBest };
+  return {
+    mode: s.settings.mode, view: s.settings.view, blood: s.settings.blood, story: s.settings.story,
+    progress: s.progress, best: s.endlessBest, seen: s.story.seen, pages: s.story.pages,
+  };
 }
 const changeSettings = (change: Partial<SaveData['settings']>) =>
   local.update(s => ({ ...s, settings: { ...s.settings, ...change, at: Date.now() } }));
@@ -177,6 +204,10 @@ export const useGame = create<Store>((set, get) => ({
   touch: isTouch,
   view: first.view,
   blood: first.blood,
+  story: first.story,
+  seen: first.seen,
+  pages: first.pages,
+  scene: null,
   qualityChoice: firstQuality,
   quality: firstQuality === 'auto' ? guessQuality() : firstQuality,
   ready: false,
@@ -186,22 +217,45 @@ export const useGame = create<Store>((set, get) => ({
   result: null,
 
   openMap() {
-    if (get().phase === 'paused') recordRun(get().engine);
+    // Leaving a game: the field is cleared, so its zombies and words do not stand behind the map.
+    const phase = get().phase;
+    if (phase === 'paused') recordRun(get().engine);
+    if (phase === 'paused' || phase === 'over') {
+      const engine = makeEngine(get().mode, levelById(get().levelId)!);
+      set({ engine, hud: hudOf(engine) });
+    }
     set({ phase: 'map', endless: false });
   },
   saveTab: 'save',
   openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
-  start(fromCheckpoint = false) {
+  openJournal() { set({ phase: 'journal' }); },
+  playScene(id, then) {
+    if (!sceneById(id)) return;
     wakeAudio();
-    const { levelId, mode } = get(), level = levelById(levelId)!, saved = checkpointOf(get());
-    let resume: Checkpoint | undefined;
-    // The fence is patched up a little, so a checkpoint is never a lost cause.
-    if (fromCheckpoint && saved) resume = { ...saved, lives: Math.max(saved.lives, 3) };
-    // Starting over forgets the checkpoint; reaching one again saves it again.
-    else if (saved) changeLevel(levelId, r => { const { checkpoint: _, ...rest } = r; return rest; });
-    const engine = makeEngine(mode, level, resume);
-    set({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null });
+    set({ phase: 'scene', scene: { id, then }, result: null });
+  },
+  setSceneEngine(engine) { if (get().phase === 'scene') set({ engine, hud: hudOf(engine) }); },
+  endScene() {
+    const { scene, phase } = get();
+    if (!scene || phase !== 'scene') return;
+    hush();
+    if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
+    set({ scene: null });
+    if (scene.then === 'level') { launch(false); return; }
+    const level = levelById(get().levelId), next = scene.then === 'next' && level ? nextLevel(level) : undefined;
+    const levelId = next?.id ?? get().levelId, engine = makeEngine(get().mode, levelById(levelId)!);
+    set({ phase: 'map', levelId, engine, hud: hudOf(engine) });
+  },
+  findPage(id) {
+    if (!get().pages.includes(id)) local.update(s => ({ ...s, story: { ...s.story, pages: [...s.story.pages, id].sort() } }));
+  },
+  setStory(story) { changeSettings({ story }); },
+  start(fromCheckpoint = false) {
+    // The level's opening scene, the first time it is started from the beginning.
+    const before = storyOf(get().levelId)?.before;
+    if (!fromCheckpoint && before && get().story && !get().seen.includes(before.id)) get().playScene(before.id, 'level');
+    else launch(fromCheckpoint);
   },
   startEndless() {
     wakeAudio();
@@ -212,6 +266,9 @@ export const useGame = create<Store>((set, get) => ({
     if (get().endless) get().startEndless(); else get().start(fromCheckpoint);
   },
   goNext() {
+    // The scene between this level and the next, the first time through.
+    const after = storyOf(get().levelId)?.after;
+    if (after && get().story && !get().seen.includes(after.id)) { get().playScene(after.id, 'next'); return; }
     const level = levelById(get().levelId), next = level && nextLevel(level);
     set({ phase: 'map', endless: false, levelId: next?.id ?? get().levelId });
   },
@@ -258,6 +315,7 @@ export const useGame = create<Store>((set, get) => ({
     const muted = !get().muted;
     storage.saveMuted(muted);
     setMuted(muted);
+    if (muted) hush();   // long scene sounds already playing stop too
     set({ muted });
   },
   setTouch(touch) { if (get().touch !== touch) set({ touch }); },
@@ -281,6 +339,19 @@ export const useGame = create<Store>((set, get) => ({
   setReady(flat = false) { if (!get().ready || flat !== get().flat) set({ ready: true, flat }); },
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
+
+/** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. */
+function launch(fromCheckpoint: boolean) {
+  wakeAudio();
+  const s = useGame.getState(), { levelId, mode } = s, level = levelById(levelId)!, saved = checkpointOf(s);
+  let resume: Checkpoint | undefined;
+  // The fence is patched up a little, so a checkpoint is never a lost cause.
+  if (fromCheckpoint && saved) resume = { ...saved, lives: Math.max(saved.lives, 3) };
+  // Starting over forgets the checkpoint; reaching one again saves it again.
+  else if (saved) changeLevel(levelId, r => { const { checkpoint: _, ...rest } = r; return rest; });
+  const engine = makeEngine(mode, level, resume, s.pages);
+  useGame.setState({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null });
+}
 
 // The save can change from here, from a save code, or by erasing it.
 local.listen((save, source) => {

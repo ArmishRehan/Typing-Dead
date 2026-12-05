@@ -34,3 +34,52 @@ and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in fron
 (x from about -9 to 9, z from -2 to -16) must stay clear, because the zombies walk there.
 
 `npm test` checks every level: a 50 WPM typist can win it, and a player who does not type cannot.
+
+## Story
+
+A level's story is a second file next to it, named the same with `.story.ts`: `04-harrow-creek.story.ts`.
+It is found automatically too. Everything in it is optional, and the types in `src/story/types.ts` explain each field.
+
+```ts
+import type { LevelStory } from '../story/types';
+
+export default {
+  level: 'harrow-creek',        // the level's id
+  before: { /* a scene */ },    // plays the first time the level is started (must use the level's scenery)
+  after: { /* a scene */ },     // plays the first time the player moves on after clearing it
+  radio: [                      // Kai during the level, as subtitles at the top of the screen
+    { when: 'start', text: 'Main Street. Stay off the porches.' },
+    { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' }
+  ],
+  journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
+    { id: 'creek-flyer', wave: 2, word: 'church', title: 'A church flyer', by: 'Pastor Lynn', text: ['Paragraph one.', 'Paragraph two.'] },
+  ],
+} satisfies LevelStory;
+```
+
+A scene is a list of shots, played in the level's own 3D scenery:
+
+```ts
+{
+  id: 'creek-before', title: 'Main Street', scenery: 'road',
+  shots: [
+    { length: 6, screen: 'static', lines: [{ at: 0.5, who: 'Broadcast', text: 'KEEP LISTENING.' }], sounds: [{ at: 0, play: 'static', for: 6 }] },
+    {
+      length: 7,
+      camera: { pos: [3, 3, -13], look: [0, 1.3, 2] }, moveTo: { pos: [2, 2.5, -9], look: [0, 1.3, 2] },
+      infected: [{ word: 'listen', lane: -0.4, p: 0.3 }, { word: 'run', kind: 'runner', lane: 0.3, p: 0.1, walk: 0.1 }],
+      shoot: [{ at: 3, target: 1 }],             // Rook types "run" and fires
+      lines: [{ at: 0.4, who: 'Kai', text: 'That is the square.' }],
+      title: { text: 'Harrow Creek', sub: 'Next', at: 5 },
+    },
+  ],
+}
+```
+
+Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidden'`), point the rifle and its light
+somewhere (`aim`), or switch on the place's lights (`lights`). Sounds are made on the spot, so nothing is downloaded.
+Lines spoken by anyone but the Broadcast come over the radio.
+
+`npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,
+Rook can type each target in time, and radio lines only point at waves, pages and times the level has.
+Ids of scenes and pages are kept in saves, so never change one after release.

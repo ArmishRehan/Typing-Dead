@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useGame, type Quality } from '../../game/store';
 import { fieldFlat, Ground, Patch, Plants, Props, signTexture, Trees, useSurface, type Spot } from '../kit';
 import { SETTINGS, stage } from '../shared';
+import { live } from '../../story/live';
 
 const ROAD_Z = -11;
 const forecourt = (x: number, z: number) => Math.abs(x) < 12.5 && z > -3 && z < 24;
@@ -23,7 +24,7 @@ function Canopy() {
   const glow = useRef(0);
   useFrame((_, dt) => {
     const { phase, result } = useGame.getState();
-    const on = phase === 'over' && result?.won === true && result.level === 'gas-station';
+    const on = (phase === 'over' && result?.won === true && result.level === 'gas-station') || (phase === 'scene' && live.lights);
     glow.current += ((on ? 1 : 0) - glow.current) * Math.min(1, dt * 1.5);
     // Without power a tube sometimes catches for a moment.
     const sputter = Math.sin(stage.time * 31) > 0.97 && Math.sin(stage.time * 1.7) > 0.6 ? 0.35 : 0.04;

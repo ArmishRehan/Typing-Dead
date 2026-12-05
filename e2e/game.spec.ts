@@ -15,7 +15,15 @@ async function tapOrEnter(page: Page, name: string | RegExp, touch: boolean) {
   await expect(button).toBeInViewport({ ratio: 1 });
   if (touch) await button.tap(); else { await expect(button).toBeFocused(); await page.keyboard.press('Enter'); }
 }
-/** Opens the game and starts a level from the map (unlocking it first), or endless mode. */
+/** Skips the story scene that is playing, the way a player would. */
+async function skipScene(page: Page, touch: boolean) {
+  const skip = page.getByRole('button', { name: 'Skip ›' });
+  await expect(skip).toBeVisible();
+  await page.waitForTimeout(600);   // a held key from the button before must not skip it, so early presses are ignored
+  if (touch) await skip.tap(); else await skip.click();
+  await expect(skip).toBeHidden();
+}
+/** Opens the game and starts a level from the map (unlocking it first), or endless mode. The intro is skipped. */
 async function begin(page: Page, touch: boolean, level = 'cabin') {
   if (level !== 'cabin' && level !== 'endless') {
     await page.addInitScript(() => localStorage.setItem('deadkeys.progress', JSON.stringify({ cabin: { stars: 1, best: 1 }, 'dead-road': { stars: 1, best: 1 } })));
@@ -33,6 +41,7 @@ async function begin(page: Page, touch: boolean, level = 'cabin') {
       await page.getByRole('button', { name: 'Start hunting' }).focus();
     }
     await tapOrEnter(page, 'Start hunting', touch);
+    if (level === 'cabin') await skipScene(page, touch);
   }
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   await expect.poll(() => state(page, s => s.engine.zombies.some((z: any) => !z.kind.blast)), { timeout: 15_000 }).toBe(true);
@@ -186,6 +195,8 @@ test('clearing a level gives stars and unlocks the next one, even after a reload
   await page.screenshot({ path: info.outputPath('cleared.png') });
   const next = page.getByRole('button', { name: 'Next: Dead Road' });
   if (hasTouch) await next.tap(); else await next.click();
+  await expect(page.getByRole('region', { name: 'Story: Down the ridge' })).toBeVisible();   // the scene between levels
+  await skipScene(page, hasTouch);
   await expect(page.getByRole('heading', { name: 'Dead Road' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Continue the story' }).click({ timeout: 60_000 });

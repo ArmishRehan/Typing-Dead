@@ -21,7 +21,7 @@ export function Hud() {
       </div>
       <button className="icon view" aria-label={view === 'first' ? 'Switch to third person' : 'Switch to first person'}
         title="Switch view (Tab)" onClick={e => { toggleView(); e.currentTarget.blur(); }}>{view === 'first' ? '1P' : '3P'}</button>
-      <button className={'icon' + (muted ? ' off' : '')} aria-label={muted ? 'Turn sound on' : 'Mute sound'}
+      <button className={'icon mute' + (muted ? ' off' : '')} aria-label={muted ? 'Turn sound on' : 'Mute sound'}
         onClick={e => { toggleMute(); e.currentTarget.blur(); }}>♪</button>
       <button className="icon" aria-label="Pause" disabled={phase !== 'playing'} onClick={pause}>II</button>
     </header>

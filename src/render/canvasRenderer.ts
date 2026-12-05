@@ -11,6 +11,7 @@ const LOOKS: Record<KindName, Look> = {
   runner: { size: 0.82, skin: '#c2b56a', cloth: '#8a3b34' },
   brute: { size: 1.35, skin: '#6f9a80', cloth: '#3c3350' },
   barrel: { size: 0.9, skin: '#b3261e', cloth: '#f2c230' },
+  page: { size: 0.8, skin: '#e9e1c8', cloth: '#5a4a36' },
 };
 
 interface View {
@@ -219,8 +220,24 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     ctx.restore();
   }
 
+  /** A journal page nailed to a stake. */
+  function drawPage(z: View, time: number) {
+    ctx.save();
+    ctx.translate(z.x, z.y);
+    ctx.scale(z.s, z.s);
+    ctx.fillStyle = z.look.cloth;
+    ctx.fillRect(-2, -40, 4, 40);
+    ctx.rotate(Math.sin(time * 2.3 + z.phase) * 0.08);
+    ctx.fillStyle = z.look.skin;
+    ctx.fillRect(-12, -46, 24, 30);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    for (let i = 0; i < 4; i++) ctx.fillRect(-8, -41 + i * 6, 16, 1.5);
+    ctx.restore();
+  }
+
   function drawZombie(z: View, time: number) {
     if (z.z.kind.blast) { drawBarrel(z); return; }
+    if (z.z.kind.pickup) { drawPage(z, time); return; }
     const k = z.look, step = Math.sin(time * 5 * z.z.kind.speed + z.phase);
     ctx.save();
     ctx.translate(z.x, z.y);

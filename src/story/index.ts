@@ -1,0 +1,58 @@
+import type { CameraPose, JournalPage, LevelStory, Line, Point, Scene, Shot } from './types';
+
+export type * from './types';
+
+// Every story file next to the levels (named like 04-harrow-creek.story.ts) is found here automatically.
+const files = import.meta.glob<{ default: LevelStory }>('../levels/[0-9][0-9]-*.story.ts', { eager: true });
+export const STORIES: readonly LevelStory[] = Object.values(files).map(f => f.default);
+
+export const storyOf = (levelId: string | null | undefined) => STORIES.find(s => s.level === levelId);
+
+export const SCENES: readonly Scene[] = STORIES.flatMap(s => [s.before, s.after].filter((x): x is Scene => !!x));
+export const sceneById = (id: string | null | undefined) => SCENES.find(s => s.id === id);
+
+export type FoundPage = JournalPage & { level: string };
+export const PAGES: readonly FoundPage[] = STORIES.flatMap(s => (s.journal ?? []).map(p => ({ ...p, level: s.level })));
+
+/** Seconds a caption needs to be read comfortably by most people. */
+export const readingTime = (text: string) => 1.2 + text.length / 15;
+
+export const sceneLength = (scene: Scene) => scene.shots.reduce((t, s) => t + s.length, 0);
+
+/** The shot playing at a time in the scene, and how far into it. Past the end: the last shot, at its end. */
+export function shotAt(scene: Scene, t: number): { index: number; local: number } {
+  let start = 0;
+  for (let i = 0; i < scene.shots.length; i++) {
+    const len = scene.shots[i]!.length;
+    if (t < start + len || i === scene.shots.length - 1) return { index: i, local: Math.min(t - start, len) };
+    start += len;
+  }
+  return { index: 0, local: 0 };
+}
+
+const ease = (k: number) => k * k * (3 - 2 * k);
+const mix = (a: Point, b: Point, k: number): Point => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+/** Where Rook's own eyes are in a game: used when a shot gives no camera. */
+const EYES: CameraPose = { pos: [0, 1.67, 0.24], look: [0, 1.3, -9], fov: 47 };
+
+/** The camera at a moment in a shot, moving smoothly from its start to where it ends up. */
+export function cameraAt(shot: Shot, local: number): Required<CameraPose> {
+  const from = shot.camera ?? EYES, to = shot.moveTo ?? from;
+  const k = ease(Math.min(1, Math.max(0, local / shot.length)));
+  return { pos: mix(from.pos, to.pos, k), look: mix(from.look, to.look, k), fov: (from.fov ?? 45) + ((to.fov ?? from.fov ?? 45) - (from.fov ?? 45)) * k };
+}
+
+/** The caption on screen at a moment in a shot, if any. */
+export function lineAt(shot: Shot, local: number): Line | null {
+  const lines = shot.lines ?? [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!;
+    if (local < l.at) continue;
+    const end = l.for !== undefined ? l.at + l.for : (lines[i + 1]?.at ?? shot.length);
+    return local < end ? l : null;
+  }
+  return null;
+}
+
+/** Every word an infected says in a shot. Used to check that Rook can type each target. */
+export const wordsOf = (shot: Shot) => (shot.infected ?? []).map(a => a.word);
