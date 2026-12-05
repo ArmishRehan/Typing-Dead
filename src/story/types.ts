@@ -1,0 +1,111 @@
+import type { SceneryName } from '../levels/types';
+
+/** A point in the level's space, in metres: x to the right, y up, z towards the cabin. The zombies come from -z. */
+export type Point = readonly [x: number, y: number, z: number];
+
+/** Where the camera stands and what it looks at. fov: how tall the view is, in degrees (default 45). */
+export interface CameraPose { pos: Point; look: Point; fov?: number }
+
+/**
+ * One caption. at: seconds into the shot. for: seconds on screen (default: until the next line or the end of the shot).
+ * who: who is speaking. Kai and Broadcast come over the radio and get radio sounds; anything else is just a label.
+ * Leave it out for narration.
+ */
+export interface Line { at: number; text: string; who?: string; for?: number }
+
+/** An infected standing or walking on the field during a shot. */
+export interface Actor {
+  /** The word it keeps repeating. Lowercase letters only. */
+  word: string;
+  kind?: 'walker' | 'runner' | 'brute';
+  /** -1 is the left edge of the field, 1 the right. */
+  lane: number;
+  /** 0 is the far end of the field, 1 the fence. */
+  p: number;
+  /** How fast it comes on, in field per second (about 0.06 is a walk). Leave out to stand and sway. */
+  walk?: number;
+}
+
+/** Rook types an actor's word and fires. target: the actor's place in the shot's list, from 0. speed: letters a second. */
+export interface Shoot { at: number; target: number; speed?: number }
+
+/** Sounds made on the spot, so nothing is downloaded. */
+export type Cue =
+  | 'static'    // radio noise, for `for` seconds
+  | 'alert'     // the emergency broadcast's two tones
+  | 'squelch'   // a radio clicking on
+  | 'murmur'    // many infected muttering, for `for` seconds
+  | 'spark'     // wires touching
+  | 'hum'       // a generator starting and running, for `for` seconds
+  | 'heartbeat';
+
+/** One camera shot. A scene is a list of these, played in order. */
+export interface Shot {
+  /** Seconds. */
+  length: number;
+  /** black: a dark screen. static: a dead TV channel. Both hide the 3D picture. */
+  screen?: 'black' | 'static';
+  camera?: CameraPose;
+  /** Where the camera has moved to by the end of the shot. Leave out for a still camera. */
+  moveTo?: CameraPose;
+  /** aim: rifle up, following the target (default). rest: rifle lowered. hidden: Rook is not in the shot. */
+  rook?: 'aim' | 'rest' | 'hidden';
+  /** Where Rook points the rifle and its light, when no infected is being typed at. Rook turns round if need be. */
+  aim?: Point;
+  /** The keyboard is strapped onto the rifle during this shot. */
+  wiring?: boolean;
+  /** The place's own lights come on (the gas station's canopy). */
+  lights?: boolean;
+  infected?: readonly Actor[];
+  shoot?: readonly Shoot[];
+  lines?: readonly Line[];
+  sounds?: readonly { at: number; play: Cue; for?: number }[];
+  /** Large text in the middle of the screen, from `at` seconds. */
+  title?: { text: string; sub?: string; at?: number };
+  /** Seconds to fade in from black (default 0.5). 0 for a hard cut. */
+  fade?: number;
+}
+
+export interface Scene {
+  /** Used in saves: never change it after release. */
+  id: string;
+  /** Shown on the map's button to watch it again. */
+  title: string;
+  /** Where it happens. A scene before a level must use that level's scenery. */
+  scenery: SceneryName;
+  shots: readonly Shot[];
+}
+
+/**
+ * When Kai speaks during a level. start: the first wave of a fresh start. checkpoint: the first checkpoint reached.
+ * last-wave: the final wave of a wave level. wave: the start of that wave. secondsLeft: a hold level's clock passes it.
+ * page: that journal page has just been put out on the field.
+ */
+export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | { wave: number } | { secondsLeft: number } | { page: string };
+export interface RadioLine { when: RadioWhen; text: string; /** Default Kai. */ who?: string }
+
+/** A journal page, lying on the field in one wave of the level. Typing its word picks it up. */
+export interface JournalPage {
+  /** Used in saves: never change it after release. */
+  id: string;
+  wave: number;
+  /** The word written on it. A page word is used instead if this one clashes with a word already on the field. */
+  word: string;
+  title: string;
+  /** Who wrote it, in a few words. */
+  by: string;
+  /** Paragraphs. */
+  text: readonly string[];
+}
+
+/** Everything the story adds to one level. One file per level, next to the level: 04-harrow-creek.story.ts. */
+export interface LevelStory {
+  /** The level's id. */
+  level: string;
+  /** Played the first time the level is started. */
+  before?: Scene;
+  /** Played the first time the player moves on after clearing it. */
+  after?: Scene;
+  radio?: readonly RadioLine[];
+  journal?: readonly JournalPage[];
+}

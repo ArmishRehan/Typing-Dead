@@ -1,12 +1,16 @@
 export type ModeName = 'easy' | 'normal' | 'hard';
-export type KindName = 'walker' | 'runner' | 'brute' | 'barrel';
-export type PoolName = 'short' | 'medium' | 'long' | 'barrel';
+export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page';
+export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page';
 
 export interface Mode { cross: number; gap: number; score: number }
 export interface Kind {
   name: KindName; pool: PoolName; speed: number; damage: number;
+  /** Not a zombie: never moves or bites, and does not hold up the end of a wave (barrels, journal pages). */
+  still?: boolean;
   /** Stands still and explodes when shot, killing the zombies around it. */
   blast?: boolean;
+  /** A journal page: shooting its word picks it up. */
+  pickup?: boolean;
 }
 
 export interface Zombie {
@@ -21,6 +25,8 @@ export interface Zombie {
   p: number;
   /** Already shot: it can no longer move or do damage. */
   doomed: boolean;
+  /** Which journal page this is, for pages. */
+  readonly tag?: string;
 }
 
 export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number }
@@ -52,7 +58,12 @@ export interface Plan {
   waves: readonly WaveSpec[];
   /** Waves you can restart from after losing. */
   checkpoints: readonly number[];
+  /** Journal pages set out on the field when a wave starts. */
+  pages?: readonly PagePlacement[];
 }
+
+/** A journal page waiting on the field. word: written on it, if free; otherwise one from the page pool. */
+export interface PagePlacement { id: string; wave: number; word?: string }
 
 /** Everything needed to restart from the start of a wave. */
 export interface Checkpoint {
@@ -69,5 +80,6 @@ export type GameEvent =
   | { type: 'bite'; zombie: Zombie }
   | { type: 'wave'; wave: number }
   | { type: 'checkpoint'; wave: number }
+  | { type: 'page'; id: string }
   | { type: 'won' }
   | { type: 'over' };

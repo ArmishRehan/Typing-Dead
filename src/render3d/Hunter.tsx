@@ -1,12 +1,13 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from 'react';
 import * as THREE from 'three';
 import { useGame } from '../game/store';
 import { aimHand, findBones, reachTo, turnAround } from './bones';
 import { copyBody, slim } from './slim';
 import { damp, HUNTER_Z, rand, stage } from './shared';
 import { muzzleFlash } from './textures';
+import { live } from '../story/live';
 
 /* All points below are in the hunter's own space: he faces +Z, his right is -X. */
 const GRIP = new THREE.Vector3(-0.3, -0.035, 0), FOREND = new THREE.Vector3(0.05, -0.03, 0), MUZZLE = new THREE.Vector3(0.62, 0.02, 0);
@@ -21,6 +22,7 @@ export function Hunter() {
   const root = useRef<THREE.Group>(null), rifle = useRef<THREE.Group>(null), flash = useRef<THREE.Mesh>(null);
   const shells = useRef<Shell[]>([]);
   const shellGroup = useRef<THREE.Group>(null);
+  const keyboard = useRef<KeyboardHandle>(null);
   const state = useRef({ yaw: 0, pitch: 0, lastRecoil: 0 });
   const flashMap = useMemo(muzzleFlash, []);
   const bones = useMemo(() => findBones(body.scene), [body]);
@@ -56,7 +58,11 @@ export function Hunter() {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05), s = state.current, g = root.current!;
     const { view, phase } = useGame.getState();
-    const menu = phase === 'menu' || phase === 'save';
+    // Story scenes can lower the rifle like the menu does, or leave Rook out of the shot.
+    const scene = phase === 'scene';
+    const menu = phase === 'menu' || phase === 'save' || (scene && live.rook === 'rest');
+    g.visible = !(scene && live.rook === 'hidden');
+    keyboard.current!.update(live.wiring);
 
     // Turn towards the target.
     const dx = stage.aim.x, dz = HUNTER_Z - stage.aim.z, dy = stage.aim.y - 1.42;
@@ -85,7 +91,7 @@ export function Hunter() {
     turnAround(bones.Head!, UP, 0.28); turnAround(bones.Head!, right, -0.1);
     turnAround(bones.L_Clavicle!, UP, -0.25); bones.L_Clavicle!.updateMatrixWorld(true);
     turnAround(bones.L_Thigh!, right, 0.18); turnAround(bones.R_Thigh!, right, -0.1);
-    const hide = view === 'first' && !menu && phase !== 'over';
+    const hide = view === 'first' && !menu && phase !== 'over' && !scene;
     bones.Head!.scale.setScalar(hide ? 0.001 : 1);
 
     const m = gunObj.matrixWorld;
@@ -143,6 +149,7 @@ export function Hunter() {
         <primitive object={body.scene} scale={0.01} />
         <group ref={rifle}>
           <primitive object={gun.scene} />
+          <Keyboard ref={keyboard} />
           <mesh ref={flash} position={MUZZLE} rotation-y={Math.PI / 2}>
             <planeGeometry />
             <meshBasicMaterial map={flashMap} transparent blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} color={[2.2, 1.8, 1.3]} toneMapped={false} fog={false} />
@@ -151,5 +158,51 @@ export function Hunter() {
       </group>
       <group ref={shellGroup} />
     </>
+  );
+}
+
+interface KeyboardHandle { update(wired: number): void }
+
+/**
+ * The keyboard strapped to the rifle's left side, wired to the trigger. In the rifle's own space: the barrel points to +x,
+ * up is +y, and Rook's left is -z. wired: 0 is off the rifle, 1 taped on.
+ */
+function Keyboard({ ref }: { ref: Ref<KeyboardHandle> }) {
+  const group = useRef<THREE.Group>(null), cable = useRef<THREE.Mesh>(null), tape = useRef<THREE.Group>(null);
+  const parts = useMemo(() => {
+    const keys = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0105, 0.005, 0.0105), new THREE.MeshStandardMaterial({ color: '#cfcab8', roughness: 0.6 }), 30);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < 30; i++) {
+      const row = Math.floor(i / 10), col = i % 10;
+      o.position.set(-0.064 + col * 0.0142 + row * 0.004, 0.008, -0.016 + row * 0.0145);
+      o.updateMatrix();
+      keys.setMatrixAt(i, o.matrix);
+    }
+    keys.castShadow = true;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.06, 0, 0.03), new THREE.Vector3(-0.1, -0.035, 0.035), new THREE.Vector3(-0.15, -0.06, 0.02), new THREE.Vector3(-0.17, -0.05, 0.03),
+    ]);
+    return { keys, wire: new THREE.TubeGeometry(curve, 16, 0.0028, 5) };
+  }, []);
+  const rest = useMemo(() => new THREE.Vector3(-0.1, 0.045, -0.032), []);
+  useImperativeHandle(ref, () => ({
+    update(wired: number) {
+      const g = group.current!, k = THREE.MathUtils.smoothstep(wired, 0, 1);
+      g.visible = wired > 0.01;
+      g.position.copy(rest).add(p.set(0.02 * (1 - k), -0.07 * (1 - k), -0.09 * (1 - k)));
+      g.rotation.set(-0.75 - (1 - k) * 0.5, 0, 0);
+      cable.current!.visible = wired > 0.55;
+      tape.current!.visible = wired > 0.95;
+    },
+  }), [rest]);
+  return (
+    <group ref={group} position={rest} rotation-x={-0.75}>
+      <mesh castShadow><boxGeometry args={[0.15, 0.012, 0.052]} /><meshStandardMaterial color="#2b2b2a" roughness={0.7} /></mesh>
+      <primitive object={parts.keys} />
+      <mesh ref={cable} geometry={parts.wire}><meshStandardMaterial color="#a0281e" roughness={0.5} /></mesh>
+      <group ref={tape}>
+        {[-0.055, 0.055].map(x => <mesh key={x} position={[x, -0.004, 0.0]}><boxGeometry args={[0.018, 0.02, 0.064]} /><meshStandardMaterial color="#8a8d8c" roughness={0.95} /></mesh>)}
+      </group>
+    </group>
   );
 }

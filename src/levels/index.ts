@@ -4,7 +4,8 @@ import type { LevelDef, StarRule } from './types';
 export type { LevelDef, SceneryName, StarRule } from './types';
 
 // Every level file in this folder (named like 04-harrow-creek.ts) is found here automatically.
-const files = import.meta.glob<{ default: LevelDef }>('./[0-9][0-9]-*.ts', { eager: true });
+// Its story (04-harrow-creek.story.ts) is read by src/story.
+const files = import.meta.glob<{ default: LevelDef }>(['./[0-9][0-9]-*.ts', '!./*.story.ts'], { eager: true });
 export const LEVELS: readonly LevelDef[] = Object.values(files).map(f => f.default).sort((a, b) => a.number - b.number);
 
 /** The rest of the story, shown locked on the map until each level file exists. */

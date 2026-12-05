@@ -259,3 +259,86 @@ describe('barrels', () => {
     expect(engine.zombies).toContain(barrel);
   });
 });
+
+describe('journal pages', () => {
+  function withPage(word?: string) {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 3, mix: { walker: 1 } }, { count: 3, mix: { walker: 1 } }], checkpoints: [], pages: [{ id: 'p1', wave: 2, word }] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(4) });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    return { engine, events };
+  }
+  /** Shoots zombies only, never the page. */
+  function shootZombies(engine: GameEngine, until: () => boolean) {
+    for (let i = 0; i < 20000 && !engine.over && !until(); i++) {
+      engine.update(0.05);
+      const z = engine.zombies.find(z => !z.doomed && !z.kind.still);
+      if (z) typeWord(engine, z.word);
+    }
+  }
+  it('appear when their wave starts, with their own word, and stay put', () => {
+    const { engine } = withPage('sunday');
+    engine.update(0.05);
+    expect(engine.zombies.some(z => z.kind.pickup)).toBe(false);
+    shootZombies(engine, () => engine.wave === 2);
+    const page = engine.zombies.find(z => z.kind.pickup)!;
+    expect(page.word).toBe('sunday');
+    expect(page.tag).toBe('p1');
+    const p = page.p;
+    engine.lives = 1e6;
+    for (let i = 0; i < 100; i++) engine.update(0.05);
+    expect(page.p).toBe(p);
+  });
+  it('are picked up by typing their word, and are not kills', () => {
+    const { engine, events } = withPage('sunday');
+    shootZombies(engine, () => engine.wave === 2);
+    const kills = engine.kills;
+    typeWord(engine, 'sunday');
+    engine.update(0.3);
+    expect(events).toContainEqual({ type: 'page', id: 'p1' });
+    expect(engine.kills).toBe(kills);
+    expect(engine.zombies.some(z => z.kind.pickup)).toBe(false);
+  });
+  it('do not hold up the end of the level when left behind', () => {
+    const { engine, events } = withPage();
+    shootZombies(engine, () => false);
+    expect(engine.won).toBe(true);
+    expect(events.some(e => e.type === 'page')).toBe(false);
+  });
+  it('take a page word when their own would clash with a word on the field', () => {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 2, mix: { walker: 1 } }], checkpoints: [], pages: [{ id: 'p1', wave: 1, word: 'sunday' }] };
+    const engine = new GameEngine({ mode: 'normal', plan });
+    engine.place('barrel', 'sun', 0, 0.4);   // a barrel, so the wave still starts
+    engine.update(0.05);
+    const page = engine.zombies.find(z => z.kind.pickup)!;
+    expect(page.word).not.toBe('sunday');
+    expect('sun'.startsWith(page.word) || page.word.startsWith('sun')).toBe(false);
+  });
+  it('survive a barrel blast', () => {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 4, mix: { walker: 1 }, barrels: 1 }], checkpoints: [], pages: [{ id: 'p1', wave: 1 }] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5) });
+    engine.update(0.05);
+    const barrel = engine.zombies.find(z => z.kind.blast)!, page = engine.zombies.find(z => z.kind.pickup)!;
+    page.p = barrel.p; (page as { lane: number }).lane = barrel.lane;
+    typeWord(engine, barrel.word);
+    engine.update(0.3);
+    expect(engine.zombies).toContain(page);
+    expect(page.doomed).toBe(false);
+  });
+});
+
+describe('story scenes', () => {
+  it('place zombies where they are told, and shooting one works without waves', () => {
+    const engine = new GameEngine({ mode: 'normal' });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    const z = engine.place('walker', 'listen', 0.2, 0.6);
+    expect(engine.zombies).toEqual([z]);
+    typeWord(engine, 'listen');
+    expect(z.doomed).toBe(true);
+    engine.advance(0.3);
+    expect(engine.zombies).toEqual([]);
+    expect(events.some(e => e.type === 'kill')).toBe(true);
+    expect(engine.wave).toBe(0);   // no waves were started
+  });
+});

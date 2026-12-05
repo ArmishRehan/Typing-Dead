@@ -6,7 +6,21 @@ import { countBits, type LevelRecord, type Progress } from '../levels';
 export type ViewName = 'first' | 'third';
 
 /** Settings that follow the player between devices. Sound and graphics stay with each device. */
-export interface Settings { mode: ModeName; view: ViewName; blood: boolean; /** When they last changed, in ms. */ at: number }
+export interface Settings {
+  mode: ModeName; view: ViewName; blood: boolean;
+  /** Play story scenes and Kai's radio lines. Off skips all of it. */
+  story: boolean;
+  /** When they last changed, in ms. */
+  at: number;
+}
+
+/** How far into the story the player is. Both lists only ever grow. */
+export interface StoryProgress {
+  /** Scenes already shown (or skipped), so they do not play again by themselves. */
+  seen: string[];
+  /** Journal pages picked up. */
+  pages: string[];
+}
 
 /** Lifetime counts from one device. */
 export interface Stats {
@@ -31,6 +45,7 @@ export interface SaveData {
   /** Upgrade levels by name. Filled in by milestone 7. */
   upgrades: Record<string, number>;
   settings: Settings;
+  story: StoryProgress;
   /**
    * Lifetime counts, kept separately for each device (by a random id).
    * Two devices that played offline then add up when they meet, instead of one overwriting the other.
@@ -44,7 +59,7 @@ const MAX_ENTRIES = 200;
 export const emptyStats = (): Stats => ({ games: 0, wins: 0, kills: 0, letters: 0, keystrokes: 0, seconds: 0, bestWpm: 0 });
 
 export function emptySave(): SaveData {
-  return { v: 1, progress: {}, endlessBest: 0, upgrades: {}, settings: { mode: 'normal', view: 'first', blood: true, at: 0 }, stats: {} };
+  return { v: 1, progress: {}, endlessBest: 0, upgrades: {}, settings: { mode: 'normal', view: 'first', blood: true, story: true, at: 0 }, story: { seen: [], pages: [] }, stats: {} };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -52,6 +67,12 @@ const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x =
 const count = (x: unknown, max = 1e12) => typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(0, x)) : 0;
 const entries = (x: unknown) => isObject(x) ? Object.entries(x).slice(0, MAX_ENTRIES) : [];
 const goodKey = (k: string) => k.length > 0 && k.length <= 64 && k !== '__proto__';
+/** A sorted list of distinct short ids (scene and page names). */
+const ids = (x: unknown) => Array.isArray(x)
+  ? [...new Set(x.filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k)))].sort().slice(0, MAX_ENTRIES)
+  : [];
+/** Everything in either list, once. */
+const union = (a: string[], b: string[]) => ids([...a, ...b]);
 
 /** Turns anything (an old save, a damaged one, someone else's tampering) into a valid save. */
 export function sanitize(raw: unknown): SaveData {
@@ -76,9 +97,11 @@ export function sanitize(raw: unknown): SaveData {
       mode: typeof s.mode === 'string' && Object.hasOwn(MODES, s.mode) ? s.mode as ModeName : 'normal',
       view: s.view === 'third' ? 'third' : 'first',
       blood: s.blood !== false,
+      story: s.story !== false,
       at: count(s.at),
     };
   }
+  if (isObject(raw.story)) out.story = { seen: ids(raw.story.seen), pages: ids(raw.story.pages) };
   for (const [device, v] of entries(raw.stats)) {
     if (!goodKey(device) || !isObject(v)) continue;
     const st = emptyStats();
@@ -123,6 +146,7 @@ function mergeRecords<T>(a: Record<string, T>, b: Record<string, T>, pick: (x: T
 
 /**
  * Combines two saves of the same player without losing anything: higher stars and scores win, earned star rules add up, the later checkpoint wins,
+ * scenes seen and pages found add up,
  * the newer settings win, and each device's counts keep their larger value.
  * The order does not matter and merging twice changes nothing, so devices can sync in any order.
  */
@@ -132,6 +156,7 @@ export function merge(a: SaveData, b: SaveData): SaveData {
     progress: mergeRecords(a.progress, b.progress, mergeLevel),
     endlessBest: Math.max(a.endlessBest, b.endlessBest),
     upgrades: mergeRecords(a.upgrades, b.upgrades, Math.max),
+    story: { seen: union(a.story.seen, b.story.seen), pages: union(a.story.pages, b.story.pages) },
     settings: b.settings.at > a.settings.at || (b.settings.at === a.settings.at && JSON.stringify(b.settings) > JSON.stringify(a.settings)) ? b.settings : a.settings,
     stats: mergeRecords(a.stats, b.stats, (x, y) => {
       const st = emptyStats();

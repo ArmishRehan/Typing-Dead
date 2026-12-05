@@ -17,6 +17,8 @@ export function attachInput(): () => void {
     if (e.key === 'Escape') {
       if (e.repeat) return;
       if (game.phase === 'save') { game.toMenu(); return; }
+      if (game.phase === 'journal') { game.openMap(); return; }
+      if (game.phase === 'scene') { game.endScene(); return; }
       if (game.phase === 'paused') game.resume(); else game.pause();
       return;
     }

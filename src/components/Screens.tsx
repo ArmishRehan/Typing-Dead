@@ -3,6 +3,9 @@ import type { ModeName } from '../engine/types';
 import { earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef } from '../levels';
 import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
 import { SaveScreen } from './SaveScreen';
+import { Journal } from './Journal';
+import { SceneScreen } from './SceneScreen';
+import { PAGES, storyOf } from '../story';
 
 const MODE_LABELS: [ModeName, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 
@@ -15,8 +18,8 @@ function MainButton({ onClick, children, disabled = false }: { onClick(): void; 
 const QUALITY: [QualityChoice, string][] = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']];
 
 function Settings() {
-  const view = useGame(s => s.view), blood = useGame(s => s.blood), quality = useGame(s => s.qualityChoice);
-  const { toggleView, setBlood, setQuality } = useGame.getState();
+  const view = useGame(s => s.view), blood = useGame(s => s.blood), quality = useGame(s => s.qualityChoice), story = useGame(s => s.story);
+  const { toggleView, setBlood, setQuality, setStory } = useGame.getState();
   return (
     <div className="settings">
       <label>View
@@ -29,6 +32,9 @@ function Settings() {
       </label>
       <label>Blood
         <select value={blood ? 'on' : 'off'} onChange={e => setBlood(e.target.value === 'on')}><option value="on">On</option><option value="off">Off</option></select>
+      </label>
+      <label>Story
+        <select value={story ? 'on' : 'off'} onChange={e => setStory(e.target.value === 'on')}><option value="on">Scenes and radio</option><option value="off">Skip all</option></select>
       </label>
     </div>
   );
@@ -82,15 +88,17 @@ function Menu() {
 function LevelMap() {
   const progress = useGame(s => s.progress), levelId = useGame(s => s.levelId);
   const ready = useGame(canStart), checkpoint = useGame(checkpointOf);
-  const { selectLevel, start, toMenu } = useGame.getState();
+  const { selectLevel, start, toMenu, openJournal } = useGame.getState();
   const level = levelById(levelId)!;
   const record = progress[level.id];
+  const found = useGame(s => s.pages).length;
   const loading = `Loading ${level.title}…`;
   return (
     <section className="overlay map" aria-label="Level map">
       <header className="map-top">
         <button className="ghost back" onClick={toMenu}>‹ Menu</button>
         <h2>The road south</h2>
+        <button className="secondary journal-button" onClick={openJournal}>Journal <span>{found}/{PAGES.length}</span></button>
       </header>
       <ol className="trail">
         {LEVELS.map(l => {
@@ -111,7 +119,7 @@ function LevelMap() {
           <li className="more" aria-hidden="true"><div className="stop later"><b>+{UPCOMING.length}</b><span>More coming</span></div></li>
         )}
       </ol>
-      <Briefing level={level} best={record?.best} got={earnedRules(record)} />
+      <Briefing level={level} best={record?.best} got={earnedRules(record)} cleared={(record?.stars ?? 0) > 0} />
       <div className="go">
         {checkpoint ? <>
           <MainButton onClick={() => start(true)} disabled={!ready}>{ready ? `Continue from wave ${checkpoint.wave}` : loading}</MainButton>
@@ -122,13 +130,32 @@ function LevelMap() {
   );
 }
 
-function Briefing({ level, best, got }: { level: LevelDef; best?: number; got: boolean[] }) {
+/** Watch this level's scenes again, and how many of its journal pages have been found. */
+function StoryRow({ level, cleared }: { level: LevelDef; cleared: boolean }) {
+  const seen = useGame(s => s.seen), found = useGame(s => s.pages);
+  const story = storyOf(level.id);
+  if (!story) return null;
+  const { playScene } = useGame.getState();
+  // The opening scene of any open level can be watched. The closing one once the level is cleared, or once it has played.
+  const after = story.after && (cleared || seen.includes(story.after.id)) ? story.after : undefined;
+  const scenes = [story.before, after].filter(s => s !== undefined);
+  const pages = story.journal ?? [];
+  return (
+    <div className="story-row">
+      {scenes.map(s => <button key={s.id} className="chip" onClick={() => playScene(s.id, 'map')}><i aria-hidden="true">▶</i> {s.title}</button>)}
+      {pages.length > 0 && <span className="hint">Pages found here: <b>{pages.filter(p => found.includes(p.id)).length} of {pages.length}</b></span>}
+    </div>
+  );
+}
+
+function Briefing({ level, best, got, cleared }: { level: LevelDef; best?: number; got: boolean[]; cleared: boolean }) {
   return (
     <article className="brief">
       <p className="kicker">Level {level.number}<span className="place"> · {level.place}</span></p>
       <h3>{level.title}</h3>
       <p className="story">{level.story}</p>
       <blockquote><span>Kai, on the radio</span>{level.brief}</blockquote>
+      <StoryRow level={level} cleared={cleared} />
       <p className="goal"><b>Goal</b> {level.goal}</p>
       <ul className="rules" aria-label="Stars">
         {level.stars.map((r, i) => <li key={i} className={got[i] ? 'got' : ''}><i>★</i>{starLabel(r)}</li>)}
@@ -205,7 +232,9 @@ function GameOver() {
       <p className="final">{r.score.toLocaleString()}</p>
       {r.record && <p className="hint"><b>New best for this level</b></p>}
       {stats}
-      {next ? <MainButton onClick={goNext}>{`Next: ${next.title}`}</MainButton> : <MainButton onClick={openMap}>Back to the map</MainButton>}
+      {next ? <MainButton onClick={goNext}>{`Next: ${next.title}`}</MainButton>
+        : storyOf(level.id)?.after ? <MainButton onClick={goNext}>Continue</MainButton>
+          : <MainButton onClick={openMap}>Back to the map</MainButton>}
       <button className="secondary" onClick={() => retry()}>Play it again</button>
       {next && <button className="ghost" onClick={openMap}>Level map</button>}
     </section>
@@ -219,5 +248,7 @@ export function Screens() {
   if (phase === 'paused') return <Paused />;
   if (phase === 'over') return <GameOver />;
   if (phase === 'save') return <SaveScreen />;
+  if (phase === 'scene') return <SceneScreen />;
+  if (phase === 'journal') return <Journal />;
   return null;
 }

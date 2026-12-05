@@ -31,7 +31,9 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .stat b { font-size: clamp(16px, 2.4vw, 22px); font-variant-numeric: tabular-nums; }
 .stat.fence { margin-left: auto; }
 /* Nothing to report before a game starts. */
-.phase-menu #hud .stat, .phase-map #hud .stat, .phase-save #hud .stat { visibility: hidden; }
+.phase-menu #hud .stat, .phase-map #hud .stat, .phase-save #hud .stat, .phase-journal #hud .stat { visibility: hidden; }
+/* During a story scene only the sound button stays: the bar becomes the top of the letterbox. */
+.phase-scene #hud > :not(.mute) { visibility: hidden; }
 #hud-lives { display: flex; gap: 3px; align-items: center; height: 1.15em; }
 #hud-lives i { width: 6px; height: 16px; background: var(--ember); border-radius: 3px 3px 0 0; }
 #hud-lives i.lost { background: var(--line); height: 7px; align-self: flex-end; }
@@ -47,7 +49,8 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 /* 3D layer */
 #stage3d { position: absolute; inset: 0; overflow: hidden; background: #05090c; }
 #stage3d canvas { display: block; touch-action: none; }
-#words { position: absolute; inset: 0; pointer-events: none; overflow: hidden; font-weight: 700; }
+/* Above Kai's subtitles (z 1), below the menus (z 3). */
+#words { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; font-weight: 700; }
 .word {
   position: absolute; left: 0; top: 0; padding: 3px 8px 2px; white-space: nowrap; will-change: transform;
   background: rgb(5 9 11 / .78); color: var(--bone); font-size: 21px; line-height: 1.2;
@@ -55,6 +58,8 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .word.close { box-shadow: inset 0 0 0 2px var(--blood); }
 .word.barrel { color: #ffd27a; box-shadow: inset 0 0 0 2px #c0392b; }
 .word.barrel::before { content: "▲ "; color: #e8b830; font-size: .8em; }
+.word.page { color: #2a241b; background: rgb(233 225 201 / .93); box-shadow: inset 0 0 0 2px #8a7650; }
+.word.page::before { content: "¶ "; color: #8a5a2a; }
 .word.locked { background: var(--bone); color: var(--ink); z-index: 2; }
 .word i { font-style: normal; color: #a65a1f; }
 .shot { position: absolute; left: 0; top: 0; color: #ffd9a0; font-size: 26px; text-shadow: 0 0 10px #ff8a3d, 0 0 3px #000; z-index: 3; will-change: transform; }
@@ -95,7 +100,7 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 
 /* Overlays */
 .overlay {
-  position: absolute; inset: 0; overflow-y: auto; padding: 20px;
+  position: absolute; inset: 0; z-index: 3; overflow-y: auto; padding: 20px;
   display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 16px; text-align: center;
   background: rgb(10 19 21 / .8);
 }
@@ -282,4 +287,124 @@ blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: va
   .final { font-size: 36px; }
   #hud { padding-block: 2px; }
   .key { height: 38px; }
+}
+
+/* Kai on the radio, during a level. Zombie words move out from under this box (see live.radio). */
+#radio {
+  position: absolute; z-index: 1; top: 10px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(560px, calc(100% - 24px));
+  padding: 6px 14px 6px 12px; background: rgb(5 9 11 / .85); border-left: 3px solid var(--ember); border-radius: 2px;
+  font-size: 16px; line-height: 1.35; text-align: left; text-wrap: pretty; pointer-events: none;
+  opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s;
+}
+#radio.on { opacity: 1; visibility: visible; }
+#radio b { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ember); }
+#radio.page { border-left-color: #e9e1c9; }
+#radio.page b { color: #e9e1c9; }
+@media (max-width: 600px) { #radio { font-size: 14px; top: 6px; } }
+@media (max-height: 480px) {
+  #radio { font-size: 13px; top: 4px; padding: 3px 10px; max-width: min(620px, calc(100% - 16px)); }
+  #radio b { display: inline; margin-right: 8px; font-size: 10px; }
+}
+
+/* Story scenes: letterbox, captions, titles, a skip button. The 3D scene is the picture. */
+.scene { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.scene-screen { position: absolute; inset: 0; display: none; }
+.scene-screen.black { display: block; background: #000; }
+.scene-screen.static {
+  display: block; background: #1a1d1e url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+  animation: snow .24s steps(4) infinite;
+}
+.scene-screen.static::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .28) 2px 4px); }
+@keyframes snow { 0% { background-position: 0 0; } 25% { background-position: -60px 40px; } 50% { background-position: 80px -90px; } 75% { background-position: -110px -30px; } }
+.scene-fade { position: absolute; inset: 0; background: #000; }
+.bar { position: absolute; left: 0; right: 0; background: #000; }
+.bar.top { top: 0; height: 7%; }
+.bar.bottom { bottom: 0; min-height: max(15%, 84px); display: flex; align-items: center; justify-content: center; padding: 8px 20px 10px; }
+.caption { margin: 0; max-width: 40em; text-align: center; font-size: clamp(17px, 2.1vw, 23px); line-height: 1.35; text-wrap: balance; }
+.caption b { display: block; margin-bottom: 3px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ember); }
+.caption b:empty { display: none; }
+.caption.who-broadcast { font-family: var(--title); text-transform: uppercase; letter-spacing: .05em; color: #dfe8e6; }
+.caption.who-broadcast b { font-family: var(--type); color: #8fb3c8; }
+.caption.who-theo b { color: #9fd0c2; }
+.scene-title { position: absolute; inset: 0 0 15%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; animation: title-in 1.4s ease-out both; }
+.scene-title h2 { font-size: clamp(46px, 9vw, 104px); text-shadow: 0 2px 28px #000; }
+.scene-title p { order: -1; margin: 0; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; color: var(--ember); text-shadow: 0 1px 8px #000; }
+.scene-title p:empty { display: none; }
+@keyframes title-in { from { opacity: 0; letter-spacing: .12em; } to { opacity: 1; } }
+.scene-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: 28px; color: var(--dim); }
+.scene .skip {
+  pointer-events: auto; position: absolute; top: 10px; right: 12px; min-height: 40px; padding: 6px 16px;
+  background: rgb(5 9 11 / .6); border: 1px solid #3a5054; border-radius: 8px; color: var(--bone); font-weight: 700;
+}
+.scene .skip:hover { background: rgb(239 230 207 / .14); }
+/* No score in a story scene. */
+.phase-scene .points { display: none; }
+/* The infected keep saying their words. */
+.phase-scene .word { animation: chant 1.3s ease-in-out infinite alternate; }
+.phase-scene .word:nth-child(3n) { animation-delay: -.45s; }
+.phase-scene .word:nth-child(3n + 1) { animation-delay: -.9s; }
+@keyframes chant { from { opacity: .5; } to { opacity: 1; } }
+@media (max-width: 600px) {
+  .bar.bottom { min-height: 18%; padding-inline: 14px; }
+  .caption { font-size: 16px; }
+}
+@media (max-height: 480px) {
+  .bar.top { height: 0; }
+  .bar.bottom { min-height: 64px; padding: 4px 90px 6px; }
+  .caption { font-size: 15px; line-height: 1.3; }
+  .caption b { font-size: 10px; margin-bottom: 1px; }
+  .scene .skip { top: 6px; right: 8px; min-height: 36px; padding: 4px 12px; }
+  .scene-title h2 { font-size: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-screen.static, .phase-scene .word, .scene-title { animation: none; }
+}
+
+/* Story on the map */
+.journal-button { display: inline-flex; gap: 8px; align-items: center; padding: 6px 16px; min-height: 40px; }
+.journal-button span { color: var(--ember); font-variant-numeric: tabular-nums; }
+.story-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.chip { background: rgb(5 9 11 / .6); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; min-height: 38px; font-size: 15px; }
+.chip:hover { border-color: var(--bone); }
+.chip i { font-style: normal; font-size: .75em; color: var(--ember); }
+@media (max-height: 480px) {
+  .journal-button { min-height: 34px; padding: 3px 12px; }
+  .chip { min-height: 32px; padding: 3px 12px; font-size: 13px; }
+  .story-row .hint { font-size: 13px; }
+}
+
+/* Journal */
+.overlay.journal {
+  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 600px); grid-template-rows: auto 1fr;
+  grid-template-areas: "top top" "pages paper"; justify-content: center; align-content: start; align-items: start; text-align: left;
+  gap: 18px 40px; padding: 20px clamp(16px, 4vw, 48px); background: rgb(5 9 11 / .92);
+}
+.overlay.journal .map-top { grid-area: top; }
+.overlay.journal .map-top .hint { margin-left: auto; }
+.pages { grid-area: pages; display: flex; flex-direction: column; gap: 14px; }
+.page-group h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 400; }
+.page-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.page-link { display: block; width: 100%; padding: 8px 12px; min-height: 40px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.page-link.open { border-color: var(--ember); box-shadow: inset 3px 0 0 var(--ember); }
+.page-link.missing { color: var(--dim); background: none; border-style: dashed; }
+.paper {
+  grid-area: paper; padding: 26px 30px; background: #e9e1c9; color: #2a241b; border-radius: 2px; rotate: -.6deg;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .5), inset 0 0 60px rgb(120 90 40 / .25); font-size: 17px; line-height: 1.55;
+  user-select: text; -webkit-user-select: text;
+}
+.paper h3 { margin: 0; font: 400 28px/1.1 var(--title); }
+.paper .by { margin: 4px 0 16px; color: #6b5a3e; font-size: 14px; }
+.paper p { margin: 0 0 12px; text-wrap: pretty; }
+.paper .empty { margin: 0; color: #6b5a3e; }
+@media (max-width: 799px) and (min-height: 481px) {
+  .overlay.journal { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "pages" "paper"; gap: 14px; padding: 14px; }
+  .paper { padding: 18px 20px; font-size: 16px; rotate: none; }
+}
+@media (max-height: 480px) {
+  .overlay.journal { gap: 8px 24px; padding: 8px 14px; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); }
+  .pages { gap: 8px; }
+  .page-link { min-height: 34px; padding: 4px 10px; font-size: 14px; }
+  .paper { padding: 14px 18px; font-size: 14px; line-height: 1.45; rotate: none; }
+  .paper h3 { font-size: 22px; }
+  .paper .by { margin-bottom: 8px; }
 }

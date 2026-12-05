@@ -6,13 +6,13 @@ const run = { won: true, kills: 10, letters: 60, keystrokes: 64, seconds: 50, wp
 function laptop(): SaveData {
   let s = emptySave();
   s = { ...s, progress: { cabin: { stars: 3, best: 900 }, 'dead-road': { stars: 1, best: 500 } }, endlessBest: 2000 };
-  s = { ...s, settings: { mode: 'hard', view: 'third', blood: false, at: 200 } };
+  s = { ...s, settings: { mode: 'hard', view: 'third', blood: false, story: false, at: 200 }, story: { seen: ['intro'], pages: ['cabin-flyer'] } };
   return addRun(addRun(s, 'laptop', run), 'laptop', { ...run, won: false, wpm: 55 });
 }
 function phone(): SaveData {
   let s = emptySave();
   s = { ...s, progress: { cabin: { stars: 1, best: 1200 }, 'gas-station': { stars: 2, best: 300 } }, endlessBest: 800, upgrades: { fence: 2 } };
-  s = { ...s, settings: { mode: 'easy', view: 'first', blood: true, at: 100 } };
+  s = { ...s, settings: { mode: 'easy', view: 'first', blood: true, story: true, at: 100 }, story: { seen: ['cabin-after', 'intro'], pages: ['road-note'] } };
   return addRun(s, 'phone', { ...run, wpm: 30 });
 }
 
@@ -23,6 +23,8 @@ describe('merging saves', () => {
     expect(m.endlessBest).toBe(2000);
     expect(m.upgrades).toEqual({ fence: 2 });
     expect(m.settings.mode).toBe('hard');   // changed most recently
+    expect(m.settings.story).toBe(false);
+    expect(m.story).toEqual({ seen: ['cabin-after', 'intro'], pages: ['cabin-flyer', 'road-note'] });
   });
 
   it('adds up play from two devices, and counting twice changes nothing', () => {
@@ -52,17 +54,25 @@ describe('reading saves', () => {
     const s = sanitize({
       progress: { cabin: { stars: 99, best: -5 }, broken: 'x', '': { stars: 1, best: 1 }, road: { stars: 2.4, best: 1e99 } },
       endlessBest: 'lots', upgrades: { fence: 1e9, gun: 'x' },
-      settings: { mode: 'impossible', view: 'sideways', blood: 0, at: -1 },
+      settings: { mode: 'impossible', view: 'sideways', blood: 0, story: 'no', at: -1 },
+      story: { seen: ['intro', 'intro', 7, '<script>', 'x'.repeat(99)], pages: 'cabin-flyer' },
       stats: { d: { games: Infinity, kills: 4, junk: 3 }, e: 'x' },
       __proto__: { polluted: true },
     });
     expect(s.progress).toEqual({ cabin: { stars: 3, best: 0 }, road: { stars: 2, best: 1e12 } });
     expect(s.endlessBest).toBe(0);
     expect(s.upgrades).toEqual({ fence: 100, gun: 0 });
-    expect(s.settings).toEqual({ mode: 'normal', view: 'first', blood: true, at: 0 });
+    expect(s.settings).toEqual({ mode: 'normal', view: 'first', blood: true, story: true, at: 0 });
+    expect(s.story).toEqual({ seen: ['intro'], pages: [] });
     expect(s.stats).toEqual({ d: { games: 0, wins: 0, kills: 4, letters: 0, keystrokes: 0, seconds: 0, bestWpm: 0 } });
     expect(sanitize(null)).toEqual(emptySave());
     expect(sanitize([1, 2])).toEqual(emptySave());
+  });
+
+  it('reads saves from before the story was added', () => {
+    const s = sanitize({ v: 1, progress: { cabin: { stars: 1, best: 10 } }, settings: { mode: 'hard', view: 'first', blood: true, at: 5 } });
+    expect(s.story).toEqual({ seen: [], pages: [] });
+    expect(s.settings.story).toBe(true);
   });
 
   it('a few lucky words do not count as a best speed', () => {
