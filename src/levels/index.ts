@@ -1,3 +1,4 @@
+import type { Checkpoint } from '../engine/types';
 import type { LevelDef, StarRule } from './types';
 
 export type { LevelDef, SceneryName, StarRule } from './types';
@@ -13,8 +14,28 @@ export const UPCOMING = STORY.slice(LEVELS.length).map((title, i) => ({ number: 
 export const levelById = (id: string | null | undefined) => LEVELS.find(l => l.id === id);
 export const nextLevel = (level: LevelDef) => LEVELS.find(l => l.number === level.number + 1);
 
+/** What is saved for one level. */
+export interface LevelRecord {
+  /** How many stars, 0 to 3. */
+  stars: number;
+  best: number;
+  /** Which of the three star rules have been met, as bits (1, 2, 4). Rules met in different games add up. */
+  got?: number;
+  /** The last checkpoint reached and not yet cleared. Kept when the player quits or reloads. */
+  checkpoint?: Checkpoint;
+}
 /** Saved result of each level, by id. */
-export type Progress = Record<string, { stars: number; best: number }>;
+export type Progress = Record<string, LevelRecord>;
+
+/** Earned stars (true/false per rule) as bits. */
+export const starBits = (stars: readonly boolean[]) => stars.reduce((m, on, i) => on ? m | (1 << i) : m, 0);
+export const countBits = (bits: number) => [0, 1, 2].filter(i => bits & (1 << i)).length;
+/** Which of the level's three rules have been met. Saves from before this was kept only have a count. */
+export function earnedRules(record: LevelRecord | undefined): boolean[] {
+  if (!record) return [false, false, false];
+  if (record.got !== undefined) return [0, 1, 2].map(i => !!(record.got! & (1 << i)));
+  return [0, 1, 2].map(i => i < record.stars);
+}
 
 export function isUnlocked(level: LevelDef, progress: Progress): boolean {
   const before = LEVELS.find(l => l.number === level.number - 1);

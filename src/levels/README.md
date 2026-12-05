@@ -11,7 +11,8 @@ export default {
   number: 4,                   // order on the map
   title: 'Harrow Creek',
   place: 'Main Street, Harrow Creek',
-  brief: 'Kai on the radio, before the level starts.',
+  story: 'What is happening, in plain words. Shown first.',
+  brief: 'Kai on the radio, before the level starts. Short.',
   goal: 'Survive 6 waves',     // shown on the map
   scenery: 'road',             // any scenery in src/render3d/scenery
   objective: { type: 'waves' },// or { type: 'hold', seconds: 180, label: 'Generator' }

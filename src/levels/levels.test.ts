@@ -62,3 +62,14 @@ describe('map', () => {
     expect(starsEarned(level, { ...great, accuracy: 50 }).filter(Boolean).length).toBe(2);
   });
 });
+
+describe('earned rules', () => {
+  it('shows the rules actually met, not the first ones', async () => {
+    const { earnedRules, starBits } = await import('./index');
+    // Cleared with the fence intact but low accuracy: the first and third rules.
+    expect(earnedRules({ stars: 2, best: 1, got: starBits([true, false, true]) })).toEqual([true, false, true]);
+    // An old save with only a count.
+    expect(earnedRules({ stars: 1, best: 1 })).toEqual([true, false, false]);
+    expect(earnedRules(undefined)).toEqual([false, false, false]);
+  });
+});

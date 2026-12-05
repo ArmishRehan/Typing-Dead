@@ -1,6 +1,7 @@
 import { MODES } from '../engine/config';
-import type { ModeName } from '../engine/types';
-import type { Progress } from '../levels';
+import { CONFIG } from '../engine/config';
+import type { Checkpoint, ModeName } from '../engine/types';
+import { countBits, type LevelRecord, type Progress } from '../levels';
 
 export type ViewName = 'first' | 'third';
 
@@ -58,7 +59,14 @@ export function sanitize(raw: unknown): SaveData {
   if (!isObject(raw)) return out;
   for (const [id, v] of entries(raw.progress)) {
     if (!goodKey(id) || !isObject(v) || typeof v.stars !== 'number' || typeof v.best !== 'number') continue;
-    out.progress[id] = { stars: Math.round(count(v.stars, 3)), best: count(v.best) };
+    const record: LevelRecord = { stars: Math.round(count(v.stars, 3)), best: count(v.best) };
+    if (typeof v.got === 'number') {
+      record.got = Math.round(count(v.got, 7)) & 7;
+      record.stars = Math.max(record.stars, countBits(record.got));
+    }
+    const checkpoint = sanitizeCheckpoint(v.checkpoint);
+    if (checkpoint) record.checkpoint = checkpoint;
+    out.progress[id] = record;
   }
   out.endlessBest = count(raw.endlessBest);
   for (const [k, v] of entries(raw.upgrades)) if (goodKey(k)) out.upgrades[k] = Math.round(count(v, 100));
@@ -80,6 +88,33 @@ export function sanitize(raw: unknown): SaveData {
   return out;
 }
 
+const CHECKPOINT_KEYS = ['wave', 'score', 'lives', 'kills', 'hits', 'strokes', 'activeTime', 'bestStreak', 'blastKills', 'holdLeft'] as const satisfies readonly (keyof Checkpoint)[];
+
+function sanitizeCheckpoint(raw: unknown): Checkpoint | undefined {
+  if (!isObject(raw) || typeof raw.wave !== 'number' || raw.wave < 1) return undefined;
+  const c = Object.fromEntries(CHECKPOINT_KEYS.map(k => [k, count(raw[k])])) as unknown as Checkpoint;
+  c.wave = Math.round(Math.min(c.wave, 999));
+  c.lives = Math.round(Math.min(Math.max(c.lives, 1), CONFIG.lives));
+  return c;
+}
+
+/** The checkpoint further into the level. */
+function laterCheckpoint(a?: Checkpoint, b?: Checkpoint): Checkpoint | undefined {
+  if (!a || !b) return a ?? b;
+  return b.wave > a.wave || (b.wave === a.wave && b.score > a.score) ? b : a;
+}
+
+function mergeLevel(x: LevelRecord, y: LevelRecord): LevelRecord {
+  const out: LevelRecord = { stars: Math.max(x.stars, y.stars), best: Math.max(x.best, y.best) };
+  if (x.got !== undefined || y.got !== undefined) {
+    out.got = (x.got ?? 0) | (y.got ?? 0);
+    out.stars = Math.max(out.stars, countBits(out.got));
+  }
+  const checkpoint = laterCheckpoint(x.checkpoint, y.checkpoint);
+  if (checkpoint) out.checkpoint = checkpoint;
+  return out;
+}
+
 function mergeRecords<T>(a: Record<string, T>, b: Record<string, T>, pick: (x: T, y: T) => T): Record<string, T> {
   const out = { ...a };
   for (const [k, v] of Object.entries(b)) out[k] = Object.hasOwn(out, k) ? pick(out[k]!, v) : v;
@@ -87,14 +122,14 @@ function mergeRecords<T>(a: Record<string, T>, b: Record<string, T>, pick: (x: T
 }
 
 /**
- * Combines two saves of the same player without losing anything: higher stars and scores win,
+ * Combines two saves of the same player without losing anything: higher stars and scores win, earned star rules add up, the later checkpoint wins,
  * the newer settings win, and each device's counts keep their larger value.
  * The order does not matter and merging twice changes nothing, so devices can sync in any order.
  */
 export function merge(a: SaveData, b: SaveData): SaveData {
   return {
     v: 1,
-    progress: mergeRecords(a.progress, b.progress, (x, y) => ({ stars: Math.max(x.stars, y.stars), best: Math.max(x.best, y.best) })),
+    progress: mergeRecords(a.progress, b.progress, mergeLevel),
     endlessBest: Math.max(a.endlessBest, b.endlessBest),
     upgrades: mergeRecords(a.upgrades, b.upgrades, Math.max),
     settings: b.settings.at > a.settings.at || (b.settings.at === a.settings.at && JSON.stringify(b.settings) > JSON.stringify(a.settings)) ? b.settings : a.settings,

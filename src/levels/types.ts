@@ -21,7 +21,9 @@ export interface LevelDef extends Plan {
   title: string;
   /** Where it happens, shown under the title. */
   place: string;
-  /** Kai's radio message before the level. */
+  /** What is happening, in plain words: shown first on the map, so the story is easy to follow. */
+  story: string;
+  /** Kai's radio message before the level: short, in Kai's voice. */
   brief: string;
   /** The goal in a few words, shown on the map and in the HUD. */
   goal: string;

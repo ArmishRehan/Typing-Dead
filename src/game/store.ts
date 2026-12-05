@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { setMuted, wakeAudio } from '../audio/sound';
 import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
-import { currentLevel, LEVELS, levelById, nextLevel, starsEarned, type LevelDef, type Progress, type SceneryName } from '../levels';
+import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
 import { local } from '../save/local';
 import { addRun, type SaveData, type ViewName } from '../save/save';
 import { storage } from './storage';
@@ -50,8 +50,6 @@ interface Store {
   /** The current game is endless mode, not a level. */
   endless: boolean;
   progress: Progress;
-  /** Where a lost level can restart, if a checkpoint was reached. */
-  checkpoint: Checkpoint | null;
   /** The scenery that has loaded and is ready to show. */
   sceneryReady: SceneryName | null;
   muted: boolean;
@@ -69,11 +67,13 @@ interface Store {
   hud: Hud;
   result: Result | null;
   openMap(): void;
+  /** Which part of the save screen is open. */
+  saveTab: 'save' | 'load';
   /** Save codes and lifetime stats. */
-  openSave(): void;
+  openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
-  /** Plays the level chosen on the map. */
-  start(): void;
+  /** Plays the level chosen on the map: from its saved checkpoint if asked, otherwise from the start. */
+  start(fromCheckpoint?: boolean): void;
   startEndless(): void;
   /** Plays the same thing again, from the checkpoint if asked and there is one. */
   retry(fromCheckpoint?: boolean): void;
@@ -142,6 +142,15 @@ function fromSave(s: SaveData) {
 const changeSettings = (change: Partial<SaveData['settings']>) =>
   local.update(s => ({ ...s, settings: { ...s.settings, ...change, at: Date.now() } }));
 
+/** Changes one level's saved record. */
+function changeLevel(id: string, change: (r: LevelRecord) => LevelRecord) {
+  local.update(s => ({ ...s, progress: { ...s.progress, [id]: change(s.progress[id] ?? { stars: 0, best: 0 }) } }));
+}
+
+/** The saved checkpoint of the chosen level, if it has one. */
+export const checkpointOf = (s: { levelId: string; progress: Progress }): Checkpoint | null =>
+  s.progress[s.levelId]?.checkpoint ?? null;
+
 /** Adds a game to the lifetime counts, once, whether it was finished or abandoned. */
 const counted = new WeakSet<GameEngine>();
 function recordRun(e: GameEngine) {
@@ -163,7 +172,6 @@ export const useGame = create<Store>((set, get) => ({
   levelId: firstLevel.id,
   endless: false,
   progress: first.progress,
-  checkpoint: null,
   sceneryReady: null,
   muted: firstMuted,
   touch: isTouch,
@@ -181,26 +189,27 @@ export const useGame = create<Store>((set, get) => ({
     if (get().phase === 'paused') recordRun(get().engine);
     set({ phase: 'map', endless: false });
   },
-  openSave() { set({ phase: 'save' }); },
+  saveTab: 'save',
+  openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
-  start() {
+  start(fromCheckpoint = false) {
     wakeAudio();
-    const engine = makeEngine(get().mode, levelById(get().levelId)!);
-    set({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null, checkpoint: null });
+    const { levelId, mode } = get(), level = levelById(levelId)!, saved = checkpointOf(get());
+    let resume: Checkpoint | undefined;
+    // The fence is patched up a little, so a checkpoint is never a lost cause.
+    if (fromCheckpoint && saved) resume = { ...saved, lives: Math.max(saved.lives, 3) };
+    // Starting over forgets the checkpoint; reaching one again saves it again.
+    else if (saved) changeLevel(levelId, r => { const { checkpoint: _, ...rest } = r; return rest; });
+    const engine = makeEngine(mode, level, resume);
+    set({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null });
   },
   startEndless() {
     wakeAudio();
     const engine = makeEngine(get().mode, null);
-    set({ phase: 'playing', endless: true, engine, hud: hudOf(engine), result: null, checkpoint: null });
+    set({ phase: 'playing', endless: true, engine, hud: hudOf(engine), result: null });
   },
   retry(fromCheckpoint = false) {
-    const { endless, checkpoint } = get();
-    if (endless) { get().startEndless(); return; }
-    if (!fromCheckpoint || !checkpoint) { get().start(); return; }
-    wakeAudio();
-    // The fence is patched up a little, so a checkpoint is never a lost cause.
-    const engine = makeEngine(get().mode, levelById(get().levelId)!, { ...checkpoint, lives: Math.max(checkpoint.lives, 3) });
-    set({ phase: 'playing', engine, hud: hudOf(engine), result: null });
+    if (get().endless) get().startEndless(); else get().start(fromCheckpoint);
   },
   goNext() {
     const level = levelById(get().levelId), next = level && nextLevel(level);
@@ -230,17 +239,20 @@ export const useGame = create<Store>((set, get) => ({
     }
     const level = levelById(levelId)!, old = progress[levelId];
     const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills });
-    const count = stars.filter(Boolean).length;
     const record = e.won && e.score > (old?.best ?? 0);
     if (e.won) {
-      local.update(s => {
-        const was = s.progress[levelId];
-        return { ...s, progress: { ...s.progress, [levelId]: { stars: Math.max(was?.stars ?? 0, count), best: Math.max(was?.best ?? 0, e.score) } } };
+      // Stars earned in different games add up. The level is done, so its checkpoint goes.
+      changeLevel(levelId, was => {
+        const got = (was.got ?? 0) | starBits(stars);
+        return { stars: Math.max(was.stars, countBits(got)), best: Math.max(was.best, e.score), got };
       });
     }
     set({ phase: 'over', result: { ...base, record, level: levelId, stars } });
   },
-  saveCheckpoint() { if (!get().endless) set({ checkpoint: get().engine.snapshot() }); },
+  saveCheckpoint() {
+    const { endless, engine, levelId } = get();
+    if (!endless) changeLevel(levelId, r => ({ ...r, checkpoint: engine.snapshot() }));
+  },
   setMode(mode) { changeSettings({ mode }); },
   toggleMute() {
     const muted = !get().muted;

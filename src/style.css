@@ -79,7 +79,7 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .overlay.menu { background: linear-gradient(rgb(5 9 11 / .35), rgb(5 9 11 / .2) 40%, rgb(5 9 11 / .85) 80%); justify-content: safe flex-end; }
 @media (min-width: 800px) and (min-height: 481px) {
   .overlay.menu { align-items: flex-start; justify-content: safe center; text-align: left; padding-left: 6vw; background: linear-gradient(90deg, rgb(5 9 11 / .88) 25%, transparent 70%); }
-  .overlay.menu .settings, .overlay.menu .menu-foot { justify-content: flex-start; }
+  .overlay.menu .settings, .overlay.menu .menu-settings { justify-content: flex-start; align-items: flex-start; }
   .overlay.menu .lead { max-width: 24em; }
   .overlay.menu .keys { display: grid; grid-template-columns: auto auto auto auto; gap: 6px 10px; }
   .overlay.menu kbd { margin: 0; justify-self: start; }
@@ -87,6 +87,11 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 }
 @media (max-width: 799px) and (min-height: 481px) { .overlay.menu h1 { margin: 12px 0 auto; } .overlay.menu .lead { font-size: 16px; } }
 .overlay.menu h1, .overlay.menu p { text-shadow: 0 1px 12px #000; }
+.menu-buttons { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: min(100%, 340px); }
+.menu-buttons .row-buttons > * { flex: 1 1 0; padding-inline: 12px; }
+.menu-buttons .ghost { align-self: center; }
+@media (min-width: 800px) and (min-height: 481px) { .menu-buttons .ghost { align-self: flex-start; } }
+.menu-settings { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 14px; background: rgb(5 9 11 / .8); border: 1px solid var(--line); border-radius: 10px; }
 
 /* Overlays */
 .overlay {
@@ -151,21 +156,31 @@ dd { margin: 0; font-size: 20px; font-weight: 700; }
 .brief h3 { margin: 0; font: 400 clamp(32px, 5vw, 52px)/1 var(--title); }
 blockquote { margin: 0; padding: 12px 16px; border-left: 3px solid var(--ember); background: rgb(5 9 11 / .6); font-size: 17px; line-height: 1.5; text-wrap: pretty; }
 blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
+.story { margin: 0; font-size: 17px; line-height: 1.55; text-wrap: pretty; }
+.difficulty { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--dim); }
+.difficulty .modes button { padding: 6px 14px; min-height: 38px; }
+.trail .more { display: none; }
+.go { display: flex; flex-wrap: wrap; gap: 10px; position: sticky; bottom: -20px; padding: 10px 0 20px; background: linear-gradient(transparent, rgb(5 9 11 / .92) 25%); }
 .goal { margin: 0; font-size: 18px; }
 .goal b { margin-right: 10px; font-weight: 400; color: var(--dim); }
 .go { grid-area: go; }
 .overlay.cleared .rules { justify-self: center; }
 @media (max-width: 799px) and (min-height: 481px) {
   .overlay.map { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; grid-template-areas: "top" "trail" "brief" "go"; gap: 12px; padding: 14px 14px 0; background: rgb(5 9 11 / .82); }
-  .map-top h2 { order: -1; flex-basis: 100%; }
+  .map-top h2 { font-size: 28px; }
+  .brief .place, .trail li.later { display: none; }
+  .trail .more { display: block; }
+  .brief { gap: 10px; }
+  .brief h3 { font-size: 34px; }
+  .story { font-size: 15px; line-height: 1.5; }
   .trail { flex-direction: row; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; margin: 0 -14px; padding-inline: 14px; scrollbar-width: none; }
   .trail::before { left: 30px; right: 30px; top: 50%; bottom: auto; border-left: 0; border-top: 2px dashed var(--line); }
   .trail li { flex: none; scroll-snap-align: center; }
-  .stop { grid-template-columns: 28px auto; grid-template-rows: auto auto; width: 156px; }
+  .stop { grid-template-columns: 28px auto; grid-template-rows: auto auto; width: 148px; }
   .stop .stars, .stop em { grid-column: 2; }
   blockquote { font-size: 15px; }
   .go { position: sticky; bottom: 0; padding: 10px 0 14px; background: linear-gradient(transparent, rgb(5 9 11 / .95) 30%); text-align: center; }
-  .go .primary { width: 100%; }
+  .go > * { flex: 1 1 100%; }
 }
 @media (max-height: 480px) {
   .overlay.map { gap: 6px 20px; padding: 8px 14px; grid-template-columns: minmax(190px, 240px) minmax(0, 1fr); }
@@ -175,7 +190,13 @@ blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: va
   .trail { gap: 3px; }
   .brief { gap: 6px; }
   .brief h3 { font-size: 26px; }
-  .brief .kicker, .brief .hint { display: none; }
+  .brief .kicker, .brief .hint, .trail li.later { display: none; }
+  .trail .more { display: block; }
+  .story { font-size: 13px; line-height: 1.35; }
+  .difficulty .modes button { padding: 4px 10px; min-height: 32px; }
+  .go .primary, .go .secondary { padding-block: 6px; min-height: 40px; font-size: 17px; }
+  .go { position: sticky; bottom: -8px; padding: 6px 0 8px; background: linear-gradient(transparent, rgb(5 9 11 / .95) 25%); }
+  .go > * { flex: 1 1 0; }
   blockquote { font-size: 13px; line-height: 1.35; padding: 6px 10px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   blockquote span { display: none; }
   .goal { font-size: 15px; }
@@ -185,8 +206,9 @@ blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: va
 }
 
 /* Save screen and lifetime stats */
-.menu-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 20px; }
-.save-link { font-size: 15px; padding: 0 4px; text-shadow: 0 1px 12px #000; }
+.tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs button { flex: 1; padding: 10px 12px; min-height: 44px; background: var(--panel); font-weight: 700; color: var(--dim); }
+.tabs button[aria-selected="true"] { background: var(--bone); color: var(--ink); }
 .overlay.save {
   display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 360px); grid-template-rows: auto 1fr;
   grid-template-areas: "top top" "main stats"; justify-content: center; align-content: start; align-items: start; text-align: left;

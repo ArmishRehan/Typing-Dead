@@ -4,11 +4,6 @@ import { decodeSave, encodeSave } from '../save/code';
 import { local } from '../save/local';
 import { merge, totals } from '../save/save';
 
-/** The line on the menu that leads to the save screen. */
-export function SaveLink() {
-  return <button className="ghost save-link" onClick={useGame.getState().openSave}>Your save · move it to another device</button>;
-}
-
 function minutes(seconds: number): string {
   const m = Math.round(seconds / 60);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
@@ -56,7 +51,7 @@ function CopyCode() {
 
   return (
     <section className="code-box" aria-label="Copy your save code">
-      <h3>1. Copy your save code</h3>
+      <h3>Your save code</h3>
       <textarea ref={box} readOnly rows={4} value={code} aria-label="Your save code" onFocus={e => e.currentTarget.select()} />
       <div className="row-buttons">
         <button className="secondary" onClick={() => void copy()} disabled={!code}>{copied ? 'Copied' : 'Copy code'}</button>
@@ -87,7 +82,7 @@ function LoadCode() {
 
   return (
     <section className="code-box" aria-label="Load a save code">
-      <h3>2. Paste it on the other device</h3>
+      <h3>Paste a save code</h3>
       <textarea rows={3} value={text} onChange={e => { setText(e.target.value); setResult(null); }}
         aria-label="Paste a save code" placeholder="TD1.…" spellCheck={false} autoCapitalize="off" autoCorrect="off" />
       <button className="primary" onClick={() => void load()} disabled={busy || !text.trim()}>Load this save</button>
@@ -112,20 +107,29 @@ function Erase() {
 }
 
 export function SaveScreen() {
+  const tab = useGame(s => s.saveTab);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+  const show = (t: 'save' | 'load') => useGame.setState({ saveTab: t });
   return (
-    <section className="overlay save" aria-label="Your save">
+    <section className="overlay save" aria-label={tab === 'save' ? 'Save game' : 'Load game'}>
       <header className="map-top">
         <button ref={back} className="ghost back" onClick={useGame.getState().toMenu}>‹ Menu</button>
-        <h2>Your save</h2>
+        <h2>{tab === 'save' ? 'Save game' : 'Load game'}</h2>
       </header>
       <div className="save-main">
-        <p>Your progress saves on this device by itself. To carry on on another device, copy your save code
-          here and paste it there. Keep a copy somewhere safe and it works as a backup too.</p>
-        <CopyCode />
-        <LoadCode />
-        <Erase />
+        <div className="tabs" role="tablist">
+          <button role="tab" aria-selected={tab === 'save'} onClick={() => show('save')}>Save game</button>
+          <button role="tab" aria-selected={tab === 'load'} onClick={() => show('load')}>Load game</button>
+        </div>
+        {tab === 'save' ? <>
+          <p>The game saves on this device by itself. Copy this code as a backup, or paste it into Load game on another device.</p>
+          <CopyCode />
+          <Erase />
+        </> : <>
+          <p>Paste a save code from another device or a backup. You keep the best of both saves.</p>
+          <LoadCode />
+        </>}
         <p className="hint"><a href="/privacy.html" target="_blank" rel="noopener">Privacy: what is stored and why</a></p>
       </div>
       <LifetimeStats />

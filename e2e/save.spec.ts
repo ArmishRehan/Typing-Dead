@@ -3,8 +3,8 @@ import { devices, expect, test, type Page } from '@playwright/test';
 const state = <T>(page: Page, read: (s: any) => T) =>
   page.evaluate(`(${read.toString()})(window.deadKeys.getState())`) as Promise<T>;
 
-async function tap(page: Page, name: string | RegExp) {
-  const button = page.getByRole('button', { name }).first();
+async function tap(page: Page, name: string | RegExp, role: 'button' | 'tab' = 'button') {
+  const button = page.getByRole(role, { name }).first();
   await expect(button).toBeEnabled({ timeout: 60_000 });
   if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await button.tap(); else await button.click();
 }
@@ -43,8 +43,9 @@ test('start on a laptop, carry on on a phone with a save code', async ({ browser
   watch(laptop);
   await laptop.goto('/');
   await clearLevel(laptop);
+  await tap(laptop, 'Settings');
   await tap(laptop, 'Hard');
-  await tap(laptop, /Your save/);
+  await tap(laptop, 'Save game');
   const code = laptop.getByLabel('Your save code', { exact: true });
   await expect(code).toHaveValue(/^TD1\./);
   const text = await code.inputValue();
@@ -53,7 +54,7 @@ test('start on a laptop, carry on on a phone with a save code', async ({ browser
   const phone = await phoneContext.newPage();
   watch(phone);
   await phone.goto('/');
-  await tap(phone, /Your save/);
+  await tap(phone, 'Load game');
   // Chat apps often break long text into lines.
   await phone.getByLabel('Paste a save code', { exact: true }).fill(text.match(/.{1,50}/g)!.join('\n'));
   await tap(phone, 'Load this save');
@@ -67,6 +68,7 @@ test('start on a laptop, carry on on a phone with a save code', async ({ browser
   await phone.screenshot({ path: info.outputPath('phone-loaded.png') });
 
   await tap(phone, '‹ Menu');
+  await tap(phone, 'Settings');
   await expect(phone.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
   await tap(phone, 'Continue the story');
   await expect(phone.getByRole('button', { name: /^Level 2, Dead Road$/ })).toBeEnabled();
@@ -82,10 +84,11 @@ test('the save screen fits, copies, turns away bad codes and erases', async ({ p
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Endless hunt' })).toBeEnabled({ timeout: 60_000 });
-  await expect(page.getByRole('button', { name: /Your save/ })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Save game' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Load game' })).toBeInViewport();
   await page.evaluate(() => localStorage.setItem('deadkeys.progress', JSON.stringify({ cabin: { stars: 2, best: 900 } })));
   await page.reload();
-  await tap(page, /Your save/);
+  await tap(page, 'Save game');
 
   const fits = () => page.evaluate(() => { const o = document.querySelector('.overlay.save')!; return o.scrollWidth <= o.clientWidth; });
   await expect(page.getByLabel('Your save code', { exact: true })).toHaveValue(/^TD1\./);
@@ -97,16 +100,20 @@ test('the save screen fits, copies, turns away bad codes and erases', async ({ p
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.getByLabel('Your save code', { exact: true }).inputValue());
 
+  const code = await page.getByLabel('Your save code', { exact: true }).inputValue();
+  await tap(page, 'Load game', 'tab');
+  expect(await fits()).toBe(true);
+  await page.screenshot({ path: info.outputPath('load.png') });
   await page.getByLabel('Paste a save code', { exact: true }).fill('hello zombies');
   await tap(page, 'Load this save');
   await expect(page.getByRole('alert')).toHaveText(/not a Typing Dead save code/);
-  const code = await page.getByLabel('Your save code', { exact: true }).inputValue();
   await page.getByLabel('Paste a save code', { exact: true }).fill(code.slice(0, -30));
   await tap(page, 'Load this save');
   await expect(page.getByRole('alert')).toHaveText(/damaged or cut short/);
   expect(await fits()).toBe(true);
   expect(await state(page, s => s.progress.cabin.stars)).toBe(2);   // nothing changed
 
+  await tap(page, 'Save game', 'tab');
   await tap(page, 'Erase progress on this device');
   await page.getByRole('alertdialog').scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('erase.png') });
@@ -118,6 +125,7 @@ test('the save screen fits, copies, turns away bad codes and erases', async ({ p
   expect(await state(page, s => Object.keys(s.progress).length)).toBe(0);
 
   // The code copied before erasing brings it all back.
+  await tap(page, 'Load game', 'tab');
   await page.getByLabel('Paste a save code', { exact: true }).fill(code);
   await tap(page, 'Load this save');
   await expect(page.getByText(/^Loaded\./)).toBeVisible();

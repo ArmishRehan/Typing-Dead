@@ -165,10 +165,12 @@ test('first load stays under 15 MB', async ({ page }) => {
 
 test('remembers difficulty, sound and best score', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Hard' }).click();
   await page.getByRole('button', { name: 'Mute sound' }).click();
   await page.evaluate(() => localStorage.setItem('deadkeys.best', '4321'));
   await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Hard' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Turn sound on' })).toBeVisible();
   await expect(page.getByText('4,321')).toBeAttached();   // hidden on small sideways screens
@@ -195,7 +197,7 @@ test('clearing a level gives stars and unlocks the next one, even after a reload
 test('losing after a checkpoint can restart from it', async ({ page, hasTouch }) => {
   await begin(page, hasTouch);
   await autoplay(page, 'checkpoint');
-  const saved = await state(page, s => s.checkpoint);
+  const saved = await state(page, s => s.progress.cabin.checkpoint);
   expect(saved.wave).toBe(3);
   // Stop typing and let them through.
   await page.evaluate(() => {
@@ -208,6 +210,28 @@ test('losing after a checkpoint can restart from it', async ({ page, hasTouch })
   await expect.poll(() => state(page, s => s.engine.wave)).toBe(3);
   expect(await state(page, s => s.engine.score)).toBe(saved.score);
   expect(await state(page, s => s.engine.lives)).toBeGreaterThanOrEqual(3);
+});
+
+test('a checkpoint survives quitting and reloading, and the map offers to continue from it', async ({ page, hasTouch }, info) => {
+  await begin(page, hasTouch);
+  await autoplay(page, 'checkpoint');
+  const saved = await state(page, s => s.progress.cabin.checkpoint);
+  expect(saved.wave).toBe(3);
+  await page.evaluate(() => (window as any).deadKeys.getState().pause());
+  await expect(page.getByText('Checkpoint saved at wave 3.')).toBeVisible();
+  const quit = page.getByRole('button', { name: 'Quit to the map' });
+  if (hasTouch) await quit.tap(); else await quit.click();
+  await page.reload();
+  await tapOrEnter(page, 'Continue the story', hasTouch);
+  await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('continue.png') });
+  await tapOrEnter(page, 'Continue from wave 3', hasTouch);
+  await expect.poll(() => state(page, s => s.engine.wave)).toBe(3);
+  expect(await state(page, s => s.engine.score)).toBe(saved.score);
+  // Clearing the level uses the checkpoint up.
+  await autoplay(page);
+  await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
+  expect(await state(page, s => s.progress.cabin.checkpoint)).toBeUndefined();
 });
 
 test('a barrel explodes and takes the zombies near it', async ({ page, hasTouch }, info) => {

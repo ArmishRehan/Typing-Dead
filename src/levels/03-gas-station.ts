@@ -5,8 +5,9 @@ export default {
   number: 3,
   title: 'Gas Station',
   place: 'Hollis Fuel, Route 9',
-  brief: 'There is a generator behind that station. Start it and I can boost your radio, and maybe find my family on the town channel. It needs three minutes to warm up. The red barrels on the lot are full of fuel. Type the word on a barrel and it takes everything near it.',
-  goal: 'Hold out for 3 minutes',
+  story: "Halfway down Route 9 you reach a dark gas station with a generator out back. With it running, Kai's radio can reach Harrow Creek, the town where Kai's family was last heard from.",
+  brief: 'The generator needs three minutes to warm up. Keep them off it until then. The red barrels are full of fuel: type the word on a barrel and it takes out everything near it.',
+  goal: 'Keep the generator safe for 3 minutes',
   scenery: 'station',
   objective: { type: 'hold', seconds: 180, label: 'Generator' },
   waves: [

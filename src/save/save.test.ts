@@ -123,3 +123,35 @@ describe('save codes', () => {
     expect(totals(once)).toEqual(totals(now));
   });
 });
+
+describe('star rules and checkpoints', () => {
+  const cp = (wave: number, score: number) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0 });
+
+  it('adds up rules earned in different games, on different devices', () => {
+    const a = sanitize({ progress: { cabin: { stars: 2, best: 100, got: 0b011 } } });
+    const b = sanitize({ progress: { cabin: { stars: 2, best: 200, got: 0b101 } } });
+    expect(merge(a, b).progress.cabin).toEqual({ stars: 3, best: 200, got: 0b111 });
+  });
+
+  it('keeps the checkpoint further into the level', () => {
+    const a = sanitize({ progress: { cabin: { stars: 0, best: 0, checkpoint: cp(3, 500) } } });
+    const b = sanitize({ progress: { cabin: { stars: 1, best: 900, got: 1 } } });
+    const c = sanitize({ progress: { cabin: { stars: 0, best: 0, checkpoint: cp(5, 800) } } });
+    expect(merge(a, b).progress.cabin!.checkpoint).toEqual(cp(3, 500));
+    expect(merge(merge(a, b), c).progress.cabin!.checkpoint!.wave).toBe(5);
+    expect(merge(c, a).progress.cabin!.checkpoint!.wave).toBe(5);
+  });
+
+  it('cleans damaged star bits and checkpoints', () => {
+    const s = sanitize({ progress: {
+      cabin: { stars: 0, best: 0, got: 99, checkpoint: { ...cp(2, 10), lives: 50, score: -4 } },
+      road: { stars: 1, best: 0, checkpoint: { wave: 0 } },
+      fuel: { stars: 1, best: 0, checkpoint: 'x' },
+    } });
+    expect(s.progress.cabin!.got).toBe(7);
+    expect(s.progress.cabin!.stars).toBe(3);
+    expect(s.progress.cabin!.checkpoint).toMatchObject({ wave: 2, lives: 5, score: 0 });
+    expect(s.progress.road).toEqual({ stars: 1, best: 0 });
+    expect(s.progress.fuel).toEqual({ stars: 1, best: 0 });
+  });
+});

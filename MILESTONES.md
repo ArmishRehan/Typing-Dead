@@ -75,7 +75,10 @@ Stars, hard mode and endless mode add time after that.
 
 ### M3. Level system
 
-**Status:** built on 2026-12-05, waiting for your playtest. How to add a level is in `src/levels/README.md`.
+**Status:** built on 2026-12-05. First playtest fixes on 2026-12-06: checkpoints now survive quitting and reloading
+(the map offers "Continue from wave N"), the map shows which star rules were actually earned (rules met in
+different games add up), each level opens with a plain story paragraph, a simpler menu on phones, and Save game /
+Load game buttons. How to add a level is in `src/levels/README.md`.
 Reloading from the Cabin row moved to M7, where weapons change how typing works.
 
 - Levels described in data files, so adding level 11 needs no engine changes

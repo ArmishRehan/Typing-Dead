@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ModeName } from '../engine/types';
-import { isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef } from '../levels';
-import { canStart, useGame, type QualityChoice } from '../game/store';
-import { SaveLink, SaveScreen } from './SaveScreen';
+import { earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef } from '../levels';
+import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
+import { SaveScreen } from './SaveScreen';
 
 const MODE_LABELS: [ModeName, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 
@@ -54,21 +54,25 @@ function Stars({ count, of = 3, big = false }: { count: number; of?: number; big
 
 function Menu() {
   const ready = useGame(s => s.ready), best = useGame(s => s.best), started = useGame(s => Object.keys(s.progress).length > 0);
-  const { openMap, startEndless } = useGame.getState();
+  const { openMap, startEndless, openSave } = useGame.getState();
   const sceneReady = useGame(canStart);
+  const [settings, setSettings] = useState(false);
   return (
     <section className="overlay menu">
       <h1>Typing Dead</h1>
       <p className="lead">Every zombie wears a word. Type it to load your rifle, and the last letter pulls the trigger.</p>
-      <Modes />
-      {ready ? <MainButton onClick={openMap}>{started ? 'Continue the story' : 'Start the story'}</MainButton>
-        : <button className="primary" disabled>Loading the forest…</button>}
-      <button className="secondary" onClick={startEndless} disabled={!ready || !sceneReady}>Endless hunt</button>
-      <Settings />
-      <div className="menu-foot">
-        <p className="hint">Endless best: <b>{best.toLocaleString()}</b></p>
-        <SaveLink />
+      <div className="menu-buttons">
+        {ready ? <MainButton onClick={openMap}>{started ? 'Continue the story' : 'Start the story'}</MainButton>
+          : <button className="primary" disabled>Loading the forest…</button>}
+        <button className="secondary" onClick={startEndless} disabled={!ready || !sceneReady}>Endless hunt</button>
+        <div className="row-buttons">
+          <button className="secondary" onClick={() => openSave('save')}>Save game</button>
+          <button className="secondary" onClick={() => openSave('load')}>Load game</button>
+        </div>
+        <button className="ghost" aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
       </div>
+      {settings && <div className="menu-settings"><Modes /><Settings /></div>}
+      {best > 0 && <p className="hint">Endless best: <b>{best.toLocaleString()}</b></p>}
       <p className="hint keys"><kbd>Backspace</kbd><span>fix a letter</span><kbd>Space</kbd><span>drop the word</span><kbd>Tab</kbd><span>switch view</span><kbd>Esc</kbd><span>pause</span></p>
     </section>
   );
@@ -77,16 +81,16 @@ function Menu() {
 /** The route south: every level in order, then the briefing for the chosen one. */
 function LevelMap() {
   const progress = useGame(s => s.progress), levelId = useGame(s => s.levelId);
-  const ready = useGame(canStart);
+  const ready = useGame(canStart), checkpoint = useGame(checkpointOf);
   const { selectLevel, start, toMenu } = useGame.getState();
   const level = levelById(levelId)!;
   const record = progress[level.id];
+  const loading = `Loading ${level.title}…`;
   return (
     <section className="overlay map" aria-label="Level map">
       <header className="map-top">
         <button className="ghost back" onClick={toMenu}>‹ Menu</button>
         <h2>The road south</h2>
-        <Modes />
       </header>
       <ol className="trail">
         {LEVELS.map(l => {
@@ -101,47 +105,60 @@ function LevelMap() {
           );
         })}
         {UPCOMING.map(u => (
-          <li key={u.number}><div className="stop later" aria-label={`Level ${u.number}, ${u.title}, coming later`}><b>{u.number}</b><span>{u.title}</span><em>Coming</em></div></li>
+          <li key={u.number} className="later"><div className="stop later" aria-label={`Level ${u.number}, ${u.title}, coming later`}><b>{u.number}</b><span>{u.title}</span><em>Coming</em></div></li>
         ))}
+        {UPCOMING.length > 0 && (
+          <li className="more" aria-hidden="true"><div className="stop later"><b>+{UPCOMING.length}</b><span>More coming</span></div></li>
+        )}
       </ol>
-      <Briefing level={level} best={record?.best} stars={record?.stars ?? 0} />
+      <Briefing level={level} best={record?.best} got={earnedRules(record)} />
       <div className="go">
-        <MainButton onClick={start} disabled={!ready}>{ready ? 'Start hunting' : `Loading ${level.title}…`}</MainButton>
+        {checkpoint ? <>
+          <MainButton onClick={() => start(true)} disabled={!ready}>{ready ? `Continue from wave ${checkpoint.wave}` : loading}</MainButton>
+          <button className="secondary" onClick={() => start()} disabled={!ready}>Start over</button>
+        </> : <MainButton onClick={() => start()} disabled={!ready}>{ready ? 'Start hunting' : loading}</MainButton>}
       </div>
     </section>
   );
 }
 
-function Briefing({ level, best, stars }: { level: LevelDef; best?: number; stars: number }) {
+function Briefing({ level, best, got }: { level: LevelDef; best?: number; got: boolean[] }) {
   return (
     <article className="brief">
-      <p className="kicker">Level {level.number} · {level.place}</p>
+      <p className="kicker">Level {level.number}<span className="place"> · {level.place}</span></p>
       <h3>{level.title}</h3>
+      <p className="story">{level.story}</p>
       <blockquote><span>Kai, on the radio</span>{level.brief}</blockquote>
       <p className="goal"><b>Goal</b> {level.goal}</p>
-      <ul className="rules">
-        {level.stars.map((r, i) => <li key={i} className={i < stars ? 'got' : ''}><i>★</i>{starLabel(r)}</li>)}
+      <ul className="rules" aria-label="Stars">
+        {level.stars.map((r, i) => <li key={i} className={got[i] ? 'got' : ''}><i>★</i>{starLabel(r)}</li>)}
       </ul>
       {best ? <p className="hint">Best score: <b>{best.toLocaleString()}</b></p> : null}
+      <div className="difficulty"><span>Difficulty</span><Modes /></div>
     </article>
   );
 }
 
 function Paused() {
-  const endless = useGame(s => s.endless);
+  const endless = useGame(s => s.endless), checkpoint = useGame(checkpointOf);
   const { resume, toMenu, openMap } = useGame.getState();
   return (
     <section className="overlay">
       <h2>Paused</h2>
       <MainButton onClick={resume}>Keep hunting</MainButton>
       <Settings />
-      {endless ? <button className="ghost" onClick={toMenu}>Quit to menu</button> : <button className="ghost" onClick={openMap}>Quit to the map</button>}
+      {endless ? <button className="ghost" onClick={toMenu}>Quit to menu</button> : <>
+        <button className="ghost" onClick={openMap}>Quit to the map</button>
+        <p className="hint">{checkpoint
+          ? `Checkpoint saved at wave ${checkpoint.wave}. If you quit, you can carry on from there.`
+          : 'No checkpoint yet. If you quit now, the level starts over.'}</p>
+      </>}
     </section>
   );
 }
 
 function GameOver() {
-  const r = useGame(s => s.result), best = useGame(s => s.best), checkpoint = useGame(s => s.checkpoint);
+  const r = useGame(s => s.result), best = useGame(s => s.best), checkpoint = useGame(checkpointOf);
   const { retry, toMenu, openMap, goNext } = useGame.getState();
   if (!r) return null;
   const level = levelById(r.level);
