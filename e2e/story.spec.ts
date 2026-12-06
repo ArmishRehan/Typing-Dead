@@ -72,6 +72,7 @@ test('a journal page lies on the field, is picked up by typing its word, and can
   await page.goto('/');
   await tap(page, 'Start the story', hasTouch);
   await tap(page, 'Start hunting', hasTouch);
+  await skip(page, hasTouch);   // the intro plays every time a level starts
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   // Play the first wave perfectly, until the page is out in wave 2.
   await page.evaluate(() => {
@@ -132,12 +133,16 @@ test('"skip all" in the settings plays no scenes and no radio', async ({ page, h
   await expect(page.locator('#radio.on')).toHaveCount(0);
 });
 
-test('the scene after level 3 plays when moving on to level 4', async ({ page, hasTouch }) => {
+test('scenes play by themselves before each level, even when seen, and run on into the next level', async ({ page, hasTouch }) => {
   await seed(page, ['cabin', 'dead-road'], ['intro', 'cabin-after', 'road-after']);
   await page.goto('/');
   await tap(page, 'Continue the story', hasTouch);
   await tap(page, 'Start hunting', hasTouch);
-  await expect.poll(() => state(page, s => s.levelId)).toBe('gas-station');
+  // The scene between levels 2 and 3 plays first, though it was seen before.
+  await expect(page.getByRole('region', { name: 'Story: Hollis Fuel' })).toBeVisible();
+  await page.evaluate(() => (window as any).scenePlayer.seek(1e3));   // let it play to its end
+  await expect.poll(() => state(page, s => s.phase), { timeout: 8000 }).toBe('playing');
+  expect(await state(page, s => s.levelId)).toBe('gas-station');
   await page.evaluate(() => {
     const { engine } = (window as any).deadKeys.getState();
     for (let i = 0; i < 40000 && !engine.over; i++) {
@@ -148,10 +153,12 @@ test('the scene after level 3 plays when moving on to level 4', async ({ page, h
   });
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
   await tap(page, 'Next: Harrow Creek', hasTouch);
+  // The scene between levels 3 and 4, then level 4's own opening, then level 4 itself.
   await expect(page.getByRole('region', { name: 'Story: A voice from Harrow Creek' })).toBeVisible();
-  // Let it play to the end by itself.
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
-  await expect(page.getByRole('heading', { name: 'The road south' })).toBeVisible({ timeout: 8000 });
+  await expect.poll(() => state(page, s => s.scene?.id), { timeout: 8000 }).toBe('creek-before');
+  await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
+  await expect.poll(() => state(page, s => s.phase), { timeout: 8000 }).toBe('playing');
   expect(await state(page, s => s.seen)).toContain('station-after');
   expect(await state(page, s => s.levelId)).toBe('harrow-creek');
 });

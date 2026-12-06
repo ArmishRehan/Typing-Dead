@@ -23,7 +23,7 @@ async function skipScene(page: Page, touch: boolean) {
   if (touch) await skip.tap(); else await skip.click();
   await expect(skip).toBeHidden();
 }
-/** Opens the game and starts a level from the map (unlocking it first), or endless mode. The intro is skipped. */
+/** Opens the game and starts a level from the map (unlocking it first), or endless mode. The story scene before it is skipped. */
 async function begin(page: Page, touch: boolean, level = 'cabin') {
   if (level !== 'cabin' && level !== 'endless') {
     await page.addInitScript(() => localStorage.setItem('deadkeys.progress', JSON.stringify({ cabin: { stars: 1, best: 1 }, 'dead-road': { stars: 1, best: 1 } })));
@@ -41,7 +41,7 @@ async function begin(page: Page, touch: boolean, level = 'cabin') {
       await page.getByRole('button', { name: 'Start hunting' }).focus();
     }
     await tapOrEnter(page, 'Start hunting', touch);
-    if (level === 'cabin') await skipScene(page, touch);
+    await skipScene(page, touch);
   }
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   await expect.poll(() => state(page, s => s.engine.zombies.some((z: any) => !z.kind.blast)), { timeout: 15_000 }).toBe(true);
@@ -197,7 +197,9 @@ test('clearing a level gives stars and unlocks the next one, even after a reload
   if (hasTouch) await next.tap(); else await next.click();
   await expect(page.getByRole('region', { name: 'Story: Down the ridge' })).toBeVisible();   // the scene between levels
   await skipScene(page, hasTouch);
-  await expect(page.getByRole('heading', { name: 'Dead Road' })).toBeVisible();
+  // ...and straight on into the next level.
+  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
+  expect(await state(page, s => s.levelId)).toBe('dead-road');
   await page.reload();
   await page.getByRole('button', { name: 'Continue the story' }).click({ timeout: 60_000 });
   await expect(page.getByRole('button', { name: /^Level 2, Dead Road$/ })).toBeEnabled();

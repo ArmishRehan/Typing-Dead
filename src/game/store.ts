@@ -76,7 +76,7 @@ interface Store {
   seen: readonly string[];
   pages: readonly string[];
   /** The story scene playing, and what comes after it. */
-  scene: { id: string; then: AfterScene } | null;
+  scene: { id: string; then: AfterScene; queue: readonly string[] } | null;
   qualityChoice: QualityChoice;
   /** The quality in use right now. */
   quality: Quality;
@@ -94,8 +94,8 @@ interface Store {
   openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
   openJournal(): void;
-  /** Plays a story scene. Shown scenes are remembered, so they do not play again by themselves. */
-  playScene(id: string, then: AfterScene): void;
+  /** Plays a story scene, then any queued after it, then `then`. Watched scenes are remembered for the map. */
+  playScene(id: string, then: AfterScene, queue?: readonly string[]): void;
   /** The scene player swaps in a fresh engine for each shot, with that shot's infected on the field. */
   setSceneEngine(engine: GameEngine): void;
   /** The scene finished or was skipped. */
@@ -241,10 +241,10 @@ export const useGame = create<Store>((set, get) => ({
   openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   openJournal() { set({ phase: 'journal' }); },
-  playScene(id, then) {
+  playScene(id, then, queue = []) {
     if (!sceneById(id)) return;
     wakeAudio();
-    set({ phase: 'scene', scene: { id, then }, result: null });
+    set({ phase: 'scene', scene: { id, then, queue }, result: null });
   },
   setSceneEngine(engine) { if (get().phase === 'scene') set({ engine, hud: hudOf(engine) }); },
   endScene() {
@@ -252,6 +252,7 @@ export const useGame = create<Store>((set, get) => ({
     if (!scene || phase !== 'scene') return;
     hush();
     if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
+    if (scene.queue.length) { get().playScene(scene.queue[0]!, scene.then, scene.queue.slice(1)); return; }
     set({ scene: null });
     if (scene.then === 'level') { launch(false); return; }
     const level = levelById(get().levelId), next = scene.then === 'next' && level ? nextLevel(level) : undefined;
@@ -263,9 +264,9 @@ export const useGame = create<Store>((set, get) => ({
   },
   setStory(story) { changeSettings({ story }); },
   start(fromCheckpoint = false) {
-    // The level's opening scene, the first time it is started from the beginning.
-    const before = storyOf(get().levelId)?.before;
-    if (!fromCheckpoint && before && get().story && !get().seen.includes(before.id)) get().playScene(before.id, 'level');
+    // Starting a level from the beginning plays the story that leads into it, every time. Skip stops it.
+    const scenes = !fromCheckpoint && get().story ? leadIn(get().levelId) : [];
+    if (scenes.length) get().playScene(scenes[0]!, 'level', scenes.slice(1));
     else launch(fromCheckpoint);
   },
   startEndless() {
@@ -274,14 +275,17 @@ export const useGame = create<Store>((set, get) => ({
     set({ phase: 'playing', endless: true, engine, hud: hudOf(engine), result: null });
   },
   retry(fromCheckpoint = false) {
-    if (get().endless) get().startEndless(); else get().start(fromCheckpoint);
+    // Straight back in: the story was just seen.
+    if (get().endless) get().startEndless(); else launch(fromCheckpoint);
   },
   goNext() {
-    // The scene between this level and the next, the first time through.
-    const after = storyOf(get().levelId)?.after;
-    if (after && get().story && !get().seen.includes(after.id)) { get().playScene(after.id, 'next'); return; }
     const level = levelById(get().levelId), next = level && nextLevel(level);
-    set({ phase: 'map', endless: false, levelId: next?.id ?? get().levelId });
+    // On to the next level, through the scene between them.
+    if (next) { set({ endless: false, levelId: next.id }); get().start(); return; }
+    // The last level so far: its closing scene, then the map.
+    const after = storyOf(get().levelId)?.after;
+    if (after && get().story) { get().playScene(after.id, 'map'); return; }
+    set({ phase: 'map', endless: false });
   },
   pause() { if (get().phase === 'playing') set({ phase: 'paused' }); },
   resume() {
@@ -350,6 +354,12 @@ export const useGame = create<Store>((set, get) => ({
   setReady(flat = false) { if (!get().ready || flat !== get().flat) set({ ready: true, flat }); },
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
+
+/** The scenes that lead into a level: the one after the level before it, then its own opening scene. */
+function leadIn(levelId: string): string[] {
+  const level = levelById(levelId), before = LEVELS.find(l => level && l.number === level.number - 1);
+  return [before && storyOf(before.id)?.after?.id, storyOf(levelId)?.before?.id].filter((id): id is string => !!id);
+}
 
 /** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. */
 function launch(fromCheckpoint: boolean) {
