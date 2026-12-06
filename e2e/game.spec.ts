@@ -245,6 +245,40 @@ test('a checkpoint survives quitting and reloading, and the map offers to contin
   expect(await state(page, s => s.progress.cabin.checkpoint)).toBeUndefined();
 });
 
+test('the HUD counts the streak toward the level streak star', async ({ page, hasTouch }, info) => {
+  await begin(page, hasTouch, 'dead-road');   // star: a streak of 15
+  const streak = page.getByTestId('streak');
+  await expect(streak).toHaveText(/^0\/15/);
+  const kill = (n: number) => page.evaluate(n => {
+    const { engine, syncHud } = (window as any).deadKeys.getState();
+    engine.lives = 1e6;
+    for (let k = 0; k < n; k++) {
+      for (let i = 0; i < 2000 && !engine.zombies.some((z: any) => !z.doomed && !z.kind.blast); i++) engine.update(0.05);
+      const z = engine.zombies.find((z: any) => !z.doomed && !z.kind.blast);
+      for (const c of z.word) engine.type(c);
+    }
+    syncHud();
+  }, n);
+  // A wrong key only counts when there is something to aim at.
+  const miss = () => page.evaluate(() => {
+    const { engine, syncHud } = (window as any).deadKeys.getState();
+    for (let i = 0; i < 2000 && !engine.zombies.some((z: any) => !z.doomed); i++) engine.update(0.05);
+    engine.type('#');
+    syncHud();
+  });
+  await kill(3);
+  await expect(streak).toHaveText(/^3\/15/);
+  await miss();
+  await expect(streak).toHaveText(/^0\/15/);   // a wrong key breaks it
+  await kill(9);
+  await expect(streak).toHaveText(/^9\/15\s*x3$/);
+  await page.screenshot({ path: info.outputPath('streak.png') });
+  await kill(6);
+  await expect(streak).toHaveText(/^15 ★\s*x4$/);
+  await miss();
+  await expect(streak).toHaveText(/^0 ★/);   // the star stays earned
+});
+
 test('a barrel explodes and takes the zombies near it', async ({ page, hasTouch }, info) => {
   await begin(page, hasTouch, 'gas-station');
   await expect(page.locator('.word.barrel').first()).toBeVisible();

@@ -38,6 +38,12 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 #hud-lives i { width: 6px; height: 16px; background: var(--ember); border-radius: 3px 3px 0 0; }
 #hud-lives i.lost { background: var(--line); height: 7px; align-self: flex-end; }
 .stat .hot { color: var(--ember); }
+.stat.streak b { display: flex; align-items: baseline; gap: 6px; }
+.stat.streak b > span { font: inherit; color: inherit; }
+.stat.streak small { font-size: .7em; color: var(--dim); }
+.stat.streak .met, .stat.streak .met small { color: #9ed59a; }
+.stat.streak em { font-style: normal; font-size: .7em; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; }
+.stat.streak em.hot { border-color: var(--ember); }
 .icon { flex: none; width: 40px; height: 40px; background: none; border: 1px solid var(--line); border-radius: 6px; font-weight: 700; }
 .icon.off { color: var(--dim); text-decoration: line-through; }
 

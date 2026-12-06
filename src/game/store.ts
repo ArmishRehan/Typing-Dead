@@ -18,7 +18,15 @@ export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || 
 export type AfterScene = 'level' | 'map' | 'next';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
-export interface Hud { score: number; multiplier: number; wpm: number; goalLabel: string; goal: string; lives: number }
+export interface Hud {
+  score: number; multiplier: number; wpm: number; goalLabel: string; goal: string; lives: number;
+  /** Kills in a row right now. */
+  streak: number;
+  /** The level's streak star target, or 0 if it has none. */
+  streakGoal: number;
+  /** The streak star is already earned this game (the best streak reached the target). */
+  streakMet: boolean;
+}
 export interface Result {
   score: number; wpm: number; accuracy: number; kills: number; streak: number; wave: number;
   /** Best score for this level, or for endless. */
@@ -37,8 +45,11 @@ function clock(seconds: number): string {
 }
 function hudOf(e: GameEngine): Hud {
   const o = e.plan.objective;
+  // Levels are plans with star rules; endless mode has none.
+  const streakGoal = (e.plan as Partial<LevelDef>).stars?.find(r => r.type === 'streak')?.min ?? 0;
   return {
     score: e.score, multiplier: e.multiplier, wpm: e.wpm, lives: e.lives,
+    streak: e.streak, streakGoal, streakMet: streakGoal > 0 && e.bestStreak >= streakGoal,
     goalLabel: o.type === 'hold' ? o.label : 'Wave',
     goal: o.type === 'hold' ? clock(e.holdLeft) : e.totalWaves ? `${Math.max(1, e.wave)}/${e.totalWaves}` : String(Math.max(1, e.wave)),
   };
