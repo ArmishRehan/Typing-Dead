@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { story as storySound } from '../audio/sound';
 import { useGame } from '../game/store';
 import { PAGES, readingTime, storyOf, type RadioLine, type RadioWhen } from '../story';
 import { live } from '../story/live';
@@ -67,7 +66,6 @@ export function Radio() {
           who.current!.textContent = current.who;
           text.current!.textContent = current.text;
           box.current!.classList.toggle('page', !!current.page);
-          if (!current.page) { storySound.squelch(); storySound.radio(Math.min(left - 0.8, readingTime(current.text))); }
         }
       }
       const show = playing && !!current;

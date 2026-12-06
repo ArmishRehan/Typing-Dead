@@ -5,7 +5,7 @@ export default {
   number: 1,
   title: 'The Cabin',
   place: 'Pine Ridge, past the end of the power lines',
-  story: 'Three days ago an emergency broadcast turned everyone who heard it into the infected. Each one keeps repeating the last word it heard, and typing that word back breaks the signal in its head. You are Rook, a hunter alone in the hills, and your rifle is wired to a keyboard.',
+  story: 'Three days ago an emergency broadcast turned everyone who heard it into the infected. Each one keeps repeating the last word it heard. You are Rook, a hunter alone in the hills who never heard it, and you still have your rifle.',
   brief: 'Is anyone out there? My name is Kai. They are climbing the ridge toward your lights. Hold your fence, and keep this radio on.',
   goal: 'Survive 5 waves',
   scenery: 'cabin',

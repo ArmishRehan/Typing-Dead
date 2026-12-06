@@ -19,7 +19,6 @@ export default {
       {
         length: 5.3, lights: true, rook: 'rest',
         camera: { pos: [-1.2, 1.5, -1.8], look: [0.5, 1.4, 0.7], fov: 46 },
-        sounds: [{ at: 0.1, play: 'squelch' }],
         lines: [{ at: 0.3, who: 'Kai', text: "It's working. Calling Harrow Creek on every channel..." }],
       },
       {
@@ -39,7 +38,6 @@ export default {
         length: 9.6, lights: true,
         camera: { pos: [0.72, 2.05, 2.7], look: [0.15, 1.2, -14], fov: 44 },
         moveTo: { pos: [0.5, 1.9, 1.6], look: [0.1, 1.2, -14], fov: 42 },
-        sounds: [{ at: 0.1, play: 'squelch' }],
         lines: [
           { at: 0.4, who: 'Kai', text: 'That was Theo. My little brother.' },
           { at: 3.8, who: 'Kai', text: "Harrow Creek is twelve miles on. I can't get there, Rook. You can." },

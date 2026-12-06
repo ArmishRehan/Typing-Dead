@@ -110,12 +110,6 @@ export const story = {
     a.frequency.value = 853; b.frequency.value = 960;
     held(seconds, 0.09, [a, b], out => { a.connect(band); b.connect(band); band.connect(out); });
   },
-  /** A handset keying up. */
-  squelch() {
-    if (!audio || muted) return;
-    noise(0.14, 0.22, 5000);
-    tone('square', 1400, 900, 0.05, 0.03);
-  },
   /** Many infected muttering their words. */
   murmur(seconds: number) {
     if (!audio || muted) return;
@@ -130,10 +124,6 @@ export const story = {
       }
     });
   },
-  /** Bare wires touching. */
-  spark() {
-    for (let i = 0; i < 4; i++) setTimeout(() => noise(0.03, 0.35, 9000), i * 45 + Math.random() * 30);
-  },
   /** A generator coughing into life and running. */
   hum(seconds: number) {
     if (!audio || muted) return;
@@ -146,14 +136,123 @@ export const story = {
     held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
-  /** A voice over a bad radio, under a caption: no words, just its rhythm. */
-  radio(seconds: number) {
-    if (!audio || muted) return;
-    const s = looped(), band = filter('bandpass', 1300, 1.6), g = audio.createGain();
-    g.gain.value = 0.45;
-    const a = wobble(g.gain, 4.3, 0.3), b = wobble(g.gain, 6.9, 0.25), pitch = wobble(band.frequency, 2.2, 300);
-    held(seconds, 0.12, [s, a, b, pitch], out => s.connect(band).connect(g).connect(out));
+};
+
+/* ----- a quiet horror background under levels and scenes: music, low drone, wind, now and then a distant groan ----- */
+
+let bed: { stop(): void } | null = null;
+
+/** One far-off infected groaning, somewhere to the left or right. */
+function groan(ctx: AudioContext, out: AudioNode) {
+  const t = ctx.currentTime, length = 1.6 + Math.random() * 1.4, from = 95 + Math.random() * 45;
+  const o = ctx.createOscillator(), low = filter('lowpass', 320, 3), g = ctx.createGain(), pan = ctx.createStereoPanner();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(from * 0.62, t + length);
+  const shake = wobble(o.frequency, 5 + Math.random() * 3, 4);
+  pan.pan.value = (Math.random() * 2 - 1) * 0.8;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.045, t + length * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  o.connect(low).connect(g).connect(pan).connect(out);
+  for (const s of [o, shake]) { s.start(t); s.stop(t + length + 0.05); }
+}
+
+/** Slow minor chords: A minor, B flat (a half step up, the uneasy one), A minor, E major. Nine seconds each. */
+const CHORDS = [[110, 130.81, 164.81], [116.54, 146.83, 174.61], [110, 130.81, 164.81], [82.41, 103.83, 123.47]];
+/** Far-off music-box notes, picked at random over the chords. */
+const BELLS = [440, 523.25, 659.25, 466.16, 587.33, 415.3, 880];
+const BAR = 9;
+
+/** Quiet horror music: a soft dark pad and a few echoing high notes. Plays until its output is cut. */
+function music(ctx: AudioContext, out: AudioNode): () => void {
+  const echo = ctx.createDelay(1), back = ctx.createGain(), dull = filter('lowpass', 2200);
+  echo.delayTime.value = 0.42; back.gain.value = 0.38;
+  echo.connect(dull); dull.connect(back).connect(echo); dull.connect(out);
+
+  const pad = (f: number, t: number, volume: number) => {
+    const low = filter('lowpass', 520), g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + 3);
+    g.gain.setValueAtTime(volume, t + BAR);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + BAR + 3);
+    low.connect(g).connect(out);
+    for (const detune of [-6, 6]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = detune;
+      o.connect(low); o.start(t); o.stop(t + BAR + 3.1);
+    }
+  };
+  const bell = (f: number, t: number) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.016, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5);
+    o.connect(g); g.connect(out); g.connect(echo);
+    o.start(t); o.stop(t + 3.6);
+  };
+
+  let bar = 0, next = ctx.currentTime + 1, timer = 0;
+  const plan = () => {
+    // Schedules a little ahead, so the music keeps time even if the page is busy.
+    while (next < ctx.currentTime + 2) {
+      const chord = CHORDS[bar % CHORDS.length]!;
+      for (const f of chord) pad(f, next, 0.009);
+      pad(chord[0]! / 2, next, 0.014);
+      for (let k = 0.5; k < BAR; k += 2.25) {
+        if (Math.random() < 0.4) bell(BELLS[Math.floor(Math.random() * BELLS.length)]!, next + k + Math.random() * 0.3);
+      }
+      bar++; next += BAR;
+    }
+    timer = window.setTimeout(plan, 1000);
+  };
+  plan();
+  return () => clearTimeout(timer);
+}
+
+export const ambience = {
+  /** Fades in. Does nothing if it is already playing, sound is off, or the browser has not allowed sound yet. */
+  start() {
+    if (!audio || muted || bed) return;
+    const ctx = audio, t = ctx.currentTime, out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(1, t + 3);
+    out.connect(ctx.destination);
+
+    const d1 = ctx.createOscillator(), d2 = ctx.createOscillator(), low = filter('lowpass', 200), drone = ctx.createGain();
+    d1.frequency.value = 55; d2.type = 'triangle'; d2.frequency.value = 55.6;
+    drone.gain.value = 0.04;
+    const swell = wobble(drone.gain, 0.06, 0.018);
+    d1.connect(low); d2.connect(low); low.connect(drone).connect(out);
+
+    const wind = looped(), band = filter('bandpass', 420, 0.7), air = ctx.createGain();
+    air.gain.value = 0.022;
+    const gust = wobble(band.frequency, 0.05, 260), breath = wobble(air.gain, 0.09, 0.01);
+    wind.connect(band).connect(air).connect(out);
+
+    const sources = [d1, d2, swell, wind, gust, breath];
+    for (const s of sources) s.start(t);
+    let timer = 0;
+    const next = (wait: number) => { timer = window.setTimeout(() => { groan(ctx, out); next(7000 + Math.random() * 12000); }, wait); };
+    next(4000 + Math.random() * 5000);
+    const stopMusic = music(ctx, out);
+
+    bed = {
+      stop() {
+        clearTimeout(timer);
+        stopMusic();
+        const now = ctx.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
+        out.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+        for (const s of sources) s.stop(now + 1.3);
+        setTimeout(() => out.disconnect(), 1500);
+      },
+    };
   },
+  /** Fades out over about a second. */
+  stop() { bed?.stop(); bed = null; },
 };
 
 export const sound = {

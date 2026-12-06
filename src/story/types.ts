@@ -33,9 +33,7 @@ export interface Shoot { at: number; target: number; speed?: number }
 export type Cue =
   | 'static'    // radio noise, for `for` seconds
   | 'alert'     // the emergency broadcast's two tones
-  | 'squelch'   // a radio clicking on
   | 'murmur'    // many infected muttering, for `for` seconds
-  | 'spark'     // wires touching
   | 'hum'       // a generator starting and running, for `for` seconds
   | 'heartbeat';
 
@@ -52,8 +50,6 @@ export interface Shot {
   rook?: 'aim' | 'rest' | 'hidden';
   /** Where Rook points the rifle and its light, when no infected is being typed at. Rook turns round if need be. */
   aim?: Point;
-  /** The keyboard is strapped onto the rifle during this shot. */
-  wiring?: boolean;
   /** The place's own lights come on (the gas station's canopy). */
   lights?: boolean;
   infected?: readonly Actor[];
