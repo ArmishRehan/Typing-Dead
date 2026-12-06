@@ -3,7 +3,7 @@ import { hush, story as storySound } from '../audio/sound';
 import { GameEngine } from '../engine/engine';
 import type { Zombie } from '../engine/types';
 import { useGame } from '../game/store';
-import { cameraAt, lineAt, readingTime, sceneById, sceneLength, shotAt, type Line, type Scene, type Shot } from '../story';
+import { cameraAt, lineAt, sceneById, sceneLength, shotAt, type Line, type Scene, type Shot } from '../story';
 import { live } from '../story/live';
 
 /** Seconds of black at the very end, before the game or the map comes back. */
@@ -12,7 +12,6 @@ const FADE_OUT = 0.6;
 const SWAY = 0.012;
 
 /** A line comes over the radio unless it is narration or the broadcast itself. */
-const overRadio = (l: Line) => !!l.who && l.who !== 'Broadcast';
 
 /** Plays one story scene: camera, infected, captions, sounds. Updates the page directly, never through React each frame. */
 function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number) => void }) {
@@ -32,9 +31,6 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     live.rook = shot.rook ?? 'aim';
     live.lights = !!shot.lights;
     live.aim = shot.aim ? [...shot.aim] : null;
-    // Before the keyboard is strapped on in this scene, it is not there yet.
-    const wiredLater = scene.shots.slice(i).some(s => s.wiring);
-    live.wiring = shot.wiring ? 0 : wiredLater ? 0 : 1;
     ui.screen.className = 'scene-screen' + (shot.screen ? ' ' + shot.screen : '');
   }
 
@@ -56,7 +52,6 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       if (c.play === 'static' || c.play === 'murmur' || c.play === 'hum' || c.play === 'alert') storySound[c.play](c.for ?? 2);
       else storySound[c.play]();
     }
-    if (shot.wiring) live.wiring = Math.min(1, Math.max(0, (local - 0.8) / (shot.length * 0.45)));
     const cam = cameraAt(shot, local);
     live.camera.pos = [...cam.pos]; live.camera.look = [...cam.look]; live.camera.fov = cam.fov;
   }
@@ -69,11 +64,6 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       ui.who.textContent = now?.who ?? '';
       ui.text.textContent = now?.text ?? '';
       ui.caption.className = 'caption' + (now?.who ? ' who-' + now.who.split(/[^a-z]/i)[0]!.toLowerCase() : '');
-      if (now && overRadio(now)) {
-        const lines = shot.lines ?? [], i = lines.indexOf(now);
-        const end = now.for !== undefined ? now.at + now.for : (lines[i + 1]?.at ?? shot.length);
-        storySound.radio(Math.min(end - now.at, readingTime(now.text)));
-      }
     }
     const tt = !waiting && shot.title && local >= (shot.title.at ?? 0) ? shot.title : null;
     const key = tt ? tt.text + '|' + (tt.sub ?? '') : '';
@@ -143,7 +133,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', wiring: 1, lights: false, aim: null });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null });
     };
   }, [scene]);   // the refs never change
 

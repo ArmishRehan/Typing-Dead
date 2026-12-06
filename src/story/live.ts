@@ -5,8 +5,6 @@ export const live = {
   rook: 'aim' as 'aim' | 'rest' | 'hidden',
   /** Where a scene has Rook point the rifle and its light, if anywhere in particular. */
   aim: null as [number, number, number] | null,
-  /** How far the keyboard is strapped onto the rifle, 0 to 1. */
-  wiring: 1,
   /** The place's own lights are on (the gas station's canopy). */
   lights: false,
   /** Kai's subtitle box, in pixels from the top left of the play area, while it is on screen. Words keep out of it. */

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { hush, setMuted, wakeAudio } from '../audio/sound';
+import { ambience, hush, setMuted, wakeAudio } from '../audio/sound';
 import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
@@ -359,4 +359,9 @@ local.listen((save, source) => {
   // The chosen level may now be locked (after erasing) or cleared (progress from another device).
   if (source === 'reset' || source === 'code') update.levelId = currentLevel(save.progress).id;
   useGame.setState(update);
+});
+
+// The quiet horror background plays under levels and scenes, and fades out in the menus or when muted.
+useGame.subscribe(s => {
+  if (!s.muted && (s.phase === 'playing' || s.phase === 'scene')) ambience.start(); else ambience.stop();
 });

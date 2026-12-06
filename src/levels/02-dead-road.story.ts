@@ -21,7 +21,6 @@ export default {
         camera: { pos: [-10.4, 3.4, 7.4], look: [-6.4, 0.7, 14], fov: 40 },
         moveTo: { pos: [-9.8, 3, 8.6], look: [-6.4, 0.7, 14], fov: 38 },
         aim: [-6.6, 0.8, 14],
-        sounds: [{ at: 0.1, play: 'squelch' }],
         lines: [{ at: 0.4, who: 'Kai', text: 'There is a generator out back. Get it running, and my radio can reach Harrow Creek.' }],
       },
       {

@@ -3,7 +3,7 @@ import type { LevelStory } from '../story/types';
 export default {
   level: 'cabin',
 
-  // The intro: the broadcast, the infected, Rook and the rifle, then Kai.
+  // The intro: the broadcast, the infected, Rook, then Kai.
   before: {
     id: 'intro',
     title: 'The broadcast',
@@ -34,17 +34,13 @@ export default {
           { word: 'listen', lane: -0.28, p: 0.46 }, { word: 'channel', lane: 0.1, p: 0.4 }, { word: 'tuned', lane: 0.42, p: 0.5 },
         ],
         sounds: [{ at: 0, play: 'murmur', for: 7 }],
-        lines: [{ at: 0.4, text: 'They repeat the last word they heard. Say it back and the signal breaks.' }],
+        lines: [{ at: 0.4, text: 'They repeat the last word they heard, over and over.' }],
       },
       {
-        length: 9.1, rook: 'rest', wiring: true,
-        camera: { pos: [-0.75, 1.42, -0.75], look: [0.05, 1.12, 0.35], fov: 38 },
-        moveTo: { pos: [-0.55, 1.36, -0.5], look: [0.05, 1.1, 0.38], fov: 36 },
-        sounds: [{ at: 1.1, play: 'spark' }, { at: 2.2, play: 'spark' }, { at: 3.6, play: 'spark' }],
-        lines: [
-          { at: 0.4, text: "You're Rook. Past the power lines, you never heard it." },
-          { at: 5.3, text: 'So you wired a keyboard to your rifle.' },
-        ],
+        length: 5.4, rook: 'rest',
+        camera: { pos: [-0.95, 1.7, -1.2], look: [0.1, 1.6, 0.35], fov: 32 },
+        moveTo: { pos: [-0.8, 1.7, -0.95], look: [0.1, 1.61, 0.35], fov: 30 },
+        lines: [{ at: 0.4, text: "You're Rook. Past the power lines, you never heard it." }],
       },
       {
         length: 6,
@@ -52,13 +48,12 @@ export default {
         moveTo: { pos: [0.6, 1.95, 2.2], look: [0.1, 1.1, -8], fov: 43 },
         infected: [{ word: 'listen', lane: 0.12, p: 0.52, walk: 0.05 }, { word: 'stay', lane: -0.55, p: 0.22 }],
         shoot: [{ at: 1.3, target: 0, speed: 7 }],
-        lines: [{ at: 0.4, text: 'Type the word. The last letter pulls the trigger.' }],
+        lines: [{ at: 0.4, text: 'And you still have your rifle.' }],
       },
       {
         length: 9.5, rook: 'rest',
         camera: { pos: [-1.2, 1.5, -1.8], look: [0.5, 1.4, 0.7], fov: 46 },
         moveTo: { pos: [-0.95, 1.5, -1.45], look: [0.45, 1.4, 0.7], fov: 44 },
-        sounds: [{ at: 0.1, play: 'squelch' }],
         lines: [
           { at: 0.4, who: 'Kai', text: 'Is anyone out there? My name is Kai.' },
           { at: 4, who: 'Kai', text: "They're climbing your ridge. Hold the fence. Keep this radio on." },
@@ -87,7 +82,6 @@ export default {
         moveTo: { pos: [2.1, 1.45, -2.8], look: [-0.6, 1.3, -14], fov: 44 },
         rook: 'hidden',
         infected: [{ word: 'static', lane: 0.55, p: 0.2 }, { word: 'dial', lane: -0.35, p: 0.3 }],
-        sounds: [{ at: 0.1, play: 'squelch' }],
         lines: [{ at: 0.4, who: 'Kai', text: "I'm at the radio relay station, thirty miles south on Route 9." }],
       },
       {
