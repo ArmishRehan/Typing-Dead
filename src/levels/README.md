@@ -37,6 +37,9 @@ and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in fron
 
 ## Story
 
+What has happened so far, the people, the open threads and the ids already used are in `STORY.md`.
+Read it before writing a level's story, and add what your level settles when you finish.
+
 A level's story is a second file next to it, named the same with `.story.ts`: `04-harrow-creek.story.ts`.
 It is found automatically too. Everything in it is optional, and the types in `src/story/types.ts` explain each field.
 
