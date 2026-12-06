@@ -111,7 +111,7 @@ export function sanitize(raw: unknown): SaveData {
   return out;
 }
 
-const CHECKPOINT_KEYS = ['wave', 'score', 'lives', 'kills', 'hits', 'strokes', 'activeTime', 'bestStreak', 'blastKills', 'holdLeft'] as const satisfies readonly (keyof Checkpoint)[];
+const CHECKPOINT_KEYS = ['wave', 'score', 'lives', 'kills', 'hits', 'strokes', 'activeTime', 'bestStreak', 'blastKills', 'holdLeft', 'survivorsShot', 'saved'] as const satisfies readonly (keyof Checkpoint)[];
 
 function sanitizeCheckpoint(raw: unknown): Checkpoint | undefined {
   if (!isObject(raw) || typeof raw.wave !== 'number' || raw.wave < 1) return undefined;

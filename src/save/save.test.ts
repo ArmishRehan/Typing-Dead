@@ -135,7 +135,7 @@ describe('save codes', () => {
 });
 
 describe('star rules and checkpoints', () => {
-  const cp = (wave: number, score: number) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0 });
+  const cp = (wave: number, score: number) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0 });
 
   it('adds up rules earned in different games, on different devices', () => {
     const a = sanitize({ progress: { cabin: { stars: 2, best: 100, got: 0b011 } } });

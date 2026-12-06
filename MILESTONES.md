@@ -117,6 +117,13 @@ subtitles, not recorded speech.
 **Done when:** a new player can explain the story after level 3.
 
 ### M6. Full campaign
+
+**Status:** in progress. Part 1 built on 2026-12-06: **Level 4, Harrow Creek**. A new Main Street scenery (houses,
+shops, the general store, wrecked cars, the school at the far end), survivors among the infected (green name tags,
+rain coats and lanterns; shooting one costs a fence section, one who reaches the fence mends a section), brutes as the
+main threat, and its story: a scene before and after, Kai's radio lines and two journal pages. Survivors share one
+living body for now (a man's), so they use men's names. Next: Level 5, The School, and the Choir.
+
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 
 **Done when:** the whole story can be finished on laptop and phone, and several people have playtested it.

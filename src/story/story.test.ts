@@ -17,9 +17,9 @@ describe('story files', () => {
     for (const id of ids) expect(id).toMatch(ID);
     expect(new Set(ids).size).toBe(ids.length);
   });
-  it('tell the story of the first three levels: an intro, a scene after each, radio and pages', () => {
+  it('tell the story of the levels so far: an intro, a scene after each, radio and pages', () => {
     expect(storyOf('cabin')?.before?.id).toBe('intro');
-    for (const id of ['cabin', 'dead-road', 'gas-station']) {
+    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek']) {
       const s = storyOf(id)!;
       expect(s.after, id).toBeDefined();
       expect(s.radio?.length, id).toBeGreaterThan(0);
@@ -60,6 +60,11 @@ describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, sce
         expect(s.at + word!.length / (s.speed ?? 7) + CONFIG.bulletTime + 0.8, `shot ${i + 1} ends before the shot lands`).toBeLessThanOrEqual(shot.length);
       }
       for (const a of shot.infected ?? []) expect(a.p + (a.walk ?? 0) * shot.length, `shot ${i + 1}: ${a.word} reaches the fence`).toBeLessThan(1);
+    }
+  });
+  it('never has Rook shoot one of the living', () => {
+    for (const [i, shot] of scene.shots.entries()) for (const s of shot.shoot ?? []) {
+      expect(shot.infected?.[s.target]?.kind, `shot ${i + 1}`).not.toBe('survivor');
     }
   });
 });

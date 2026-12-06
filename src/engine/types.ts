@@ -1,6 +1,6 @@
 export type ModeName = 'easy' | 'normal' | 'hard';
-export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page';
-export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page';
+export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor';
+export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
 
 export interface Mode { cross: number; gap: number; score: number }
 export interface Kind {
@@ -11,6 +11,8 @@ export interface Kind {
   blast?: boolean;
   /** A journal page: shooting its word picks it up. */
   pickup?: boolean;
+  /** An uninfected townsperson running for the fence. Shooting one costs the fence; one who reaches it is safe. */
+  survivor?: boolean;
 }
 
 export interface Zombie {
@@ -43,6 +45,8 @@ export interface WaveSpec {
   gap?: number;
   /** Explosive barrels set out when the wave starts (at most 3 on the field). */
   barrels?: number;
+  /** Survivors who run for the fence among the infected during the wave. */
+  survivors?: number;
 }
 
 export type Objective =
@@ -69,6 +73,8 @@ export interface PagePlacement { id: string; wave: number; word?: string }
 export interface Checkpoint {
   wave: number; score: number; lives: number; kills: number; hits: number; strokes: number;
   activeTime: number; bestStreak: number; blastKills: number; holdLeft: number;
+  /** Survivors shot, and survivors who reached the fence. */
+  survivorsShot: number; saved: number;
 }
 
 export type GameEvent =
@@ -81,5 +87,9 @@ export type GameEvent =
   | { type: 'wave'; wave: number }
   | { type: 'checkpoint'; wave: number }
   | { type: 'page'; id: string }
+  /** A survivor reached the fence. */
+  | { type: 'saved'; zombie: Zombie; points: number; mended: boolean }
+  /** A survivor's word was typed: Rook fired on one of the living. */
+  | { type: 'survivorShot'; zombie: Zombie }
   | { type: 'won' }
   | { type: 'over' };

@@ -2,7 +2,7 @@ import { CONFIG } from '../engine/config';
 import { useGame } from '../game/store';
 
 export function Hud() {
-  const { score, multiplier, wpm, goalLabel, goal, lives } = useGame(s => s.hud);
+  const { score, multiplier, wpm, goalLabel, goal, lives, streak, streakGoal, streakMet } = useGame(s => s.hud);
   const muted = useGame(s => s.muted);
   const phase = useGame(s => s.phase);
   const view = useGame(s => s.view);
@@ -10,7 +10,14 @@ export function Hud() {
   return (
     <header id="hud">
       <div className="stat"><span>Score</span><b data-testid="score">{score.toLocaleString()}</b></div>
-      <div className="stat"><span>Streak</span><b className={multiplier > 1 ? 'hot' : ''}>x{multiplier}</b></div>
+      <div className="stat streak">
+        <span>Streak</span>
+        <b data-testid="streak" aria-label={streakGoal && !streakMet ? `${streak} of ${streakGoal} kills in a row for a star, score times ${multiplier}`
+          : `${streak} kills in a row${streakMet ? ', star earned' : ''}, score times ${multiplier}`}>
+          <span className={streakMet ? 'met' : ''}>{streak}{streakGoal && !streakMet ? <small>/{streakGoal}</small> : null}{streakMet ? <small> ★</small> : null}</span>
+          <em className={multiplier > 1 ? 'hot' : ''}>x{multiplier}</em>
+        </b>
+      </div>
       <div className="stat"><span>WPM</span><b>{wpm}</b></div>
       <div className="stat goal"><span>{goalLabel}</span><b data-testid="goal">{goal}</b></div>
       <div className="stat fence">

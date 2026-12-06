@@ -12,6 +12,7 @@ const LOOKS: Record<KindName, Look> = {
   brute: { size: 1.35, skin: '#6f9a80', cloth: '#3c3350' },
   barrel: { size: 0.9, skin: '#b3261e', cloth: '#f2c230' },
   page: { size: 0.8, skin: '#e9e1c8', cloth: '#5a4a36' },
+  survivor: { size: 0.95, skin: '#e0b48e', cloth: '#3f7aa6' },
 };
 
 interface View {
@@ -238,6 +239,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
   function drawZombie(z: View, time: number) {
     if (z.z.kind.blast) { drawBarrel(z); return; }
     if (z.z.kind.pickup) { drawPage(z, time); return; }
+    if (z.z.kind.survivor) { drawSurvivor(z, time); return; }
     const k = z.look, step = Math.sin(time * 5 * z.z.kind.speed + z.phase);
     ctx.save();
     ctx.translate(z.x, z.y);
@@ -272,6 +274,29 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     ctx.restore();
   }
 
+  /** One of the living: upright, arms in, a lit lantern held up. */
+  function drawSurvivor(z: View, time: number) {
+    const k = z.look, step = Math.sin(time * 9 + z.phase);
+    ctx.save();
+    ctx.translate(z.x, z.y);
+    ctx.scale(z.s, z.s);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 6, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2a2f36';
+    ctx.fillRect(-11, -32 + Math.max(0, step) * -7, 9, 32);
+    ctx.fillRect(2, -32 + Math.max(0, -step) * -7, 9, 32);
+    ctx.fillStyle = k.cloth; ctx.fillRect(-15, -72, 30, 42);
+    ctx.strokeStyle = k.cloth; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-15, -66); ctx.lineTo(-20, -42 - step * 4); ctx.moveTo(15, -66); ctx.lineTo(28, -88); ctx.stroke();
+    ctx.fillStyle = k.skin;
+    ctx.beginPath(); ctx.ellipse(0, -86, 13, 15, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,190,110,.35)';
+    ctx.beginPath(); ctx.arc(30, -96, 18, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd27a';
+    ctx.beginPath(); ctx.arc(30, -96, 6, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+
   // Word tags: closest zombies keep their place, tags that would overlap slide up.
   function drawTags(dt: number) {
     const size = H < 260 ? 15 : W < 600 ? 17 : 21, h = size + (H < 260 ? 5 : 11), locked = lockedView();
@@ -299,15 +324,16 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       z.tag = { x: x + z.slide, y: base + z.lift, w };
     }
     for (const z of list.reverse().sort((a, b) => Number(a === locked) - Number(b === locked))) {
-      const { x, y, w } = z.tag, on = z === locked;
-      ctx.fillStyle = on ? '#efe6cf' : 'rgba(9,17,18,.86)';
+      const { x, y, w } = z.tag, on = z === locked, living = !!z.z.kind.survivor;
+      ctx.fillStyle = living ? (on ? '#f2b7a8' : 'rgba(196,236,206,.94)') : on ? '#efe6cf' : 'rgba(9,17,18,.86)';
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill();
-      if (z.p > 0.72) { ctx.strokeStyle = '#e2483d'; ctx.lineWidth = 2; ctx.stroke(); }
+      if (living) { ctx.strokeStyle = on ? '#b3261e' : '#3f9a63'; ctx.lineWidth = 2; ctx.stroke(); }
+      else if (z.p > 0.72) { ctx.strokeStyle = '#e2483d'; ctx.lineWidth = 2; ctx.stroke(); }
       const done = on ? engine.typed : '', cy = y + h / 2 + 1;
       const dw = ctx.measureText(done).width;
       ctx.fillStyle = '#b5743f';
       ctx.fillText(done, x + 8, cy);
-      ctx.fillStyle = on ? '#0e1a1c' : '#efe6cf';
+      ctx.fillStyle = on || living ? '#0e1a1c' : '#efe6cf';
       ctx.fillText(z.word.slice(done.length), x + 8 + dw, cy);
     }
     if (locked) {   // crosshair on the target

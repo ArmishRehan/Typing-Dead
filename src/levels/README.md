@@ -21,13 +21,17 @@ export default {
     // speed and gap multiply the difficulty's values. barrels: explosive barrels set out.
     { count: 8, mix: { walker: 1, runner: 0.5 } },
     { count: 12, mix: { walker: 1, runner: 0.5, brute: 0.2 }, speed: 1.1, barrels: 2 },
+    // survivors: people who run for the fence among the infected. Shooting one costs a fence section;
+    // one who reaches it is safe, mends a section and pays points.
+    { count: 12, mix: { walker: 0.6, brute: 0.8 }, survivors: 3 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
   stars: [{ type: 'clear' }, { type: 'accuracy', min: 90 }, { type: 'fence', min: 3 }],
 } satisfies LevelDef;
 ```
 
-Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts` (zombies killed by barrels).
+Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts` (zombies killed by barrels),
+`spared` (no survivor shot).
 
 New scenery: add a component in `src/render3d/scenery/`, its name to `SceneryName` in `types.ts`,
 and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in front of the fence
@@ -36,6 +40,9 @@ and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in fron
 `npm test` checks every level: a 50 WPM typist can win it, and a player who does not type cannot.
 
 ## Story
+
+What has happened so far, the people, the open threads and the ids already used are in `STORY.md`.
+Read it before writing a level's story, and add what your level settles when you finish.
 
 A level's story is a second file next to it, named the same with `.story.ts`: `04-harrow-creek.story.ts`.
 It is found automatically too. Everything in it is optional, and the types in `src/story/types.ts` explain each field.
@@ -77,7 +84,9 @@ A scene is a list of shots, played in the level's own 3D scenery:
 ```
 
 Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidden'`), point the rifle and its light
-somewhere (`aim`), or switch on the place's lights (`lights`). Sounds are made on the spot, so nothing is downloaded.
+somewhere (`aim`), or switch on the place's lights (`lights`). An actor with `kind: 'survivor'` is one of the living:
+its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
+(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`), so nothing is downloaded.
 Lines spoken by anyone but the Broadcast come over the radio.
 
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,

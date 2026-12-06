@@ -133,7 +133,7 @@ test('"skip all" in the settings plays no scenes and no radio', async ({ page, h
   await expect(page.locator('#radio.on')).toHaveCount(0);
 });
 
-test('scenes play by themselves: before each level, even when seen, and the teaser after level 3', async ({ page, hasTouch }) => {
+test('scenes play by themselves before each level, even when seen, and run on into the next level', async ({ page, hasTouch }) => {
   await seed(page, ['cabin', 'dead-road'], ['intro', 'cabin-after', 'road-after']);
   await page.goto('/');
   await tap(page, 'Continue the story', hasTouch);
@@ -152,12 +152,15 @@ test('scenes play by themselves: before each level, even when seen, and the teas
     }
   });
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
-  await tap(page, 'Continue', hasTouch);
+  await tap(page, 'Next: Harrow Creek', hasTouch);
+  // The scene between levels 3 and 4, then level 4's own opening, then level 4 itself.
   await expect(page.getByRole('region', { name: 'Story: A voice from Harrow Creek' })).toBeVisible();
-  // Let it play to the end by itself.
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
-  await expect(page.getByRole('heading', { name: 'The road south' })).toBeVisible({ timeout: 8000 });
+  await expect.poll(() => state(page, s => s.scene?.id), { timeout: 8000 }).toBe('creek-before');
+  await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
+  await expect.poll(() => state(page, s => s.phase), { timeout: 8000 }).toBe('playing');
   expect(await state(page, s => s.seen)).toContain('station-after');
+  expect(await state(page, s => s.levelId)).toBe('harrow-creek');
 });
 
 test('every shot of every scene', async ({ page }, info) => {
