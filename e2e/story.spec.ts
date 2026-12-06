@@ -132,7 +132,7 @@ test('"skip all" in the settings plays no scenes and no radio', async ({ page, h
   await expect(page.locator('#radio.on')).toHaveCount(0);
 });
 
-test('the teaser after level 3 plays when moving on, even though level 4 is not out yet', async ({ page, hasTouch }) => {
+test('the scene after level 3 plays when moving on to level 4', async ({ page, hasTouch }) => {
   await seed(page, ['cabin', 'dead-road'], ['intro', 'cabin-after', 'road-after']);
   await page.goto('/');
   await tap(page, 'Continue the story', hasTouch);
@@ -147,12 +147,13 @@ test('the teaser after level 3 plays when moving on, even though level 4 is not 
     }
   });
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
-  await tap(page, 'Continue', hasTouch);
+  await tap(page, 'Next: Harrow Creek', hasTouch);
   await expect(page.getByRole('region', { name: 'Story: A voice from Harrow Creek' })).toBeVisible();
   // Let it play to the end by itself.
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
   await expect(page.getByRole('heading', { name: 'The road south' })).toBeVisible({ timeout: 8000 });
   expect(await state(page, s => s.seen)).toContain('station-after');
+  expect(await state(page, s => s.levelId)).toBe('harrow-creek');
 });
 
 test('every shot of every scene', async ({ page }, info) => {

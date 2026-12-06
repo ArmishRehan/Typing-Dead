@@ -138,6 +138,24 @@ export const story = {
     held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
+  /** Many voices singing one slow tune together, muffled by walls: the hall at the school. */
+  choir(seconds: number) {
+    if (!audio || muted) return;
+    const t = audio.currentTime, NOTE = 1.25;
+    // A plain children's-song shape in A minor, sung over and over.
+    const TUNE = [220, 246.94, 261.63, 246.94, 220, 196, 220, 220];
+    const walls = filter('lowpass', 1300, 0.7), ah = filter('bandpass', 760, 1.6), ah2 = filter('bandpass', 1180, 2.2);
+    const sources: AudioScheduledSourceNode[] = [];
+    // Voices a little out of tune with each other: unison, a third below, an octave below.
+    for (const [k, detune] of [[1, -9], [1, 11], [0.8, 4], [0.5, -5], [0.5, 8]] as const) {
+      const o = audio.createOscillator();
+      o.type = 'sawtooth'; o.detune.value = detune;
+      for (let n = 0, at = t; at < t + seconds; n++, at += NOTE) o.frequency.setTargetAtTime(TUNE[n % TUNE.length]! * k, at, 0.08);
+      o.connect(ah); o.connect(ah2);
+      sources.push(o, wobble(o.frequency, 4.6 + detune / 20, 2.2));
+    }
+    held(seconds, 0.05, sources, out => { ah.connect(walls); ah2.connect(walls); walls.connect(out); });
+  },
 };
 
 /* ----- a quiet horror background under levels and scenes: music, low drone, wind, now and then a distant groan ----- */
@@ -268,5 +286,9 @@ export const sound = {
   checkpoint() { tone('sine', 330, 330, 0.25, 0.12); tone('sine', 440, 440, 0.5, 0.1); },
   /** A journal page picked up: paper. */
   page() { noise(0.2, 0.35, 7000); setTimeout(() => noise(0.12, 0.25, 6000), 110); },
+  /** A survivor made it over the fence: a short warm rise. */
+  saved() { tone('sine', 392, 392, 0.35, 0.1); setTimeout(() => tone('sine', 523.25, 523.25, 0.6, 0.09), 140); },
+  /** Rook shot one of the living: a sour low chord under the gunshot. */
+  survivorShot() { tone('sawtooth', 138, 130, 0.9, 0.09); tone('sawtooth', 146, 139, 0.9, 0.08); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };

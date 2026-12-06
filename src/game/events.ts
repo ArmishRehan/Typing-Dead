@@ -14,7 +14,7 @@ export function connectEvents(engine: GameEngine): () => void {
     if (e.type === 'page') useGame.getState().findPage(e.id);
     if (e.type !== 'kill') sound[e.type]();
     if (e.type === 'blast') navigator.vibrate?.(200);
-    if (e.type === 'bite') navigator.vibrate?.(120);
-    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss') useGame.getState().syncHud();
+    if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
+    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot') useGame.getState().syncHud();
   });
 }

@@ -23,7 +23,7 @@ export const WORDS: Record<PoolName, readonly string[]> = {
     explosion flashlight forbidden frightened graveyard gunpowder headstone horrible infection
     junkyard lumbering massacre midnight moonlight mortuary nightfall nightmare outbreak
     pandemic paralyzed quarantine ravenous relentless sanctuary scavenger shotgun shuffling
-    skeleton slaughter stronghold survivor tombstone treacherous underground unstoppable
+    skeleton slaughter stronghold scarecrow tombstone treacherous underground unstoppable
     vengeance wasteland werewolf wilderness`),
   // Painted on fuel barrels.
   barrel: list(`
@@ -31,4 +31,7 @@ export const WORDS: Record<PoolName, readonly string[]> = {
   // Written on journal pages when the page's own word is taken.
   page: list(`
     page note diary letter scrap memo journal record`),
+  // Survivors wear their first names: people, not the words of the infected. (One living body so far, a man's.)
+  survivor: list(`
+    abe cal earl gus hank ike lou milo ned otis roy sid ted vern walt wes`),
 };

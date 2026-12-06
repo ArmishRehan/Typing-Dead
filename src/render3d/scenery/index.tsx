@@ -3,6 +3,7 @@ import type { Quality } from '../../game/store';
 import { Cabin } from './Cabin';
 import { Road } from './Road';
 import { Station } from './Station';
+import { Town } from './Town';
 
 export interface Scenery {
   build: (props: { quality: Quality }) => React.ReactNode;
@@ -19,4 +20,5 @@ export const SCENERY: Record<SceneryName, Scenery> = {
   cabin: { build: Cabin, fog: '#16242e', menuLamp: [2.4, 2.1, 4.3], files: [] },
   road: { build: Road, fog: '#18232a', menuLamp: [-4.2, 3.6, 3.4], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
   station: { build: Station, fog: '#1b2226', menuLamp: [0, 3.9, 5.4], files: ['car', 'barrier', 'tyre', 'streetlamp', 'barrel'] },
+  town: { build: Town, fog: '#161e25', menuLamp: [3.2, 2.6, 4.6], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
 };

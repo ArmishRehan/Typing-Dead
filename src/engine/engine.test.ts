@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, MODES } from './config';
 import { GameEngine } from './engine';
-import type { Plan } from './types';
+import type { Plan, Zombie } from './types';
 import { accuracy, multiplier, wordScore, wpm } from './scoring';
 import type { GameEvent } from './types';
 import { WORDS } from './words';
@@ -324,6 +324,104 @@ describe('journal pages', () => {
     engine.update(0.3);
     expect(engine.zombies).toContain(page);
     expect(page.doomed).toBe(false);
+  });
+});
+
+describe('survivors', () => {
+  /** A level of one wave, with a survivor placed on the field before it starts. */
+  function withSurvivor(p = 0.5, word = 'hank') {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 3, mix: { walker: 1 } }], checkpoints: [] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(4) });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    const s = engine.place('survivor', word, 0, p, 0.1);
+    return { engine, events, s, count: (t: GameEvent['type']) => events.filter(e => e.type === t).length };
+  }
+
+  it('cost a fence section and the streak when their word is typed, and pay nothing', () => {
+    const { engine, s, count } = withSurvivor();
+    engine.streak = 6;
+    typeWord(engine, 'hank');
+    expect(s.doomed).toBe(true);
+    expect(engine.lives).toBe(CONFIG.lives - CONFIG.survivorShotCost);
+    expect(engine.streak).toBe(0);
+    expect(engine.survivorsShot).toBe(1);
+    expect(engine.kills).toBe(0);
+    expect(engine.score).toBe(0);
+    expect(count('survivorShot')).toBe(1);
+    expect(count('shot')).toBe(1);   // the rifle still fires
+    engine.update(0.3);
+    expect(engine.zombies).not.toContain(s);
+  });
+  it('can lose the game when the fence is already down to its last section', () => {
+    const { engine } = withSurvivor();
+    engine.lives = 1;
+    typeWord(engine, 'hank');
+    engine.update(0.05);
+    expect(engine.over).toBe(true);
+    expect(engine.won).toBe(false);
+  });
+  it('are safe at the fence: they mend it and pay points, and never bite', () => {
+    const { engine, s, count } = withSurvivor(0.99);
+    engine.lives = 3;
+    engine.streak = 5;
+    engine.update(0.2);
+    expect(engine.zombies).not.toContain(s);
+    expect(engine.saved).toBe(1);
+    expect(engine.lives).toBe(3 + CONFIG.survivorMends);
+    expect(engine.score).toBe(CONFIG.survivorPoints);
+    expect(engine.streak).toBe(5);
+    expect(count('saved')).toBe(1);
+    expect(count('bite')).toBe(0);
+  });
+  it('never mend the fence past whole', () => {
+    const { engine } = withSurvivor(0.99);
+    engine.update(0.2);
+    expect(engine.saved).toBe(1);
+    expect(engine.lives).toBe(CONFIG.lives);
+  });
+  it('drop the letters typed at them when they reach the fence', () => {
+    const { engine } = withSurvivor(0.99);
+    engine.type('h');
+    expect(engine.typed).toBe('h');
+    engine.update(0.2);
+    expect(engine.typed).toBe('');
+  });
+  it('run in among the infected as the wave says, never first, with their own words', () => {
+    const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 6, mix: { walker: 1 }, survivors: 3 }], checkpoints: [] };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(8) });
+    const seen = new Map<number, Zombie>();
+    for (let i = 0; i < 4000 && !engine.over; i++) {
+      engine.update(0.05);
+      for (const z of engine.zombies) if (!seen.has(z.id)) seen.set(z.id, z);
+      // Shoot the infected, never the living.
+      const z = engine.zombies.find(z => !z.doomed && !z.kind.survivor);
+      if (z) typeWord(engine, z.word);
+    }
+    const order = [...seen.values()];
+    expect(order.filter(z => z.kind.survivor)).toHaveLength(3);
+    expect(order.filter(z => !z.kind.survivor)).toHaveLength(6);
+    expect(order[0]!.kind.survivor).toBeFalsy();
+    for (const z of order.filter(z => z.kind.survivor)) expect(WORDS.survivor).toContain(z.word);
+    expect(engine.won).toBe(true);
+    expect(engine.saved).toBe(3);
+  });
+  it('are spared by barrel blasts', () => {
+    const { engine, s } = withSurvivor(0.45);
+    const barrel = engine.place('barrel', 'fuel', 0, 0.45);
+    typeWord(engine, barrel.word);
+    engine.update(0.3);
+    expect(s.doomed).toBe(false);
+    expect(engine.zombies).toContain(s);
+  });
+  it('are remembered at checkpoints', () => {
+    const { engine } = withSurvivor();
+    engine.saved = 2; engine.survivorsShot = 1;
+    const snap = engine.snapshot();
+    expect(snap).toMatchObject({ saved: 2, survivorsShot: 1 });
+    const again = new GameEngine({ mode: 'normal', resume: snap });
+    expect(again.saved).toBe(2);
+    expect(again.survivorsShot).toBe(1);
   });
 });
 

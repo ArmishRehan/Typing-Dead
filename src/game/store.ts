@@ -306,7 +306,7 @@ export const useGame = create<Store>((set, get) => ({
       return;
     }
     const level = levelById(levelId)!, old = progress[levelId];
-    const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills });
+    const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills, survivorsShot: e.survivorsShot });
     const record = e.won && e.score > (old?.best ?? 0);
     if (e.won) {
       // Stars earned in different games add up. The level is done, so its checkpoint goes.

@@ -47,7 +47,7 @@ export function currentLevel(progress: Progress): LevelDef {
   return LEVELS.find(l => !progress[l.id]?.stars && isUnlocked(l, progress)) ?? LEVELS[LEVELS.length - 1]!;
 }
 
-export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number }
+export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number; survivorsShot: number }
 
 export function starLabel(rule: StarRule): string {
   switch (rule.type) {
@@ -56,6 +56,7 @@ export function starLabel(rule: StarRule): string {
     case 'fence': return `Keep ${rule.min} of 5 fence sections`;
     case 'streak': return `A streak of ${rule.min} kills`;
     case 'blasts': return `${rule.min} zombies caught in blasts`;
+    case 'spared': return 'Shoot none of the survivors';
   }
 }
 function met(rule: StarRule, s: RunStats): boolean {
@@ -65,6 +66,7 @@ function met(rule: StarRule, s: RunStats): boolean {
     case 'fence': return s.lives >= rule.min;
     case 'streak': return s.streak >= rule.min;
     case 'blasts': return s.blastKills >= rule.min;
+    case 'spared': return s.survivorsShot === 0;
   }
 }
 /** Which of the level's three stars this run earned. None unless the level was cleared. */

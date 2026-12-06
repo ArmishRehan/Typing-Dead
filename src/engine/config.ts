@@ -14,6 +14,11 @@ export const CONFIG = {
   maxBarrels: 3,
   /** Metres around a barrel that its blast reaches. */
   blastRadius: 3.4,
+  /** Fence sections lost for shooting a survivor, and mended by one who reaches it. */
+  survivorShotCost: 1,
+  survivorMends: 1,
+  /** Points for each survivor who reaches the fence, before difficulty. */
+  survivorPoints: 150,
 } as const;
 
 /** cross: seconds a walker takes to reach the fence. gap: seconds between spawns. */
@@ -29,4 +34,5 @@ export const KINDS: Record<KindName, Kind> = {
   brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
   barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
   page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
+  survivor: { name: 'survivor', pool: 'survivor', speed: 1.2, damage: 0, survivor: true },
 };

@@ -1,7 +1,7 @@
 import type { Plan } from '../engine/types';
 
 /** Each scenery is built in src/render3d/scenery. */
-export type SceneryName = 'cabin' | 'road' | 'station';
+export type SceneryName = 'cabin' | 'road' | 'station' | 'town';
 
 /** One star. Every star also needs the level to be cleared. */
 export type StarRule =
@@ -10,7 +10,9 @@ export type StarRule =
   /** Fence sections still standing at the end (out of 5). */
   | { type: 'fence'; min: number }
   | { type: 'streak'; min: number }
-  | { type: 'blasts'; min: number };
+  | { type: 'blasts'; min: number }
+  /** No survivor shot. */
+  | { type: 'spared' };
 
 /** A whole level: story, place, waves, goal and stars. One file per level in this folder. */
 export interface LevelDef extends Plan {

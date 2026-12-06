@@ -8,6 +8,8 @@ function cheapCopy(m: THREE.MeshStandardMaterial): THREE.MeshLambertMaterial {
     c = new THREE.MeshLambertMaterial({
       map: m.map, color: m.color, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest,
       depthWrite: m.depthWrite, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor,
+      // Tinted per vertex (the town's buildings), or lit from within (signs).
+      vertexColors: m.vertexColors, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
     });
     copies.set(m, c);
   }

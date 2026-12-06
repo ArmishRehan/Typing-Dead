@@ -67,9 +67,17 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .word.page { color: #2a241b; background: rgb(233 225 201 / .93); box-shadow: inset 0 0 0 2px #8a7650; }
 .word.page::before { content: "¶ "; color: #8a5a2a; }
 .word.locked { background: var(--bone); color: var(--ink); z-index: 2; }
+/* Survivors: the living, in green with a heart, so nobody mistakes them for the infected. Typing at one turns it red. */
+.word.survivor, .word.survivor.close { color: #0f2a19; background: rgb(196 236 206 / .94); box-shadow: inset 0 0 0 2px #3f9a63; }
+.word.survivor::before { content: "♥ "; color: #2f8a52; font-size: .8em; }
+.word.survivor.locked { color: #3a0d08; background: #f2b7a8; box-shadow: inset 0 0 0 3px #b3261e; }
+.word.survivor.locked::before { content: "✕ "; color: #b3261e; }
+.word.survivor i { color: #8a2a1a; }
 .word i { font-style: normal; color: #a65a1f; }
 .shot { position: absolute; left: 0; top: 0; color: #ffd9a0; font-size: 26px; text-shadow: 0 0 10px #ff8a3d, 0 0 3px #000; z-index: 3; will-change: transform; }
 .points { position: absolute; left: 0; top: 0; font-size: 22px; text-shadow: 0 1px 4px #000; z-index: 3; }
+.points.safe { color: #9fe0b0; white-space: nowrap; }
+.points.wrong { color: #ff7a6a; white-space: nowrap; }
 #loaded {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 16px 4px;
   font-size: 26px; background: rgb(5 9 11 / .8); color: var(--ember); letter-spacing: .06em;
@@ -78,6 +86,7 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 #loaded.miss { background: var(--blood); color: #fff; }
 #banner { position: absolute; inset: 24% 0 auto; text-align: center; font: 400 clamp(40px, 10vw, 84px)/1 var(--title); text-shadow: 0 2px 18px #000; transition: opacity .5s; opacity: 0; }
 #banner.on { opacity: 1; }
+#banner[data-kind="wrong"] { color: #ff8a7a; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, rgb(120 8 4 / .85)); }
 #hurt canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .settings { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
@@ -349,6 +358,8 @@ blockquote span { display: block; margin-bottom: 6px; font-size: 12px; color: va
 .phase-scene .word { animation: chant 1.3s ease-in-out infinite alternate; }
 .phase-scene .word:nth-child(3n) { animation-delay: -.45s; }
 .phase-scene .word:nth-child(3n + 1) { animation-delay: -.9s; }
+/* Survivors are not repeating anything: their names hold still. */
+.phase-scene .word.survivor { animation: none; }
 @keyframes chant { from { opacity: .5; } to { opacity: 1; } }
 @media (max-width: 600px) {
   .bar.bottom { min-height: 18%; padding-inline: 14px; }
