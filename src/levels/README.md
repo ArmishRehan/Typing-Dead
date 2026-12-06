@@ -45,8 +45,8 @@ import type { LevelStory } from '../story/types';
 
 export default {
   level: 'harrow-creek',        // the level's id
-  before: { /* a scene */ },    // plays the first time the level is started (must use the level's scenery)
-  after: { /* a scene */ },     // plays the first time the player moves on after clearing it
+  before: { /* a scene */ },    // plays each time the level starts from the beginning (must use the level's scenery)
+  after: { /* a scene */ },     // plays each time the next level starts, before that level's own `before`
   radio: [                      // Kai during the level, as subtitles at the top of the screen
     { when: 'start', text: 'Main Street. Stay off the porches.' },
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' }
