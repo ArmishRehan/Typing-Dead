@@ -14,8 +14,8 @@ export type QualityChoice = 'auto' | Quality;
 export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save';
 /** The screens before a game, where the scene idles behind the menus. */
 export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal';
-/** What happens when a story scene ends. level: the chosen level starts. map: back to the map. next: the map, with the next level chosen. */
-export type AfterScene = 'level' | 'map' | 'next';
+/** What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results. */
+export type AfterScene = 'level' | 'map' | 'result';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
 export interface Hud {
@@ -76,7 +76,7 @@ interface Store {
   seen: readonly string[];
   pages: readonly string[];
   /** The story scene playing, and what comes after it. */
-  scene: { id: string; then: AfterScene; queue: readonly string[] } | null;
+  scene: { id: string; then: AfterScene; engine?: GameEngine } | null;
   qualityChoice: QualityChoice;
   /** The quality in use right now. */
   quality: Quality;
@@ -94,8 +94,8 @@ interface Store {
   openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
   openJournal(): void;
-  /** Plays a story scene, then any queued after it, then `then`. Watched scenes are remembered for the map. */
-  playScene(id: string, then: AfterScene, queue?: readonly string[]): void;
+  /** Plays a story scene, then `then`. Watched scenes are remembered for the map. */
+  playScene(id: string, then: AfterScene): void;
   /** The scene player swaps in a fresh engine for each shot, with that shot's infected on the field. */
   setSceneEngine(engine: GameEngine): void;
   /** The scene finished or was skipped. */
@@ -241,10 +241,12 @@ export const useGame = create<Store>((set, get) => ({
   openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   openJournal() { set({ phase: 'journal' }); },
-  playScene(id, then, queue = []) {
+  playScene(id, then) {
     if (!sceneById(id)) return;
     wakeAudio();
-    set({ phase: 'scene', scene: { id, then, queue }, result: null });
+    // Before the results, the finished game is kept, to be shown again behind them.
+    if (then === 'result') set({ phase: 'scene', scene: { id, then, engine: get().engine } });
+    else set({ phase: 'scene', scene: { id, then }, result: null });
   },
   setSceneEngine(engine) { if (get().phase === 'scene') set({ engine, hud: hudOf(engine) }); },
   endScene() {
@@ -252,12 +254,11 @@ export const useGame = create<Store>((set, get) => ({
     if (!scene || phase !== 'scene') return;
     hush();
     if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
-    if (scene.queue.length) { get().playScene(scene.queue[0]!, scene.then, scene.queue.slice(1)); return; }
     set({ scene: null });
     if (scene.then === 'level') { launch(false); return; }
-    const level = levelById(get().levelId), next = scene.then === 'next' && level ? nextLevel(level) : undefined;
-    const levelId = next?.id ?? get().levelId, engine = makeEngine(get().mode, levelById(levelId)!);
-    set({ phase: 'map', levelId, engine, hud: hudOf(engine) });
+    if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
+    const engine = makeEngine(get().mode, levelById(get().levelId)!);
+    set({ phase: 'map', engine, hud: hudOf(engine) });
   },
   findPage(id) {
     if (!get().pages.includes(id)) local.update(s => ({ ...s, story: { ...s.story, pages: [...s.story.pages, id].sort() } }));
@@ -265,8 +266,8 @@ export const useGame = create<Store>((set, get) => ({
   setStory(story) { changeSettings({ story }); },
   start(fromCheckpoint = false) {
     // Starting a level from the beginning plays the story that leads into it, every time. Skip stops it.
-    const scenes = !fromCheckpoint && get().story ? leadIn(get().levelId) : [];
-    if (scenes.length) get().playScene(scenes[0]!, 'level', scenes.slice(1));
+    const scene = !fromCheckpoint && get().story ? leadIn(get().levelId) : undefined;
+    if (scene) get().playScene(scene, 'level');
     else launch(fromCheckpoint);
   },
   startEndless() {
@@ -280,12 +281,11 @@ export const useGame = create<Store>((set, get) => ({
   },
   goNext() {
     const level = levelById(get().levelId), next = level && nextLevel(level);
-    // On to the next level, through the scene between them.
-    if (next) { set({ endless: false, levelId: next.id }); get().start(); return; }
-    // The last level so far: its closing scene, then the map.
-    const after = storyOf(get().levelId)?.after;
-    if (after && get().story) { get().playScene(after.id, 'map'); return; }
-    set({ phase: 'map', endless: false });
+    if (!next) { get().openMap(); return; }
+    // The scene that closed this level played right after the win, so only the next level's own opening plays now.
+    set({ endless: false, levelId: next.id });
+    const before = get().story ? storyOf(next.id)?.before : undefined;
+    if (before) get().playScene(before.id, 'level'); else launch(false);
   },
   pause() { if (get().phase === 'playing') set({ phase: 'paused' }); },
   resume() {
@@ -320,6 +320,9 @@ export const useGame = create<Store>((set, get) => ({
       });
     }
     set({ phase: 'over', result: { ...base, record, level: levelId, stars } });
+    // A cleared level's closing scene plays straight after the win, then the results.
+    const after = e.won && get().story ? storyOf(levelId)?.after : undefined;
+    if (after) get().playScene(after.id, 'result');
   },
   saveCheckpoint() {
     const { endless, engine, levelId } = get();
@@ -355,10 +358,12 @@ export const useGame = create<Store>((set, get) => ({
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
 
-/** The scenes that lead into a level: the one after the level before it, then its own opening scene. */
-function leadIn(levelId: string): string[] {
+/** The one scene that plays when a level is started from the map: its own opening, or else the scene that closed the level before. */
+function leadIn(levelId: string): string | undefined {
+  const own = storyOf(levelId)?.before;
+  if (own) return own.id;
   const level = levelById(levelId), before = LEVELS.find(l => level && l.number === level.number - 1);
-  return [before && storyOf(before.id)?.after?.id, storyOf(levelId)?.before?.id].filter((id): id is string => !!id);
+  return before && storyOf(before.id)?.after?.id;
 }
 
 /** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. */

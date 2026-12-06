@@ -23,6 +23,9 @@ async function clearLevel(page: Page) {
       if (z) for (const c of z.word) engine.type(c);
     }
   });
+  // Any closing scene is skipped too.
+  await expect.poll(() => state(page, s => s.phase)).not.toBe('playing');
+  await page.evaluate(() => (window as any).deadKeys.getState().endScene());
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
   await page.evaluate(() => (window as any).deadKeys.getState().toMenu());
 }

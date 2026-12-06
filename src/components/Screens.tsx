@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import type { GameEngine } from '../engine/engine';
 import type { ModeName } from '../engine/types';
-import { earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef } from '../levels';
+import { earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef, type StarRule } from '../levels';
 import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
 import { SaveScreen } from './SaveScreen';
 import { Journal } from './Journal';
@@ -166,12 +167,48 @@ function Briefing({ level, best, got, cleared }: { level: LevelDef; best?: numbe
   );
 }
 
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** How a star rule stands in the game so far: the progress to show, and whether it is met right now. */
+function standing(rule: StarRule, e: GameEngine): [string, boolean] {
+  switch (rule.type) {
+    case 'clear': return ['Not yet: finish the goal', false];
+    case 'accuracy': return [`Now ${e.accuracy}%`, e.accuracy >= rule.min];
+    case 'fence': return [`${e.lives} of 5 standing`, e.lives >= rule.min];
+    case 'streak': return [`Best so far ${Math.min(e.bestStreak, rule.min)} of ${rule.min}`, e.bestStreak >= rule.min];
+    case 'blasts': return [`${Math.min(e.blastKills, rule.min)} of ${rule.min} so far`, e.blastKills >= rule.min];
+    case 'spared': return [e.survivorsShot ? `${e.survivorsShot} shot` : 'None shot so far', e.survivorsShot === 0];
+  }
+}
+
+/** The level's goal and its three stars, with how far this game has got. */
+function Missions({ level }: { level: LevelDef }) {
+  const e = useGame(s => s.engine), found = useGame(s => s.pages);
+  const o = level.objective;
+  const goal = o.type === 'hold' ? `${o.label}: ${clock(e.holdLeft)} left`
+    : `Wave ${Math.max(1, e.wave)} of ${e.totalWaves}`;
+  const pages = storyOf(level.id)?.journal ?? [];
+  return (
+    <div className="missions" aria-label="Missions">
+      <p className="goal"><b>Goal</b> {level.goal} <span>{goal}</span></p>
+      <ul className="rules">
+        {level.stars.map((rule, i) => {
+          const [text, ok] = standing(rule, e);
+          return <li key={i} className={ok ? 'got' : ''}><i>★</i>{starLabel(rule)}<span>{text}</span></li>;
+        })}
+      </ul>
+      {pages.length > 0 && <p className="hint">Journal pages here: <b>{pages.filter(p => found.includes(p.id)).length} of {pages.length}</b> found</p>}
+    </div>
+  );
+}
+
 function Paused() {
-  const endless = useGame(s => s.endless), checkpoint = useGame(checkpointOf);
+  const endless = useGame(s => s.endless), checkpoint = useGame(checkpointOf), level = useGame(s => levelById(s.levelId));
   const { resume, toMenu, openMap } = useGame.getState();
   return (
     <section className="overlay">
       <h2>Paused</h2>
+      {!endless && level && <Missions level={level} />}
       <MainButton onClick={resume}>Keep hunting</MainButton>
       <Settings />
       {endless ? <button className="ghost" onClick={toMenu}>Quit to menu</button> : <>
@@ -233,8 +270,7 @@ function GameOver() {
       {r.record && <p className="hint"><b>New best for this level</b></p>}
       {stats}
       {next ? <MainButton onClick={goNext}>{`Next: ${next.title}`}</MainButton>
-        : storyOf(level.id)?.after ? <MainButton onClick={goNext}>Continue</MainButton>
-          : <MainButton onClick={openMap}>Back to the map</MainButton>}
+        : <MainButton onClick={openMap}>Back to the map</MainButton>}
       <button className="secondary" onClick={() => retry()}>Play it again</button>
       {next && <button className="ghost" onClick={openMap}>Level map</button>}
     </section>

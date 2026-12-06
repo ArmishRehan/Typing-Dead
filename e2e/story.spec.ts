@@ -133,7 +133,7 @@ test('"skip all" in the settings plays no scenes and no radio', async ({ page, h
   await expect(page.locator('#radio.on')).toHaveCount(0);
 });
 
-test('scenes play by themselves before each level, even when seen, and run on into the next level', async ({ page, hasTouch }) => {
+test('scenes play by themselves: before a level, even when seen, and after a win, one at a time', async ({ page, hasTouch }) => {
   await seed(page, ['cabin', 'dead-road'], ['intro', 'cabin-after', 'road-after']);
   await page.goto('/');
   await tap(page, 'Continue the story', hasTouch);
@@ -151,16 +151,41 @@ test('scenes play by themselves before each level, even when seen, and run on in
       if (z) for (const c of z.word) engine.type(c);
     }
   });
-  await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
-  await tap(page, 'Next: Harrow Creek', hasTouch);
-  // The scene between levels 3 and 4, then level 4's own opening, then level 4 itself.
+  // The win: level 3's closing scene, then the results.
   await expect(page.getByRole('region', { name: 'Story: A voice from Harrow Creek' })).toBeVisible();
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
-  await expect.poll(() => state(page, s => s.scene?.id), { timeout: 8000 }).toBe('creek-before');
+  await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible({ timeout: 8000 });
+  expect(await state(page, s => s.result.won)).toBe(true);
+  // Next: only level 4's own opening scene, then level 4.
+  await tap(page, 'Next: Harrow Creek', hasTouch);
+  await expect(page.getByRole('region', { name: 'Story: Harrow Creek' })).toBeVisible();
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
   await expect.poll(() => state(page, s => s.phase), { timeout: 8000 }).toBe('playing');
   expect(await state(page, s => s.seen)).toContain('station-after');
   expect(await state(page, s => s.levelId)).toBe('harrow-creek');
+});
+
+test('the pause screen shows the goal and the stars, with how far this game has got', async ({ page, hasTouch }, info) => {
+  await seed(page, ['cabin', 'dead-road'], []);
+  await page.goto('/');
+  await tap(page, 'Continue the story', hasTouch);
+  await tap(page, 'Start hunting', hasTouch);
+  await skip(page, hasTouch);
+  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
+  await page.evaluate(() => {
+    const { engine } = (window as any).deadKeys.getState();
+    engine.update(8);
+    engine.blastKills = 2;
+    (window as any).deadKeys.getState().pause();
+  });
+  const missions = page.getByLabel('Missions');
+  await expect(missions).toBeVisible();
+  await expect(missions).toContainText('Generator');
+  await expect(missions).toContainText(/\d:\d\d left/);
+  await expect(missions).toContainText('2 of 6 so far');
+  await expect(missions).toContainText('Journal pages here: 0 of 2 found');
+  await expect(page.getByRole('button', { name: 'Keep hunting' })).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('paused.png'), fullPage: true });
 });
 
 test('every shot of every scene', async ({ page }, info) => {
