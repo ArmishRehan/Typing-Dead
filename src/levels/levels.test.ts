@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameEngine } from '../engine/engine';
-import type { Plan } from '../engine/types';
+import type { Plan, Zombie } from '../engine/types';
 import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned, UPCOMING } from './index';
 
 function seeded(seed = 1) {
@@ -9,15 +9,19 @@ function seeded(seed = 1) {
 /** Types every word at the given speed until the game ends. */
 function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
   const engine = new GameEngine({ mode: 'normal', plan, random: seeded(3) });
-  let budget = 0;
+  let budget = 0, aim: Zombie | undefined;
   for (let t = 0; t < seconds && !engine.over; t += 0.05) {
     engine.update(0.05);
     budget += lettersPerSecond * 0.05;
     while (budget >= 1) {
       budget--;
-      // Zombies first, the way a player would. Barrels only when they are worth it.
-      const z = engine.target ?? engine.zombies.filter(z => !z.doomed && !z.kind.blast).sort((a, b) => b.p - a.p)[0] ?? engine.match('');
-      if (z) engine.type(z.word[engine.typed.length]!);
+      // Zombies first, the way a player would. Barrels only when they are worth it. Never a survivor.
+      if (!aim || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed)) {
+        engine.drop();
+        aim = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor).sort((a, b) => b.p - a.p)[0]
+          ?? engine.zombies.find(z => !z.doomed && z.kind.blast);
+      }
+      if (aim) engine.type(aim.word[engine.typed.length]!);
     }
   }
   return engine;
@@ -56,10 +60,16 @@ describe('map', () => {
   });
   it('gives stars only for a cleared level', () => {
     const level = LEVELS[0]!;
-    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99 };
+    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99, survivorsShot: 0 };
     expect(starsEarned(level, great)).toEqual([true, true, true]);
     expect(starsEarned(level, { ...great, won: false })).toEqual([false, false, false]);
     expect(starsEarned(level, { ...great, accuracy: 50 }).filter(Boolean).length).toBe(2);
+  });
+  it('gives the survivors star only when none was shot', () => {
+    const level = { ...LEVELS[0]!, stars: [{ type: 'clear' }, { type: 'spared' }, { type: 'fence', min: 3 }] } as const;
+    const run = { won: true, accuracy: 90, lives: 4, streak: 5, blastKills: 0, survivorsShot: 0 };
+    expect(starsEarned(level, run)).toEqual([true, true, true]);
+    expect(starsEarned(level, { ...run, survivorsShot: 1 })).toEqual([true, false, true]);
   });
 });
 

@@ -44,6 +44,9 @@ export class GameEngine {
   kills = 0;
   /** Zombies killed by exploding barrels. */
   blastKills = 0;
+  /** Survivors Rook shot, and survivors who reached the fence. */
+  survivorsShot = 0;
+  saved = 0;
   hits = 0;
   strokes = 0;
   typed = '';
@@ -56,6 +59,8 @@ export class GameEngine {
   won = false;
 
   private toSpawn = 0;
+  /** Survivors still to run in this wave. */
+  private survivorsLeft = 0;
   private spawnIn = 0;
   private breakFor = 0;
   private wordStart = 0;
@@ -73,7 +78,8 @@ export class GameEngine {
     const r = options.resume;
     if (r) {
       Object.assign(this, { score: r.score, lives: r.lives, kills: r.kills, hits: r.hits, strokes: r.strokes,
-        activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft });
+        activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft,
+        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0 });
       this.wave = r.wave - 1;   // the first update starts the saved wave
     }
   }
@@ -92,8 +98,8 @@ export class GameEngine {
 
   /** What a checkpoint at the current wave would restore. */
   snapshot(): Checkpoint {
-    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft } = this;
-    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft };
+    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved } = this;
+    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved };
   }
 
   /** The zombie (or barrel) closest to the fence whose word starts with this text. */
@@ -131,6 +137,17 @@ export class GameEngine {
   private fire(zombie: Zombie): void {
     zombie.doomed = true;
     this.typed = '';
+    if (zombie.kind.survivor) {
+      // One of the living: no points, the streak breaks, and the fence pays for it.
+      this.survivorsShot++;
+      this.streak = 0;
+      this.lives = Math.max(0, this.lives - CONFIG.survivorShotCost);
+      const bullet: Bullet = { zombie, points: 0, t: 0 };
+      this.bullets.push(bullet);
+      this.emit({ type: 'shot', bullet });
+      this.emit({ type: 'survivorShot', zombie });
+      return;
+    }
     if (!zombie.kind.still) this.kills++;
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
@@ -157,10 +174,10 @@ export class GameEngine {
     }
   }
 
-  /** Zombies still coming. Barrels and pages do not count. */
+  /** Zombies still coming. Barrels, pages and survivors do not count. */
   private threats(): number {
     let n = 0;
-    for (const z of this.zombies) if (!z.doomed && !z.kind.still) n++;
+    for (const z of this.zombies) if (!z.doomed && !z.kind.still && !z.kind.survivor) n++;
     return n;
   }
 
@@ -177,9 +194,9 @@ export class GameEngine {
     const { objective } = this.plan;
     if (objective.type === 'hold' && this.wave > 0) {
       this.holdLeft = Math.max(0, this.holdLeft - dt);
-      if (this.holdLeft === 0) this.toSpawn = 0;
+      if (this.holdLeft === 0) this.toSpawn = this.survivorsLeft = 0;
     }
-    if (this.toSpawn > 0) {
+    if (this.toSpawn + this.survivorsLeft > 0) {
       this.spawnIn -= dt;
       const alive = this.threats();
       // Field cleared early: do not leave fast typists waiting.
@@ -211,6 +228,7 @@ export class GameEngine {
     this.wave = n;
     const spec = this.spec(n);
     this.toSpawn = spec.count;
+    this.survivorsLeft = spec.survivors ?? 0;
     this.spawnIn = 1;
     this.breakFor = 1.2;
     let barrels = this.zombies.filter(z => z.kind.blast && !z.doomed).length;
@@ -229,6 +247,7 @@ export class GameEngine {
       if (z.p < 1) continue;
       arrived = true;
       if (z === locked) this.typed = '';
+      if (z.kind.survivor) { this.reachSafety(z); continue; }
       this.lives = Math.max(0, this.lives - z.kind.damage);
       this.streak = 0;
       this.emit({ type: 'bite', zombie: z });
@@ -236,6 +255,16 @@ export class GameEngine {
     if (arrived) this.zombies = this.zombies.filter(z => z.doomed || z.p < 1);
     // Letters that no longer match anything alive.
     if (this.typed && !this.target) this.typed = '';
+  }
+
+  /** A survivor made it over the fence, and helps patch it. */
+  private reachSafety(z: Zombie): void {
+    this.saved++;
+    const before = this.lives;
+    this.lives = Math.min(CONFIG.lives, this.lives + CONFIG.survivorMends);
+    const points = Math.round(CONFIG.survivorPoints * MODES[this.modeName].score);
+    this.score += points;
+    this.emit({ type: 'saved', zombie: z, points, mended: this.lives > before });
   }
 
   private updateBullets(dt: number): void {
@@ -256,7 +285,8 @@ export class GameEngine {
   /** Kills everything near the barrel. Other barrels go off too. */
   private explode(barrel: Zombie): void {
     // Pages are paper on a stake: the blast passes over them.
-    const caught = this.zombies.filter(z => !z.doomed && !z.kind.pickup && distance(z, barrel) < CONFIG.blastRadius);
+    // Survivors are never caught: the blast is the player's choice, and losing them to it would feel unfair.
+    const caught = this.zombies.filter(z => !z.doomed && !z.kind.pickup && !z.kind.survivor && distance(z, barrel) < CONFIG.blastRadius);
     this.zombies = this.zombies.filter(z => !caught.includes(z));
     this.emit({ type: 'blast', zombie: barrel, victims: caught.filter(z => !z.kind.still).length });
     for (const z of caught) {
@@ -279,12 +309,14 @@ export class GameEngine {
 
   private spawn(): boolean {
     const spec = this.spec(this.wave);
-    const kind = this.chooseKind(spec);
+    // Survivors are spread through the wave, never the first one out.
+    const survivor = this.survivorsLeft > 0 && (this.toSpawn === 0 || (this.toSpawn < spec.count && this.random() < this.survivorsLeft / (this.toSpawn + this.survivorsLeft)));
+    const kind = survivor ? KINDS.survivor : this.chooseKind(spec);
     const word = this.chooseWord(kind.pool);
     if (!word) return false;
     const speed = ((kind.speed * (spec.speed ?? 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
     this.zombies.push({ id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false });
-    this.toSpawn--;
+    if (survivor) this.survivorsLeft--; else this.toSpawn--;
     return true;
   }
 

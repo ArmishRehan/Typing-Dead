@@ -49,8 +49,8 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     for (const [k, c] of (shot.sounds ?? []).entries()) {
       if (sounded.has(k) || local < c.at) continue;
       sounded.add(k);
-      if (c.play === 'static' || c.play === 'murmur' || c.play === 'hum' || c.play === 'alert') storySound[c.play](c.for ?? 2);
-      else storySound[c.play]();
+      if (c.play === 'heartbeat') storySound.heartbeat();
+      else storySound[c.play](c.for ?? 2);
     }
     const cam = cameraAt(shot, local);
     live.camera.pos = [...cam.pos]; live.camera.look = [...cam.look]; live.camera.fov = cam.fov;

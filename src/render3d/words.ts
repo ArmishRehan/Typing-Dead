@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import type { Bullet } from '../engine/types';
 import { useGame } from '../game/store';
-import { damp, stage } from './shared';
+import { damp, END_Z, stage, zombieX } from './shared';
 import { drawSplat } from './textures';
 import { waveBanner } from '../game/banner';
 import { barrels } from './Barrels';
@@ -53,6 +53,15 @@ export class WordLayer {
       else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
       else if (e.type === 'checkpoint') this.say('Checkpoint');
       else if (e.type === 'bite') this.hit();
+      else if (e.type === 'saved') {
+        // Where the fence is: the body has already turned to leave.
+        const z = e.zombie;
+        this.float(e.mended ? 'Safe · fence +1' : `Safe +${e.points}`, 'safe', new THREE.Vector3(zombieX(z.lane, END_Z), 2.1, END_Z));
+      } else if (e.type === 'survivorShot') {
+        const name = e.zombie.word;
+        this.say(`You shot ${name[0]!.toUpperCase()}${name.slice(1)}`, 'wrong');
+        this.float('Fence −1', 'wrong', anchor(e.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8));
+      }
       else if (e.type === 'shot') {
         const to = anchor(e.bullet.zombie.id, 'chest', new THREE.Vector3());
         if (!to) return;
@@ -61,14 +70,19 @@ export class WordLayer {
         this.flying.push({ el, bullet: e.bullet, from: stage.muzzle.clone(), to });
       } else if (e.type === 'kill') {
         if (!e.bullet.points) return;
-        const el = this.add('div', 'points');
-        el.textContent = '+' + e.bullet.points;
-        this.points.push({ el, at: anchor(e.bullet.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8), age: 0 });
+        this.float('+' + e.bullet.points, '', anchor(e.bullet.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8));
       }
     });
   }
 
-  private say(text: string) { this.banner.textContent = text; this.bannerTime = 1.8; }
+  /** Text that rises from a spot on the field and fades: points, or what happened there. */
+  private float(text: string, kind: string, at: THREE.Vector3) {
+    const el = this.add('div', 'points' + (kind ? ' ' + kind : ''));
+    el.textContent = text;
+    this.points.push({ el, at, age: 0 });
+  }
+
+  private say(text: string, kind = '') { this.banner.textContent = text; this.banner.dataset.kind = kind; this.bannerTime = 1.8; }
 
   private add(tag: 'div', className: string, id?: string): HTMLDivElement {
     const el = document.createElement(tag);
@@ -111,7 +125,7 @@ export class WordLayer {
       live.add(z.id);
       let t = this.tags.get(z.id);
       if (!t) {
-        const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
+        const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : z.kind.survivor ? 'word survivor' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
         el.append(done, rest);
         t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);

@@ -13,11 +13,12 @@ export interface CameraPose { pos: Point; look: Point; fov?: number }
  */
 export interface Line { at: number; text: string; who?: string; for?: number }
 
-/** An infected standing or walking on the field during a shot. */
+/** An infected, or a survivor, standing or walking on the field during a shot. */
 export interface Actor {
-  /** The word it keeps repeating. Lowercase letters only. */
+  /** The word it keeps repeating, or a survivor's name. Lowercase letters only. */
   word: string;
-  kind?: 'walker' | 'runner' | 'brute';
+  /** survivor: one of the living, who never heard the broadcast. Shown with a green tag and a lantern. */
+  kind?: 'walker' | 'runner' | 'brute' | 'survivor';
   /** -1 is the left edge of the field, 1 the right. */
   lane: number;
   /** 0 is the far end of the field, 1 the fence. */
@@ -35,6 +36,7 @@ export type Cue =
   | 'alert'     // the emergency broadcast's two tones
   | 'murmur'    // several infected groaning close by, for `for` seconds
   | 'hum'       // a generator starting and running, for `for` seconds
+  | 'choir'     // many voices singing one slow tune behind walls, for `for` seconds
   | 'heartbeat';
 
 /** One camera shot. A scene is a list of these, played in order. */
