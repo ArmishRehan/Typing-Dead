@@ -110,19 +110,21 @@ export const story = {
     a.frequency.value = 853; b.frequency.value = 960;
     held(seconds, 0.09, [a, b], out => { a.connect(band); b.connect(band); band.connect(out); });
   },
-  /** Many infected muttering their words. */
+  /** Several infected close by, groaning over each other. */
   murmur(seconds: number) {
     if (!audio || muted) return;
-    const voices: AudioScheduledSourceNode[] = [];
-    held(seconds, 0.22, voices, out => {
-      for (const [f, rate] of [[420, 3.1], [610, 4.7], [880, 2.3]] as const) {
-        const s = looped(), band = filter('bandpass', f, 6), g = audio!.createGain();
-        g.gain.value = 0.5;
-        const lfo = wobble(g.gain, rate, 0.5);
-        s.connect(band).connect(g).connect(out);
-        voices.push(s, lfo);
-      }
-    });
+    const ctx = audio, out = ctx.createGain(), timers: number[] = [];
+    out.gain.value = 2.4;
+    out.connect(ctx.destination);
+    for (let t = 0.2; t < seconds - 1.6; t += 1.1 + Math.random() * 1.2) timers.push(window.setTimeout(() => groan(ctx, out), t * 1000));
+    const handle = {
+      stop() {
+        for (const id of timers) clearTimeout(id);
+        out.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+      },
+    };
+    playing.add(handle);
+    window.setTimeout(() => { playing.delete(handle); out.disconnect(); }, (seconds + 3.5) * 1000);
   },
   /** A generator coughing into life and running. */
   hum(seconds: number) {
@@ -228,7 +230,7 @@ export const ambience = {
 
     const wind = looped(), band = filter('bandpass', 420, 0.7), air = ctx.createGain();
     air.gain.value = 0.022;
-    const gust = wobble(band.frequency, 0.05, 260), breath = wobble(air.gain, 0.09, 0.01);
+    const gust = wobble(band.frequency, 0.05, 90), breath = wobble(air.gain, 0.09, 0.01);
     wind.connect(band).connect(air).connect(out);
 
     const sources = [d1, d2, swell, wind, gust, breath];

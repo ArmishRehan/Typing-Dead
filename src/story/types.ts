@@ -33,7 +33,7 @@ export interface Shoot { at: number; target: number; speed?: number }
 export type Cue =
   | 'static'    // radio noise, for `for` seconds
   | 'alert'     // the emergency broadcast's two tones
-  | 'murmur'    // many infected muttering, for `for` seconds
+  | 'murmur'    // several infected groaning close by, for `for` seconds
   | 'hum'       // a generator starting and running, for `for` seconds
   | 'heartbeat';
 
