@@ -149,6 +149,18 @@ dd { margin: 0; font-size: 20px; font-weight: 700; }
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; color: var(--dim); text-align: left; }
 .rules i { margin-right: 8px; }
 .rules li.got { color: var(--bone); }
+/* The pause screen: the level's goal and stars, with this game's progress. */
+.missions { display: grid; gap: 10px; width: min(440px, 100%); padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgb(5 9 12 / .55); text-align: left; }
+.missions .goal { font-size: 16px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.missions .goal span, .missions .rules span { margin-left: auto; color: var(--ember); font-size: 14px; }
+.missions .rules i { margin-right: 0; }
+.missions .rules li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.missions .rules li.got span { color: var(--bone); }
+.missions .hint { margin: 0; }
+@media (max-height: 480px) {
+  .missions { gap: 4px; padding: 8px 12px; font-size: 13px; }
+  .missions .goal { font-size: 14px; }
+}
 .kicker { margin: 0; color: var(--ember); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
 
 /* Level map */

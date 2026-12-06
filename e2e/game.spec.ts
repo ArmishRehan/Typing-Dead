@@ -189,15 +189,16 @@ test('clearing a level gives stars and unlocks the next one, even after a reload
   await begin(page, hasTouch);
   expect(await state(page, s => s.hud.goal)).toBe('1/5');
   await autoplay(page);
+  // The scene that closes the level plays first, then the results.
+  await expect(page.getByRole('region', { name: 'Story: Down the ridge' })).toBeVisible();
+  await skipScene(page, hasTouch);
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
   await expect(page.getByRole('img', { name: /of 3 stars/ }).first()).toBeVisible();
   expect(await state(page, s => s.result.stars.filter(Boolean).length)).toBeGreaterThanOrEqual(2);   // perfect typing
   await page.screenshot({ path: info.outputPath('cleared.png') });
   const next = page.getByRole('button', { name: 'Next: Dead Road' });
   if (hasTouch) await next.tap(); else await next.click();
-  await expect(page.getByRole('region', { name: 'Story: Down the ridge' })).toBeVisible();   // the scene between levels
-  await skipScene(page, hasTouch);
-  // ...and straight on into the next level.
+  // Level 2 has no opening scene of its own, so it starts at once.
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   expect(await state(page, s => s.levelId)).toBe('dead-road');
   await page.reload();
@@ -243,6 +244,7 @@ test('a checkpoint survives quitting and reloading, and the map offers to contin
   expect(await state(page, s => s.engine.score)).toBe(saved.score);
   // Clearing the level uses the checkpoint up.
   await autoplay(page);
+  await skipScene(page, hasTouch);
   await expect(page.getByRole('heading', { name: 'Level cleared' })).toBeVisible();
   expect(await state(page, s => s.progress.cabin.checkpoint)).toBeUndefined();
 });
