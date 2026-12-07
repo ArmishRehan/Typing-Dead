@@ -2,6 +2,7 @@ import type { SceneryName } from '../../levels';
 import type { Quality } from '../../game/store';
 import { Cabin } from './Cabin';
 import { Road } from './Road';
+import { School } from './School';
 import { Station } from './Station';
 import { Town } from './Town';
 
@@ -13,6 +14,10 @@ export interface Scenery {
   menuLamp: [number, number, number];
   /** Model files to fetch early. */
   files: string[];
+  /** Indoors: no rain or mist. */
+  indoors?: boolean;
+  /** The power is out: nearly black, lit only by Rook's flashlight and the lantern on the fence. */
+  dark?: boolean;
 }
 
 /** Every place a level can happen. A new level either reuses one or adds one here. */
@@ -21,4 +26,5 @@ export const SCENERY: Record<SceneryName, Scenery> = {
   road: { build: Road, fog: '#18232a', menuLamp: [-4.2, 3.6, 3.4], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
   station: { build: Station, fog: '#1b2226', menuLamp: [0, 3.9, 5.4], files: ['car', 'barrier', 'tyre', 'streetlamp', 'barrel'] },
   town: { build: Town, fog: '#161e25', menuLamp: [3.2, 2.6, 4.6], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
+  school: { build: School, fog: '#05070a', menuLamp: [1.8, 2.4, 3.6], files: [], indoors: true, dark: true },
 };

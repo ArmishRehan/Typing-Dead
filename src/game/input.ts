@@ -1,3 +1,4 @@
+import { stage } from '../render3d/shared';
 import { useGame } from './store';
 
 /** Letters, erase and drop from either keyboard end up here. */
@@ -7,6 +8,19 @@ export function press(key: string): void {
   if (key === 'erase') engine.erase();
   else if (key === 'drop') engine.drop();
   else engine.type(key);
+}
+
+/**
+ * In the dark, the flashlight follows the mouse, or a finger dragged across the picture (not the keys).
+ * The light goes to the lane under the pointer, nine metres out, where the beam is aimed (see zombieX).
+ */
+function aimLight(e: PointerEvent): void {
+  const { phase, engine } = useGame.getState();
+  if (phase !== 'playing' || !engine.plan.dark || !(e.target instanceof HTMLCanvasElement)) return;
+  if (e.pointerType !== 'mouse' && e.type === 'pointermove' && !e.buttons && e.pressure === 0) return;
+  const r = e.target.getBoundingClientRect();
+  const across = (e.clientX - r.left) / r.width * 2 - 1, reach = stage.spread * (stage.cameraZ + 9);
+  engine.sweep(across * reach / Math.min(9, reach * 0.84));
 }
 
 export function attachInput(): () => void {
@@ -26,6 +40,11 @@ export function attachInput(): () => void {
     if (e.key === 'Backspace') { e.preventDefault(); press('erase'); return; }
     if (e.key === 'Tab') { e.preventDefault(); if (!e.repeat) game.toggleView(); return; }
     if (e.key === ' ') { e.preventDefault(); press('drop'); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (game.engine.plan.dark) game.engine.sweep(game.engine.beamGoal + (e.key === 'ArrowLeft' ? -0.4 : 0.4));
+      return;
+    }
     if (!/^[a-z]$/i.test(e.key)) return;
     e.preventDefault();
     if (e.repeat) return;                   // holding a key is not typing
@@ -34,7 +53,9 @@ export function attachInput(): () => void {
   }, { signal });
   addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') useGame.getState().setTouch(true);
+    aimLight(e);
   }, { signal });
+  addEventListener('pointermove', aimLight, { signal });
   const pause = () => useGame.getState().pause();
   addEventListener('blur', pause, { signal });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }, { signal });

@@ -26,12 +26,17 @@ export default {
     { count: 12, mix: { walker: 0.6, brute: 0.8 }, survivors: 3 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
+  // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
   stars: [{ type: 'clear' }, { type: 'accuracy', min: 90 }, { type: 'fence', min: 3 }],
 } satisfies LevelDef;
 ```
 
 Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts` (zombies killed by barrels),
 `spared` (no survivor shot).
+
+A dark level (`dark: true`, level 5) shows a word only inside Rook's flashlight; elsewhere it is a faint smudge. The
+beam follows the word being typed, and the player sweeps it with the mouse, a finger on the picture or the arrow keys.
+The lantern on the fence always shows the last stretch. Use a scenery marked `dark` (and `indoors`) in its `SCENERY` entry.
 
 New scenery: add a component in `src/render3d/scenery/`, its name to `SceneryName` in `types.ts`,
 and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in front of the fence
@@ -85,7 +90,8 @@ A scene is a list of shots, played in the level's own 3D scenery:
 ```
 
 Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidden'`), point the rifle and its light
-somewhere (`aim`), or switch on the place's lights (`lights`). An actor with `kind: 'survivor'` is one of the living:
+somewhere (`aim`), or switch on the place's lights (`lights`). `kind: 'mom'` is Kai's mother in her red scarf, `kind: 'theo'` is Theo in his tree costume (never shot).
+An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
 (`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`), so nothing is downloaded.
 Lines spoken by anyone but the Broadcast come over the radio.

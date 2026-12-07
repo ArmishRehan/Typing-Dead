@@ -7,7 +7,8 @@ import type { SceneryName } from '../levels';
 import { inMenus, sceneryOf, useGame } from '../game/store';
 import { tmp, useSurface } from './kit';
 import { SCENERY } from './scenery';
-import { FENCE_Z, seeded, SETTINGS, stage } from './shared';
+import { BEAM } from '../engine/flashlight';
+import { FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
 import { softDot } from './textures';
 
 /* ----- sky ----- */
@@ -41,7 +42,7 @@ const skyMaterial = new THREE.ShaderMaterial({
 });
 
 /** The sky is painted once into a picture. Painting it every frame is too slow for weak graphics chips. */
-function Sky({ size, fog }: { size: number; fog: string }) {
+function Sky({ size, fog, dark }: { size: number; fog: string; dark: boolean }) {
   const { gl, scene } = useThree();
   useEffect(() => {
     skyMaterial.uniforms.low!.value.set(fog);
@@ -54,23 +55,32 @@ function Sky({ size, fog }: { size: number; fog: string }) {
     const light = pmrem.fromScene(little, 0.02);   // reflections for the rifle and wet ground
     pmrem.dispose(); dome.geometry.dispose();
     scene.environment = light.texture;
-    scene.environmentIntensity = 0.9;
+    // In the dark the sky's light must not reach inside: only what the flashlight shows.
+    scene.environmentIntensity = dark ? 0.12 : 0.9;
     scene.background = cube.texture;
     return () => { scene.environment = scene.background = null; light.dispose(); cube.dispose(); };
-  }, [gl, scene, size, fog]);
+  }, [gl, scene, size, fog, dark]);
   useEffect(() => { scene.fog = new THREE.FogExp2(fog, 0.046); return () => { scene.fog = null; }; }, [scene, fog]);
   return null;
 }
 
 /* ----- lights ----- */
 
-function Lights({ shadow, low, menuLamp }: { shadow: number; low: boolean; menuLamp: [number, number, number] }) {
+/** Lanes the visible cone reaches past the readable beam, into the soft edge. */
+const CONE = BEAM.half + BEAM.edge * 0.5;
+
+function Lights({ shadow, low, menuLamp, dark }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean }) {
   const torch = useRef<THREE.SpotLight>(null), lamp = useRef<THREE.PointLight>(null), flash = useRef<THREE.PointLight>(null);
   useFrame(() => {
     const t = torch.current!;
     t.position.copy(stage.muzzle); t.position.y += 0.1; t.position.z -= 0.15;
-    t.target.position.lerp(stage.aim, 0.12);
+    t.target.position.lerp(stage.aim, dark ? 0.35 : 0.12);
     t.target.updateMatrixWorld();
+    if (dark) {
+      // The cone lights the same lanes the words can be read in (engine/flashlight.ts), whatever the screen.
+      const depth = HUNTER_Z + 9;
+      t.angle = Math.min(0.9, Math.atan(Math.abs(zombieX(CONE, -9)) / depth));
+    }
     // One warm lamp does both jobs: the porch in the menu, the lantern in play. Adding and
     // removing lights would make every material rebuild.
     const { phase } = useGame.getState(), menu = inMenus(phase);
@@ -81,23 +91,56 @@ function Lights({ shadow, low, menuLamp }: { shadow: number; low: boolean; menuL
       lamp.current!.position.copy(stage.boomAt);
       lamp.current!.intensity = stage.boom * 140;
     }
+    // Without the separate muzzle light (on "low"), the torch flares with each shot instead.
+    t.intensity = (dark ? 30 : 9) + (flash.current ? 0 : stage.flash * 14);
     if (flash.current) {
       flash.current.position.copy(stage.muzzle);
       flash.current.intensity = stage.flash * 60;
-    } else t.intensity = 9 + stage.flash * 14;
+    }
   });
+  const sky = dark ? 0.04 : 1.15;
   return (
     <>
-      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={low ? 6.5 : 1.15} />
-      <directionalLight key={shadow} position={[7, 11, -16]} intensity={1.5} color="#a9c7e6" castShadow={shadow > 0}
+      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={low ? (dark ? 0.45 : 6.5) : sky} />
+      <directionalLight key={shadow} position={[7, 11, -16]} intensity={dark ? 0.04 : 1.5} color="#a9c7e6" castShadow={shadow > 0 && !dark}
         shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={12} shadow-camera-bottom={-16}
         shadow-camera-near={1} shadow-camera-far={50} shadow-bias={-0.0006} shadow-normalBias={0.03} />
-      <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
+      <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={dark ? 0.55 : 0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
       <pointLight ref={lamp} position={[-1.75, 1.45, FENCE_Z + 0.1]} color="#ff9a4a" distance={12} decay={1.6} />
       {!low && <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />}
-      {!low && <directionalLight position={[-3, 6, 10]} intensity={0.85} color="#b4c0c8" />}
+      {!low && <directionalLight position={[-3, 6, 10]} intensity={dark ? 0.03 : 0.85} color="#b4c0c8" />}
+      {dark && <Beam />}
     </>
   );
+}
+
+/** The flashlight's beam, seen in the dusty air: a faint cone from the rifle to where it points. One draw. */
+function Beam() {
+  const mesh = useRef<THREE.Mesh>(null);
+  const { geometry, material } = useMemo(() => {
+    // Tip at the origin, opening toward +z, one unit long and one unit wide at the end.
+    const geometry = new THREE.ConeGeometry(1, 1, 28, 1, true).translate(0, -0.5, 0).rotateX(-Math.PI / 2);
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      // Brightest a little way out from the rifle, fading toward the far end, and soft at the cone's outline.
+      vertexShader: `varying float along; varying float facing;
+        void main(){ along = position.z; vec4 p = modelViewMatrix * vec4(position, 1.);
+          facing = abs(dot(normalize(normalMatrix * normal), normalize(-p.xyz))); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying float along; varying float facing;
+        void main(){ float a = (1. - along) * (1. - along) * smoothstep(0., .3, along) * facing * facing;
+          gl_FragColor = vec4(vec3(.9, .88, .8) * a * .09, 1.); }`,
+    });
+    return { geometry, material };
+  }, []);
+  useFrame(() => {
+    const m = mesh.current!, length = 16;
+    m.visible = !inMenus(useGame.getState().phase);
+    m.position.copy(stage.muzzle);
+    m.lookAt(stage.aim);
+    const r = Math.abs(zombieX(CONE, -9)) / (HUNTER_Z + 9) * length;
+    m.scale.set(r, r, length);
+  });
+  return <mesh ref={mesh} geometry={geometry} material={material} frustumCulled={false} renderOrder={5} />;
 }
 
 /* ----- fence and lantern ----- */
@@ -211,11 +254,11 @@ export function World() {
   const q = SETTINGS[quality], place = SCENERY[name];
   return (
     <>
-      <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} />
-      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} />
+      <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={!!place.dark} />
+      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} />
       <Fence />
-      <Rain count={q.rain} />
-      <Mist count={q.mist} />
+      {!place.indoors && <Rain count={q.rain} />}
+      {!place.indoors && <Mist count={q.mist} />}
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
       <Suspense key={name} fallback={null}>
         <place.build quality={quality} />

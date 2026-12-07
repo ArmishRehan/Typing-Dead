@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import type { Bullet } from '../engine/types';
 import { useGame } from '../game/store';
+import { BEAM } from '../engine/flashlight';
 import { damp, END_Z, stage, zombieX } from './shared';
 import { drawSplat } from './textures';
 import { waveBanner } from '../game/banner';
@@ -10,7 +11,7 @@ import { pages } from './Pages';
 import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
 
-interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
+interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
 interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
 interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
 
@@ -127,13 +128,20 @@ export class WordLayer {
       if (!t) {
         const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : z.kind.survivor ? 'word survivor' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
         el.append(done, rest);
-        t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
+        t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);
       }
       const locked = z === target, done = locked ? typed : '';
       if (t.shown !== done) { t.done.textContent = done; t.rest.data = z.word.slice(done.length); t.shown = done; }
       t.el.classList.toggle('locked', locked);
       t.el.classList.toggle('close', z.p > 0.72);
+      // In the dark, a word outside the flashlight is only a faint smudge (engine/flashlight.ts).
+      const seen = engine.seen(z);
+      if (Math.abs(seen - t.seen) > 0.02 || (seen === 1 && t.seen !== 1)) {
+        t.seen = seen;
+        t.el.style.opacity = seen === 1 ? '' : (0.3 + 0.7 * (seen - BEAM.faint) / (1 - BEAM.faint)).toFixed(2);
+        t.el.classList.toggle('unlit', seen < BEAM.readable);
+      }
       this.project(v, camera, W, H);
       t.baseX = Math.min(Math.max(v.x - t.w / 2, 4), Math.max(4, W - t.w - 4));
       t.baseY = Math.min(Math.max(v.y - t.h, 2), H - t.h - 2);

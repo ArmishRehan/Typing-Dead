@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Quality } from '../../game/store';
-import { Ground, Instances, Patch, Plants, Props, signTexture, Trees, useModelParts, useSurface, type Spot } from '../kit';
+import { box, Ground, Instances, Patch, Plants, Props, signTexture, Trees, useModelParts, useSurface, worldUv, type Spot } from '../kit';
 import { SETTINGS, stage } from '../shared';
 
 /*
@@ -24,32 +24,7 @@ const keepOut = (x: number, z: number) => Math.abs(x) < 22 && z > -54;
 
 type Part = 'wall' | 'roof' | 'trim' | 'glass' | 'shutter';
 type Parts = Record<Part, THREE.BufferGeometry[]>;
-const tint = new THREE.Color();
-const euler = new THREE.Euler(), quat = new THREE.Quaternion(), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), matrix = new THREE.Matrix4();
-
-/** A box at a spot in a building's own space (x: out toward the street, z: along it), tinted by vertex colour. */
-function box(out: THREE.BufferGeometry[], at: THREE.Matrix4, color: string, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, rz = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  g.applyMatrix4(matrix.compose(pos.set(x, y, z), quat.setFromEuler(euler.set(rx, 0, rz)), one));
-  g.applyMatrix4(at);
-  tint.set(color);
-  const c = new Float32Array(g.attributes.position!.count * 3);
-  for (let i = 0; i < c.length; i += 3) { c[i] = tint.r; c[i + 1] = tint.g; c[i + 2] = tint.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  out.push(g);
-}
-
-/** Texture coordinates in metres, taken from whichever way each face points, so planks stay the same size on every wall. */
-function worldUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  const p = g.attributes.position!, n = g.attributes.normal!, uv = g.attributes.uv!;
-  for (let i = 0; i < p.count; i++) {
-    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
-    if (nx >= ny && nx >= nz) uv.setXY(i, p.getZ(i), p.getY(i));
-    else if (ny >= nz) uv.setXY(i, p.getX(i), p.getZ(i));
-    else uv.setXY(i, p.getX(i), p.getY(i));
-  }
-  return g;
-}
+const euler = new THREE.Euler(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
 
 /** The building's own space: x out toward the street, along z, standing on the ground. side -1: left of the street. */
 function frame(side: number, front: number, z: number): THREE.Matrix4 {

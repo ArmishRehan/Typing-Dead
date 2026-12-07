@@ -64,7 +64,7 @@ describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, sce
   });
   it('never has Rook shoot one of the living', () => {
     for (const [i, shot] of scene.shots.entries()) for (const s of shot.shoot ?? []) {
-      expect(shot.infected?.[s.target]?.kind, `shot ${i + 1}`).not.toBe('survivor');
+      expect(['survivor', 'theo'], `shot ${i + 1}`).not.toContain(shot.infected?.[s.target]?.kind);
     }
   });
 });

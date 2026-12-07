@@ -22,15 +22,18 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 |---|---|
 | **Rook** | The player. A hunter alone in a cabin on Pine Ridge, past the power lines. Never heard the broadcast. Silent: has no lines. |
 | **Kai** | Survivor on the radio (channel 9) at the **radio relay station**, 30 miles south on Route 9. Cannot travel. Warm, steady, practical. **Always they/them.** Becomes infected by level 9 (how is still open). |
-| **Mom** | Kai's mother, Harrow Creek. Wrote Kai a postcard: Theo's school play is Sunday at nine in the hall, the whole town is coming. She went: on Sunday she sat in the front row with Theo, and her house on Main Street is empty. Where she is now is for level 5. |
-| **Theo** | Kai's little brother, Harrow Creek. The Oak Tree in the third grade's play *The Acorn and the Oak* (one line). Answered the radio after level 3: *"We're still at the school. The lights went out. They're singing in the hall."* What happened to him is for level 5. |
+| **Mom** | Kai's mother, Harrow Creek. Wrote Kai a postcard: Theo's school play is Sunday at nine in the hall, the whole town is coming. She sat in the front row, always in her **red scarf**. She stayed in her seat and listened to the end of the alert, so she turned with the rest of the audience: one of the ordinary infected in the hall, never part of the Choir. **She died in the hall in level 5.** Shown only by the red scarf in the front row and Theo's words; never shown hurt. |
+| **Theo** | Kai's little brother, Harrow Creek. The Oak Tree in the third grade's play *The Acorn and the Oak* (one line). Answered the radio after level 3: *"We're still at the school. The lights went out. They're singing in the hall."* **Alive.** He was backstage in his tree costume when the alert played, hid in the projection booth with his hands over his ears and never heard the end. Since level 5 he waits in the booth, on channel 9. Frightened, few words. |
+| **The Choir** | The level 5 boss. The adults who led the songs on stage: **Ms Rowe**, the music teacher, and the **parent choir**. They were singing into the microphones when the alert came through the hall's new Halvorsen speakers, and they turned together. They chant **one phrase as a group**. No children are in the Choir. |
+| Ms Rowe | Music teacher, Harrow Creek School. Ran the play; her note told the choir to keep singing over the alert test. Leads the Choir. |
 | Dale | Fire lookout, Pine Ridge. His partner **Marta** kept listening and turned. Dale headed for Rook's cabin. |
 | Ines | On foot, walking south from the blue van. Heard Kai on channel 9. |
 | Ray | Hollis Fuel night shift. **Pete** turned up the TV, now stands by pump 2 saying "tuned". |
 | **Otis** | Harrow Creek, lives next door to the general store. Stayed home on Sunday, so never heard it. The first survivor Rook saves (level 4). Tells Rook the whole town went to the play. |
 | Walt | Runs the Harrow Creek General Store. Closed it on Sunday night to go to the play, and did not come back. |
 
-Kai, Theo, Otis and the Broadcast speak in scenes so far. Other people appear in journal pages.
+Kai, Theo, Otis and the Broadcast speak in scenes so far. In scenes, `kind: 'mom'` is Mom (a walker in her red scarf)
+and `kind: 'theo'` is Theo (a child in a tree costume, hands over his ears). Neither is ever shot. Other people appear in journal pages.
 
 **Survivors** (from level 4): people who never heard the broadcast, running for Rook's fence. They wear their first
 names, not a repeated word, on green tags, and carry lanterns. Shooting one costs a fence section; one who reaches the
@@ -69,9 +72,21 @@ front. The school gates stand open in the dark with singing inside; Kai: "They'r
 **Settled:** Mom and Theo were at the play in the hall with the whole town when the broadcast played at nine.
 **Left for level 5:** how the broadcast reached the hall, whether Mom turned, and Theo's fate.
 
-### 5. The School (planned)
-By flashlight. The **Choir** (boss) is the play's audience, turned while together in the hall, chanting one phrase.
-Theo's fate is a decision to make with the user before writing it.
+### 5. The School (done; the Choir fight is still to be built)
+Before: Rook comes through the open school gates where level 4 ended, the singing growing louder. Kai: no power, the hall
+is at the far end; *Mom wore her red scarf to the play, she wears it to everything.* Rook's light finds shapes swaying far
+down the hallway, one of them in a red scarf (nobody says so). Kai: "Rook? What do you see?"
+During: **by flashlight** in the dark hallway to the hall. Pages: Ms Rowe's note from Sunday (choir on the microphones;
+*the county alert test will play through the new hall speakers at nine, keep singing over it*) and the cast list from the
+stage door (Theo to wait backstage in costume, *the projection booth is NOT a place to hide*, and Theo's pencil:
+THE SONGS ARE TOO LOUD). Then **the Choir** (boss, in the follow-up).
+After: the singing stops. Theo in the projection booth's doorway in his tree costume: "Is it over? Are they going to sing
+again?" Kai reaches him on the radio; he held his ears shut and never heard the end. Kai asks for Mom: "She stayed in her
+seat. She listened to the end." Rook saw a red scarf in the front row. Kai: "Okay." Kai tells Theo to stay in the booth on
+channel 9; Rook walks out alone. Title card: The Hospital.
+**Settled:** the broadcast reached the hall through the new Halvorsen speakers, during the play; the Choir is Ms Rowe and
+the parent choir, turned together at the microphones; Mom turned in the audience and died in the hall; Theo is alive,
+waiting in the booth on channel 9.
 
 ### 6. The Hospital (planned)
 Records show the broadcast was a test that someone chose not to stop.
@@ -90,8 +105,6 @@ Rook ends the broadcast at Halvorsen's tower. Boss: the **Announcer**. Two endin
 
 ## Open threads (settle these in the level named)
 
-- Where Mom is now, and whether she turned (5). *(What they were doing is settled: at the play in the hall.)*
-- How the broadcast reached the school hall: the Halvorsen speakers? (5)
 - Who gave the order not to interrupt the signal, and why (6, 8).
 - How Kai becomes infected while staying off the broadcast (9).
 - What the Announcer is: the voice itself, or a person still reading it (10).
@@ -102,10 +115,10 @@ Never reuse an id. Avoid reusing a page word, so pages stay easy to spot.
 
 | Scene ids | Page ids (word) |
 |---|---|
-| intro, cabin-after, road-after, station-after, creek-before, creek-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed) |
+| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume) |
 
-Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep.
-Survivor names used in scenes: otis.
+Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, listening (Mom).
+Survivor names used in scenes: otis, theo.
 
 ## Writing style
 
