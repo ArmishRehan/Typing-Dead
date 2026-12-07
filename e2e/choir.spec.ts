@@ -22,11 +22,15 @@ const toTheDoors = (page: Page) => page.evaluate(() => {
   }
 });
 
-/** Shoots every infected on the field but the Choir, so the test decides what is typed at it. Keeps the fence up. */
+/**
+ * Shoots every infected on the field but the Choir, so the test decides what is typed at it. Keeps the fence up.
+ * Shooting one swings the flashlight to it, so then the light is swept back to the stage, as a player would.
+ */
 const clearAdds = (page: Page) => page.evaluate(() => {
   const { engine } = (window as any).deadKeys.getState();
   engine.lives = 5;
   for (const z of engine.zombies) if (!z.doomed && !z.kind.boss && !z.kind.still) for (const c of z.word) engine.type(c);
+  if (engine.boss) engine.beam = engine.beamGoal = engine.boss.lane;
 });
 
 /** Types one phase's phrase on the keyboard, word by word, clearing the other infected between words. */
