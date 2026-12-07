@@ -6,7 +6,7 @@ import type { GameEngine } from '../engine/engine';
 import type { KindName, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { applyMaterials } from './cheap';
-import { aimBone, findBones, turnAround, type Bones } from './bones';
+import { aimBone, aimHand, findBones, reachTo, turnAround, type Bones } from './bones';
 import { blood } from './Blood';
 import { copyBody, slim } from './slim';
 import { END_Z, rand, SETTINGS, stage, START_Z, zombieX } from './shared';
@@ -28,14 +28,95 @@ const STYLE: Record<Exclude<KindName, 'barrel' | 'page'>, { bodies: number[]; wa
   mom: { bodies: [MOM], walks: [{ clip: 'f_walk_injured', pace: 1.15 }], scale: 0.97 },
   theo: { bodies: [THEO], walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 0.6 },
 };
-/** A knitted scarf, wound once round the neck with one end hanging down the front. */
+/** Paints every vertex of a shape one colour, so differently coloured pieces can share one mesh. */
+function paint(g: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
+  const c = new THREE.Color(color), n = g.getAttribute('position').count, list = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(list, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(list, 3));
+  return g;
+}
+/**
+ * Mom's knitted scarf: a thick loop wound round the neck, knotted at the front, with two flat ends of
+ * different lengths hanging down her chest, fringed at the bottom. Origin at the head bone, facing +z.
+ */
 const scarfShape = (() => {
-  const ring = new THREE.TorusGeometry(0.075, 0.032, 6, 14).rotateX(Math.PI / 2);
-  const end = new THREE.BoxGeometry(0.07, 0.24, 0.025).translate(0.035, -0.12, 0.085);
-  return mergeGeometries([ring.toNonIndexed(), end.toNonIndexed()])!;
+  const parts: THREE.BufferGeometry[] = [];
+  // The loop: slightly lower at the front, where it rests on the collarbones.
+  const loop = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * Math.PI * 2;
+    return new THREE.Vector3(Math.sin(a) * 0.085, -0.1 - Math.cos(a) * 0.025, Math.cos(a) * 0.08);
+  }), true);
+  parts.push(new THREE.TubeGeometry(loop, 40, 0.03, 8, true));
+  parts.push(new THREE.SphereGeometry(0.038, 10, 8).scale(1.2, 1, 0.8).translate(0.03, -0.13, 0.09));   // the knot
+  // The two ends: knitted strips, flat, falling over the chest with a little curve.
+  for (const [x, length, lean] of [[0.045, 0.3, 0.02], [0.005, 0.24, -0.015]] as const) {
+    const end = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, -0.13, 0.1), new THREE.Vector3(x + lean, -0.13 - length * 0.5, 0.125), new THREE.Vector3(x + lean * 1.6, -0.13 - length, 0.12),
+    ]);
+    const strip = new THREE.TubeGeometry(end, 10, 0.03, 8, false);
+    // Flatten it front to back, about its own middle.
+    const mid = end.getPoint(0.5);
+    strip.translate(0, 0, -mid.z).scale(1, 1, 0.35).translate(0, 0, mid.z);
+    parts.push(strip);
+    for (let f = -2; f <= 2; f++) {   // fringe
+      parts.push(new THREE.BoxGeometry(0.006, 0.04, 0.006).translate(x + lean * 1.6 + f * 0.011, -0.13 - length - 0.02, 0.12));
+    }
+  }
+  return mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))!;
 })();
-/** Leaves on top of Theo's costume: the Oak Tree. */
-const leavesShape = new THREE.IcosahedronGeometry(0.13, 0).scale(1.2, 0.55, 1.2);
+/**
+ * The top of Theo's Oak Tree costume: a round crown of leafy clumps framing his face, open in front,
+ * with a few acorns. Origin at the head bone, facing +z.
+ */
+const leavesShape = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  const greens = ['#2f5e22', '#3b6e28', '#24501b', '#467a2e'];
+  const clump = (x: number, y: number, z: number, r: number, i: number) =>
+    parts.push(paint(new THREE.IcosahedronGeometry(r, 0).rotateY(i).rotateX(i * 0.7).translate(x, y, z).toNonIndexed(), greens[i % greens.length]!));
+  // A ring round the face, from one cheek over the top to the other.
+  for (let i = 0; i <= 10; i++) {
+    const a = -0.35 + (i / 10) * (Math.PI + 0.7);
+    clump(Math.cos(a) * 0.22, 0.1 + Math.sin(a) * 0.21, -0.03, 0.075 + (i % 3) * 0.012, i);
+  }
+  // Behind it, a fuller crown so it reads as a tree from the side.
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    clump(Math.cos(a) * 0.15, 0.2 + Math.sin(a) * 0.1, -0.1 + Math.sin(a * 2) * 0.03, 0.11, i + 3);
+  }
+  clump(0, 0.34, -0.05, 0.12, 1);
+  for (const [x, y] of [[-0.17, 0.27], [0.21, 0.2], [0.05, 0.33]] as const) {
+    parts.push(paint(new THREE.SphereGeometry(0.025, 8, 6).scale(1, 1.25, 1).translate(x, y, 0.1).toNonIndexed(), '#8a5a2b'));
+  }
+  return mergeGeometries(parts)!;
+})();
+/** Leaves round the top of Theo's trunk, on his shoulders. Origin at the middle of the trunk. */
+const shoulderLeaves = (() => {
+  const greens = ['#2f5e22', '#3b6e28', '#24501b', '#467a2e'], parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    parts.push(paint(new THREE.IcosahedronGeometry(0.075 + (i % 3) * 0.012, 0).rotateY(i).translate(Math.sin(a) * 0.21, 0.3 + (i % 2) * 0.03, Math.cos(a) * 0.2).toNonIndexed(), greens[i % 4]!));
+  }
+  return mergeGeometries(parts)!;
+})();
+/** Bark for Theo's costume: dark brown felt with ridges and grooves. Painted once, so nothing is downloaded. */
+let barkTexture: THREE.CanvasTexture | null = null;
+function bark(): THREE.CanvasTexture {
+  if (barkTexture) return barkTexture;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#5a3a20'; g.fillRect(0, 0, 128, 128);
+  let seed = 7;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) {
+    g.fillStyle = r() < 0.5 ? '#2b1a0d' : '#6a4526';
+    g.fillRect(r() * 128, r() * 128, 1.5 + r() * 3, 12 + r() * 40);
+  }
+  barkTexture = new THREE.CanvasTexture(c);
+  barkTexture.colorSpace = THREE.SRGBColorSpace;
+  barkTexture.wrapS = barkTexture.wrapT = THREE.RepeatWrapping;
+  return barkTexture;
+}
 /** Survivors' rain coats, so they do not look like Rook and differ from each other. */
 const CLOTHES = ['#f0c63e', '#e0553c', '#4f86e0', '#5cb46c', '#e8843a'];
 /** Metres to the side where survivors reach the fence: past the edge of the first-person view. */
@@ -114,6 +195,7 @@ export const bodies = new Map<number, Body>();
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 const v = new THREE.Vector3(), hand = new THREE.Vector3(), headTurn = new THREE.Quaternion();
+const up = new THREE.Vector3(), side = new THREE.Vector3(), head = new THREE.Vector3(), ear = new THREE.Vector3(), elbowOut = new THREE.Vector3();
 
 export function headOf(b: Body, out: THREE.Vector3): THREE.Vector3 {
   return out.set(b.root.position.x, b.root.position.y + 1.93 * b.scale, b.root.position.z);
@@ -175,18 +257,20 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     }
     let hoodAt = new THREE.Vector3(0, 0.1, -0.025);
     if (type === THEO) {
-      // The costume: green all over, with a crown of leaves above the face.
+      // The costume: a brown felt trunk all over, and a crown of leaves round the face.
       inner.traverse(o => {
         const m = o as THREE.Mesh;
         if (!m.isMesh || Array.isArray(m.material) || (m.material as THREE.Material).name !== 'body') return;
-        m.material = (m.material as THREE.MeshStandardMaterial).clone();
-        (m.material as THREE.MeshStandardMaterial).color.set('#4f7d3a');
+        // A bark-brown costume over everything but the face: his own clothes do not show.
+        const felt = (m.material as THREE.MeshStandardMaterial).clone();
+        felt.map = null; felt.color.set('#243a1c'); felt.roughness = 1; felt.metalness = 0;
+        m.material = felt;
       });
-      hood = new THREE.Mesh(leavesShape, new THREE.MeshStandardMaterial({ color: '#3f7a32', roughness: 0.8, flatShading: true }));
-      hoodAt = new THREE.Vector3(0, 0.27, -0.01);
+      hood = new THREE.Mesh(leavesShape, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+      hoodAt = new THREE.Vector3(0, 0, 0);
     } else if (type === MOM) {
-      hood = new THREE.Mesh(scarfShape, new THREE.MeshStandardMaterial({ color: '#b3261e', roughness: 0.9 }));
-      hoodAt = new THREE.Vector3(0, -0.07, 0.01);
+      hood = new THREE.Mesh(scarfShape, new THREE.MeshStandardMaterial({ color: '#c0281f', roughness: 0.95 }));
+      hoodAt = new THREE.Vector3(0, 0, 0);
     }
     if (hood) hood.castShadow = true;
     applyMaterials(inner, useGame.getState().quality === 'low');
@@ -201,6 +285,19 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     // The model stands upright facing +z: how the head bone sits then is how the hood sits on it.
     root.updateMatrixWorld(true);
     const hoodFix = bones.Head!.getWorldQuaternion(new THREE.Quaternion()).invert();
+    if (type === THEO) {
+      // The costume's trunk: a stiff tube of bark felt from his hips to his shoulders, with leaves
+      // round the top. It rides on the spine, so it bends with him.
+      const trunk = new THREE.Group();
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.62, 16, 1, true),
+        new THREE.MeshStandardMaterial({ map: bark(), color: '#d9b48a', roughness: 1, side: THREE.DoubleSide }));
+      tube.castShadow = true;
+      const leaves = new THREE.Mesh(shoulderLeaves, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+      trunk.add(tube, leaves);
+      bones.Spine1!.getWorldPosition(trunk.position);
+      trunk.position.y -= 0.02;
+      bones.Spine1!.attach(trunk);
+    }
     hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
@@ -395,17 +492,34 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     aimBone(b.bones.R_Forearm!, v, 0.8);
   }
 
-  /** Theo, hands pressed over his ears, so he never hears the end of anything. */
+  /** Theo, crouched small with his hands pressed over his ears, so he never hears the end of anything. */
   function cover(b: Body) {
-    const yaw = b.root.rotation.y;
-    for (const [s, k] of [['L', 1], ['R', -1]] as const) {
-      // Elbows out at shoulder height, forearms up and in, palms flat on the ears.
-      v.set(k * 0.7, -0.45, 0.45).normalize().applyAxisAngle(Y, yaw);
-      aimBone(b.bones[s + '_UpperArm']!, v, 1);
-      v.set(-k * 0.55, 0.75, 0.05).normalize().applyAxisAngle(Y, yaw);
-      aimBone(b.bones[s + '_Forearm']!, v, 1);
+    const { bones } = b, yaw = b.root.rotation.y, s = b.scale;
+    side.copy(X).applyAxisAngle(Y, yaw);
+    // Knees up in front, shins tucked under: a deep crouch.
+    for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+      v.set(k * 0.32, 0.5, 1).normalize().applyAxisAngle(Y, yaw);
+      aimBone(bones[l + '_Thigh']!, v, 1);
+      v.set(k * 0.05, -1, -0.3).normalize().applyAxisAngle(Y, yaw);
+      aimBone(bones[l + '_Calf']!, v, 1);
     }
-    turnAround(b.bones.Head!, X, 0.18);
+    turnAround(bones.Spine1!, side, 0.4);
+    turnAround(bones.Head!, side, 0.12);
+    // Down onto his heels: the lower ankle rests just off the floor.
+    b.root.updateMatrixWorld(true);
+    const low = Math.min(bones.L_Foot!.getWorldPosition(hand).y, bones.R_Foot!.getWorldPosition(v).y);
+    b.root.position.y -= low - 0.06 * s;
+    // Palms flat on the ears, fingers up the side of the head, elbows out and down.
+    bones.Head!.getWorldPosition(head);
+    bones.Head!.getWorldQuaternion(headTurn);
+    up.set(0, 1, 0).applyQuaternion(b.hoodFix).applyQuaternion(headTurn);
+    for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+      ear.set(k * 0.1, 0.02, -0.01).applyQuaternion(b.hoodFix).applyQuaternion(headTurn);
+      ear.multiplyScalar(s).add(head);
+      elbowOut.copy(side).multiplyScalar(k).addScaledVector(Y, -0.6);
+      reachTo(bones[l + '_UpperArm']!, bones[l + '_Forearm']!, bones[l + '_Hand']!, ear, elbowOut);
+      aimHand(bones[l + '_Hand']!, up, elbowOut.copy(side).multiplyScalar(-k));
+    }
   }
 
   /** Runs along the outside of the fence to the nearer side, then is gone. True once out of sight. */

@@ -18,6 +18,9 @@ const WALL = 10.6;         // the side walls; the zombies' field stays inside ±
 const HIGH = 4.4;          // the ceiling
 const FAR = -24;           // the wall with the hall doors
 const FRONT = 8.5;         // the wall with the front doors, behind Rook
+const DOOR_HALF = 1.8;     // half the width of the hall's doorway
+const DOOR_TOP = 2.92;     // and its height
+const HALL_DEPTH = 9.5;    // how deep the hall is, behind its doors
 
 type Part = 'wall' | 'trim' | 'metal' | 'wood' | 'glass';
 
@@ -38,10 +41,15 @@ function useHallway() {
       box(p.trim, at, '#2a2a26', 0.05, 0.14, length, s * WALL, 0.07, mid);
     }
     box(p.wall, at, '#8f8a7e', WALL * 2 + 0.4, 0.2, length, 0, HIGH + 0.1, mid);
-    for (const z of [FAR - 0.1, FRONT + 0.1]) {
-      box(p.wall, at, '#56665a', WALL * 2, 1.25, 0.2, 0, 0.62, z);
-      box(p.wall, at, '#b3aa94', WALL * 2, HIGH - 1.25, 0.2, 0, 1.25 + (HIGH - 1.25) / 2, z);
+    box(p.wall, at, '#56665a', WALL * 2, 1.25, 0.2, 0, 0.62, FRONT + 0.1);
+    box(p.wall, at, '#b3aa94', WALL * 2, HIGH - 1.25, 0.2, 0, 1.25 + (HIGH - 1.25) / 2, FRONT + 0.1);
+    // The far wall has a real opening for the hall's doors: the hall can be seen through the open one.
+    const side = WALL - DOOR_HALF, sideX = (WALL + DOOR_HALF) / 2;
+    for (const s of [-1, 1]) {
+      box(p.wall, at, '#56665a', side, 1.25, 0.2, s * sideX, 0.62, FAR - 0.1);
+      box(p.wall, at, '#b3aa94', side, HIGH - 1.25, 0.2, s * sideX, 1.25 + (HIGH - 1.25) / 2, FAR - 0.1);
     }
+    box(p.wall, at, '#b3aa94', DOOR_HALF * 2, HIGH - DOOR_TOP, 0.2, 0, (HIGH + DOOR_TOP) / 2, FAR - 0.1);
     // Ceiling beams across the hallway.
     for (let z = FRONT - 3; z > FAR; z -= 6) box(p.trim, at, '#76726a', WALL * 2, 0.28, 0.3, 0, HIGH - 0.14, z);
 
@@ -81,14 +89,30 @@ function useHallway() {
         box(p.trim, at, '#b8b2a2', 0.07, 0.05, 0.12, x - s * 0.05, 1.05, z + w * 0.36);
       }
     }
-    // The hall's double doors at the far end, one ajar. Front doors behind Rook: glass, with the moonlit yard beyond.
-    box(p.trim, at, '#2c2620', 4.2, 3.2, 0.14, 0, 1.6, FAR + 0.05);
+    // The hall's double doors at the far end, one ajar.
+    for (const s of [-1, 1]) box(p.trim, at, '#2c2620', 0.2, DOOR_TOP + 0.1, 0.3, s * (DOOR_HALF + 0.1), (DOOR_TOP + 0.1) / 2, FAR - 0.05);
+    box(p.trim, at, '#2c2620', DOOR_HALF * 2 + 0.4, 0.2, 0.3, 0, DOOR_TOP + 0.1, FAR - 0.05);
     box(p.wood, at, '#6e4f34', 1.75, 2.9, 0.08, -0.9, 1.45, FAR + 0.12);
-    const ajar = new THREE.Matrix4().makeRotationY(0.32).premultiply(new THREE.Matrix4().makeTranslation(1.78, 0, FAR + 0.12));
+    const ajar = new THREE.Matrix4().makeRotationY(1.05).premultiply(new THREE.Matrix4().makeTranslation(1.78, 0, FAR + 0.12));
     box(p.wood, ajar, '#6e4f34', 1.75, 2.9, 0.08, -0.875, 1.45, 0);
     for (const x of [-1.25, -0.55]) box(p.glass, at, '#141c22', 0.3, 0.6, 0.1, x, 2.1, FAR + 0.13);
-    box(p.trim, at, '#2c2620', 4.4, 3.2, 0.14, 0, 1.6, FRONT - 0.05);
-    box(p.trim, at, '#3a3732', 0.12, 3, 0.16, 0, 1.5, FRONT - 0.1);
+    // The front doors: two painted steel leaves, each a frame round one big pane, with a push bar and a
+    // kick plate, under a glass transom. Seen from inside they stand dark against the moonlit yard.
+    const steel = '#3f4c55', chrome = '#a7aaa8', fz = FRONT - 0.16;
+    box(p.metal, at, steel, 0.18, 3.45, 0.24, -2.2, 1.725, FRONT - 0.12);   // jambs
+    box(p.metal, at, steel, 0.18, 3.45, 0.24, 2.2, 1.725, FRONT - 0.12);
+    box(p.metal, at, steel, 4.58, 0.16, 0.24, 0, 3.0, FRONT - 0.12);        // head, under the transom
+    box(p.metal, at, steel, 4.58, 0.12, 0.24, 0, 3.5, FRONT - 0.12);        // top of the transom
+    box(p.metal, at, steel, 0.08, 0.42, 0.2, 0, 3.25, FRONT - 0.12);
+    for (const cx of [-1.06, 1.06]) {
+      for (const dx of [-0.95, 0.95]) box(p.metal, at, steel, 0.16, 2.9, 0.07, cx + dx, 1.45, fz);   // stiles
+      box(p.metal, at, steel, 2.06, 0.16, 0.07, cx, 2.84, fz);                                       // top rail
+      box(p.metal, at, steel, 2.06, 0.62, 0.07, cx, 0.31, fz);                                       // bottom rail
+      box(p.metal, at, chrome, 1.78, 0.3, 0.012, cx, 0.24, fz - 0.04);                               // kick plate
+      box(p.metal, at, chrome, 1.5, 0.05, 0.05, cx, 1.06, fz - 0.15);                                // push bar
+      for (const dx of [-0.72, 0.72]) box(p.metal, at, steel, 0.06, 0.1, 0.14, cx + dx, 1.06, fz - 0.08);
+      box(p.metal, at, steel, 0.12, 0.08, 0.03, cx - Math.sign(cx) * 0.9, 1.06, fz - 0.05);          // hinge side plate
+    }
     // Fallen chairs and a music stand off to the sides, out of the zombies' way.
     for (const [x, z, a] of [[-9.6, -3, 0.4], [9.4, -14, 2.2], [-9.5, -20.5, 1.2], [9.7, 5, 0.9]] as const) {
       const chair = new THREE.Matrix4().makeRotationY(a).premultiply(new THREE.Matrix4().makeTranslation(x, 0, z));
@@ -194,32 +218,118 @@ function ExitSigns() {
   );
 }
 
-/** Light from the hall through the gap in its doors: a stage light left on a battery, warm and low. */
-function HallGlow() {
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ color: '#000', toneMapped: false }), []);
+/**
+ * The hall, seen through its open door: rows of seats in the dark, still shapes sitting in them, and a
+ * stage light left on at the far end, on a battery. Everything here is flat-lit and dim, so nothing in it
+ * draws the eye in play; in the closing scene, a red scarf in the front row. Mom stayed in her seat.
+ */
+const hue = new THREE.Color();
+
+function useHall() {
+  return useMemo(() => {
+    const solid: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
+    const at = new THREE.Matrix4(), r = seeded(57), back = FAR - 0.2 - HALL_DEPTH, mid = FAR - 0.2 - HALL_DEPTH / 2;
+    const head = (x: number, y: number, z: number, radius: number, color: string) => {
+      const g = new THREE.SphereGeometry(radius, 10, 8).translate(x, y, z);
+      hue.set(color);
+      const c = new Float32Array(g.attributes.position!.count * 3);
+      for (let i = 0; i < c.length; i += 3) hue.toArray(c, i);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      solid.push(g);
+    };
+    // The room: floor, walls and ceiling in the stage light's warm dark.
+    box(solid, at, '#24160d', 14, 0.05, HALL_DEPTH, 0, 0, mid);
+    for (const s of [-1, 1]) box(solid, at, '#1a100a', 0.2, 5, HALL_DEPTH, s * 7, 2.5, mid);
+    box(solid, at, '#0d0806', 14, 0.2, HALL_DEPTH, 0, 5, mid);
+    // The stage: a low platform, lit from above, against the curtain at the back.
+    box(glow, at, '#7a3e1a', 12, 0.8, 0.05, 0, 0.4, back + 1.6);
+    box(solid, at, '#3a2010', 12, 0.05, 1.6, 0, 0.8, back + 0.8);
+    box(glow, at, '#c8762e', 12, 4.2, 0.05, 0, 2.9, back + 0.05);
+    for (let x = -5.6; x <= 5.6; x += 0.7) box(glow, at, '#8a4a20', 0.12, 4.2, 0.08, x, 2.9, back + 0.12);   // curtain folds
+    // The microphones, where the choir stood.
+    for (const x of [-1.6, -0.5, 0.6, 1.7]) box(solid, at, '#0a0605', 0.03, 1.5, 0.03, x, 1.55, back + 0.9);
+    // Rows of seats, the aisle down the middle. The front row is nearest the stage.
+    const rows = 5, front = rows - 1;
+    for (let row = 0; row < rows; row++) {
+      const z = FAR - 2.2 - row * 1.15;
+      for (let x = -5.2; x <= 5.2; x += 0.62) {
+        if (Math.abs(x) < 0.6) continue;
+        box(solid, at, '#120b07', 0.46, 0.05, 0.42, x, 0.46, z);
+        box(solid, at, '#120b07', 0.46, 0.5, 0.05, x, 0.72, z + 0.2);
+        // The still shapes: people sitting, some slumped. Only outlines against the light.
+        const mom = row === front && Math.abs(x - 0.94) < 0.1;
+        if (!mom && r() > 0.42) continue;
+        const slump = mom ? 0.04 : (r() - 0.5) * 0.3;
+        box(solid, at, '#080504', 0.38, 0.52, 0.24, x, 0.95, z + 0.02, 0, slump * 0.5);
+        head(x + slump * 0.4, 1.33 - Math.abs(slump) * 0.15, z - 0.02, 0.11, '#080504');
+        if (mom) {
+          // Her red scarf, round her neck, one end hanging down the back of the seat.
+          const scarf = new THREE.TorusGeometry(0.1, 0.04, 6, 14).rotateX(Math.PI / 2).translate(x, 1.19, z + 0.01);
+          hue.set('#b8261c');
+          const c = new Float32Array(scarf.attributes.position!.count * 3);
+          for (let i = 0; i < c.length; i += 3) hue.toArray(c, i);
+          scarf.setAttribute('color', new THREE.BufferAttribute(c, 3));
+          solid.push(scarf);
+          box(solid, at, '#b8261c', 0.09, 0.42, 0.03, x + 0.04, 0.98, z + 0.25, 0.08, 0.06);
+          box(solid, at, '#b8261c', 0.08, 0.3, 0.03, x - 0.05, 1.03, z + 0.24, 0.05, -0.05);
+        }
+      }
+    }
+    return { solid: mergeGeometries(solid)!, glow: mergeGeometries(glow)! };
+  }, []);
+}
+
+function Hall() {
+  const { solid, glow } = useHall();
+  const light = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
   useFrame(() => {
-    const k = 0.5 + Math.sin(stage.time * 1.3) * 0.08 + Math.sin(stage.time * 7.1) * 0.03;
-    material.color.setRGB(k * 1.4, k * 0.75, k * 0.35);
+    // The battery light breathes a little: the only thing in the hall that moves.
+    const k = 0.72 + Math.sin(stage.time * 1.3) * 0.08 + Math.sin(stage.time * 7.1) * 0.03;
+    light.color.setScalar(k);
   });
   return (
     <>
-      <mesh position={[0.02, 1.45, FAR + 0.06]} material={material}><planeGeometry args={[0.42, 2.85]} /></mesh>
-      <mesh position={[0, 0.012, FAR + 0.9]} rotation-x={-Math.PI / 2} material={material}><planeGeometry args={[0.5, 1.6]} /></mesh>
+      <mesh geometry={solid}><meshBasicMaterial vertexColors /></mesh>
+      <mesh geometry={glow} material={light} />
     </>
   );
 }
 
-/** The moonlit yard through the front doors' glass, behind Rook. */
+/** The yard through the front doors' glass, behind Rook: a moonlit sky, the gates, the trees. Painted here. */
+function useYard() {
+  return useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 192;
+    const g = c.getContext('2d')!;
+    const sky = g.createLinearGradient(0, 0, 0, 120);
+    sky.addColorStop(0, '#16233a'); sky.addColorStop(1, '#41607e');
+    g.fillStyle = sky; g.fillRect(0, 0, 256, 120);
+    g.fillStyle = '#d8e4ee';
+    g.beginPath(); g.arc(196, 30, 9, 0, Math.PI * 2); g.fill();   // the moon
+    g.fillStyle = '#0d141c';   // trees along the far side of the yard
+    for (let x = -10; x < 270; x += 22) { g.beginPath(); g.arc(x, 112 - (x * 7 % 13), 16 + (x % 5), 0, Math.PI * 2); g.fill(); }
+    const ground = g.createLinearGradient(0, 112, 0, 192);
+    ground.addColorStop(0, '#2a3a48'); ground.addColorStop(1, '#141b22');
+    g.fillStyle = ground; g.fillRect(0, 112, 256, 80);
+    g.fillStyle = '#33465a'; g.beginPath(); g.moveTo(108, 192); g.lineTo(148, 192); g.lineTo(132, 114); g.lineTo(124, 114); g.fill();   // the path
+    g.fillStyle = '#080c10';   // the open gates
+    g.fillRect(100, 92, 5, 24); g.fillRect(151, 92, 5, 24);
+    for (let x = 60; x < 100; x += 5) g.fillRect(x, 98, 1.5, 17);
+    for (let x = 158; x < 200; x += 5) g.fillRect(x, 98, 1.5, 17);
+    g.fillRect(60, 98, 40, 2); g.fillRect(158, 98, 42, 2);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+}
+
 function FrontGlass() {
+  const yard = useYard();
   return (
-    <>
-      {[-1.05, 1.05].map(x => (
-        <mesh key={x} position={[x, 1.55, FRONT - 0.13]} rotation-y={Math.PI}>
-          <planeGeometry args={[1.7, 2.7]} />
-          <meshBasicMaterial color="#20344a" />
-        </mesh>
-      ))}
-    </>
+    <mesh position={[0, 1.75, FRONT - 0.1]} rotation-y={Math.PI}>
+      <planeGeometry args={[4.4, 3.5]} />
+      <meshBasicMaterial map={yard} fog={false} />
+    </mesh>
   );
 }
 
@@ -279,7 +389,7 @@ export function School({ quality }: { quality: Quality }) {
       <Plaque lines={HALL} at={[0, 3.45, FAR + 0.14]} size={[1.6, 0.5]} background="#2a2420" glow={0.05} />
       <Plaque lines={BOOTH} at={[-WALL + 0.02, 2.75, BOOTH_Z]} turn={Math.PI / 2} size={[1.4, 0.42]} background="#2a2420" glow={0.06} />
       <ExitSigns />
-      <HallGlow />
+      <Hall />
       <FrontGlass />
       <CeilingLights />
       <Programs count={quality === 'low' ? 40 : 90} />
