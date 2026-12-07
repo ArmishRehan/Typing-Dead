@@ -3,9 +3,14 @@ import type { LevelStory } from '../story/types';
 export default {
   level: 'the-school',
 
-  // Rook comes in through the school gates, where level 4 ended, and the singing grows louder.
-  // Kai mentions Mom's red scarf: only a setup. The shapes down the hallway are strangers; Mom is seen only in the hall,
-  // in the front row during the Choir fight, where nobody names her and only the beam shows the scarf.
+  // The level in order, so it reads as one story:
+  //   before (The hallway): Rook comes in through the gates; the dark hallway; Kai mentions Mom's red scarf, only a setup.
+  //   part 1, the waves: the hallway, by flashlight. The shapes there are strangers.
+  //   boss (The hall): Rook pushes through the hall doors. The Choir on the stage; in the front row one figure stands and
+  //     turns, a red scarf in the light. Nobody names her, and Rook says nothing over the radio.
+  //   part 2, the fight: the Choir, three songs. She is an ordinary infected with an ordinary word, in the front row.
+  //   after (The booth): the hall is quiet. Rook sees the red scarf in the front row among the still shapes, so the player
+  //     knows first. Then Theo, in the booth off the hallway; Kai learns about Mom from him. Rook goes on alone.
   before: {
     id: 'school-before',
     title: 'The hallway',
@@ -54,34 +59,101 @@ export default {
     ],
   },
 
-  // 5 → 6: the hall goes quiet. Theo is alive in the projection booth. Kai learns Mom is gone, and Rook goes on alone.
+  // Between the hallway and the fight: Rook goes into the hall and sees the Choir, and her.
+  boss: {
+    id: 'school-hall',
+    title: 'The hall',
+    scenery: 'school',
+    shots: [
+      {
+        length: 9, rook: 'hidden', fade: 0.8,
+        camera: { pos: [0.6, 1.75, -10], look: [0, 1.6, -30], fov: 50 },
+        moveTo: { pos: [0.2, 1.7, -21], look: [0, 1.6, -30], fov: 46 },
+        aim: [0, 1.6, -24],
+        sounds: [{ at: 0, play: 'choir', for: 34 }],
+        lines: [
+          { at: 0.5, text: 'The hallway is quiet now. At the end of it, the hall doors.' },
+          { at: 5.8, text: 'Rook pushes them open.' },
+        ],
+      },
+      {
+        length: 11.4, rook: 'hidden', room: 'boss', boss: 'singing',
+        camera: { pos: [0, 2.3, 3.6], look: [0, 2.1, -21], fov: 50 },
+        moveTo: { pos: [0, 2.1, -2.5], look: [0, 2.1, -21], fov: 46 },
+        aim: [0, 2.2, -21],
+        lines: [
+          { at: 0.5, text: 'The hall. On the stage, under one battery light, the parent choir is still singing.' },
+          { at: 7.3, who: 'Kai', text: "That's Ms Rowe in front, the music teacher." },
+        ],
+      },
+      {
+        length: 9.4, rook: 'hidden', room: 'boss', boss: 'singing',
+        camera: { pos: [0.5, 2, -11], look: [0, 2.3, -21.5], fov: 38 },
+        moveTo: { pos: [0.3, 2.1, -13.2], look: [0, 2.3, -21.5], fov: 36 },
+        aim: [0, 2.2, -21],
+        lines: [
+          { at: 0.5, who: 'Kai', text: "They're singing the broadcast's words, over and over." },
+          { at: 5.4, who: 'Kai', text: 'Type what they sing, Rook, word by word.' },
+        ],
+      },
+      {
+        // She stands up in the front row and turns. Nobody names her: only the light shows the scarf. Gentle, and short.
+        length: 9.8, rook: 'hidden', room: 'boss', boss: 'singing',
+        camera: { pos: [1.4, 1.55, -9.2], look: [3.5, 1.25, -16], fov: 36 },
+        moveTo: { pos: [1.9, 1.5, -10.6], look: [3.5, 1.25, -16], fov: 32 },
+        aim: [3.5, 1.2, -16],
+        infected: [{ word: 'applause', kind: 'mom', lane: 0.42, p: -0.03, walk: 0.003 }],
+        lines: [
+          { at: 0.5, text: 'In the front row, one of them stands up and turns around.' },
+          { at: 5.6, text: 'A red scarf, in the light. Rook says nothing.' },
+        ],
+      },
+      {
+        length: 5.4, room: 'boss', boss: 'singing',
+        aim: [0, 2, -21],
+        infected: [{ word: 'applause', kind: 'mom', lane: 0.42, p: -0.03, walk: 0.003 }],
+        lines: [{ at: 0.4, who: 'Kai', text: 'Rook? Are you in? Keep the light on them.' }],
+      },
+    ],
+  },
+
+  // 5 → 6: the hall goes quiet. Rook sees the scarf first. Theo is alive in the projection booth; Kai learns Mom is gone
+  // from him, and Rook goes on alone.
   after: {
     id: 'school-after',
     title: 'The booth',
     scenery: 'school',
     shots: [
       {
-        length: 6.6, rook: 'hidden',
-        camera: { pos: [1.2, 1.6, -9], look: [0, 1.6, -24], fov: 46 },
-        moveTo: { pos: [0.7, 1.6, -13], look: [0, 1.7, -24], fov: 44 },
-        aim: [0, 1.5, -23],
+        length: 6.6, rook: 'hidden', room: 'boss', boss: 'fallen',
+        camera: { pos: [0, 2.2, 1.5], look: [0, 1.6, -21], fov: 48 },
+        moveTo: { pos: [0, 2, -4], look: [0, 1.4, -21], fov: 44 },
+        aim: [0, 1.4, -21],
         lines: [{ at: 0.5, text: 'The singing stops. The hall is quiet at last.' }],
       },
       {
-        length: 10.4, rook: 'hidden',
+        length: 8.4, rook: 'hidden', room: 'boss', boss: 'fallen',
+        // In the hall where the Choir sang: the seats, the still shapes, a red scarf in the front row.
+        camera: { pos: [1.2, 1.7, -8], look: [3.6, 1, -16.5], fov: 34 },
+        moveTo: { pos: [2.2, 1.6, -10.5], look: [3.7, 1, -16.5], fov: 30 },
+        aim: [3.7, 1, -16.3],
+        lines: [{ at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' }],
+      },
+      {
+        length: 11.4, rook: 'hidden',
         camera: { pos: [-6.2, 1.3, -12.4], look: [-9.2, 0.9, -15.6], fov: 42 },
         moveTo: { pos: [-6.8, 1.15, -13.2], look: [-9.1, 0.85, -15.6], fov: 40 },
-        aim: [-9, 1, -15.5],
+        aim: [-9, 1, -15.5], lamp: [-7.9, 1.7, -14.2],
         infected: [{ word: 'theo', kind: 'theo', lane: -1, p: 0 }],
         lines: [
-          { at: 0.4, text: 'In the doorway of the projection booth: a small boy in a tree costume.' },
-          { at: 6.4, who: 'Theo', text: 'Is it over? Are they going to sing again?' },
+          { at: 0.4, text: 'Back in the hallway, the projection booth door opens. A small boy in a tree costume.' },
+          { at: 7.4, who: 'Theo', text: 'Is it over? Are they going to sing again?' },
         ],
       },
       {
         length: 10.4, rook: 'hidden',
         camera: { pos: [-6.4, 1.2, -12.9], look: [-9.1, 0.8, -15.6], fov: 40 },
-        aim: [-9, 1, -15.5],
+        aim: [-9, 1, -15.5], lamp: [-7.9, 1.7, -14.2],
         infected: [{ word: 'theo', kind: 'theo', lane: -1, p: 0 }],
         lines: [
           { at: 0.4, who: 'Kai', text: "Theo? Theo, it's Kai. Are you hurt?" },
@@ -89,31 +161,20 @@ export default {
         ],
       },
       {
-        length: 9.4, rook: 'hidden',
+        length: 12.2, rook: 'hidden',
         camera: { pos: [-6.5, 1.15, -13], look: [-9.1, 0.8, -15.6], fov: 39 },
-        aim: [-9, 1, -15.5],
+        aim: [-9, 1, -15.5], lamp: [-7.9, 1.7, -14.2],
         infected: [{ word: 'theo', kind: 'theo', lane: -1, p: 0 }],
         lines: [
           { at: 0.4, who: 'Kai', text: 'Is Mom with you?' },
-          { at: 3.4, who: 'Theo', text: 'She stayed in her seat. She listened to the end.' },
-        ],
-      },
-      {
-        length: 9.4, rook: 'hidden',
-        // In the hall where the Choir sang: the seats, the still shapes, a red scarf in the front row, where Mom sat.
-        room: 'boss',
-        camera: { pos: [1.2, 1.7, -8], look: [3.6, 1, -16.5], fov: 34 },
-        moveTo: { pos: [2.2, 1.6, -10.5], look: [3.7, 1, -16.5], fov: 30 },
-        aim: [3.7, 1, -16.3],
-        lines: [
-          { at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' },
-          { at: 6.4, who: 'Kai', text: 'Okay.', for: 2.6 },
+          { at: 3, who: 'Theo', text: 'She went to the front row when they started singing. She stayed there.' },
+          { at: 9, who: 'Kai', text: 'Okay.', for: 2.6 },
         ],
       },
       {
         length: 10.8, rook: 'hidden',
         camera: { pos: [-6.4, 1.2, -12.9], look: [-9.1, 0.8, -15.6], fov: 40 },
-        aim: [-9, 1, -15.5],
+        aim: [-9, 1, -15.5], lamp: [-7.9, 1.7, -14.2],
         infected: [{ word: 'theo', kind: 'theo', lane: -1, p: 0 }],
         lines: [
           { at: 0.4, who: 'Kai', text: 'Theo, stay in the booth. Keep the radio on channel 9.' },
@@ -141,8 +202,7 @@ export default {
     { when: 'checkpoint', text: "You're halfway down. The singing's louder. Theo's in there somewhere." },
     { when: { page: 'school-cast' }, text: 'Something fell off the stage door. Sweep for it.' },
     { when: 'last-wave', text: "The hall doors are opening. Rook, they're all coming out." },
-    { when: 'boss', text: "That's Ms Rowe on the stage, with the parents from the choir. They're still singing." },
-    { when: 'boss', text: 'Keep the light on them and type what they sing, word by word. Watch the seats.' },
+    { when: 'boss', text: 'Type what they sing, word by word. Watch the seats.' },
     { when: { bossPhase: 2 }, text: "That's the song from Theo's play." },
     { when: 'last-phase', text: "They're singing the broadcast now. Rook, make them stop." },
   ],

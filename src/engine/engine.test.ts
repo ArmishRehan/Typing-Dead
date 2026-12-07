@@ -443,7 +443,7 @@ describe('story scenes', () => {
 
 describe('bosses', () => {
   const boss: NonNullable<Plan['boss']> = {
-    name: 'The Test', look: 'choir',
+    name: 'The Test', look: 'choir', room: 'The room', phaseName: 'song',
     phases: [
       { phrase: 'stay seated', adds: { mix: { walker: 1 }, gap: 0.5, most: 2 }, join: [{ kind: 'mom', lane: 0.4, p: -0.03, wait: 5 }] },
       { phrase: 'keep listening now', adds: { mix: { runner: 1 }, most: 3 } },
@@ -477,6 +477,23 @@ describe('bosses', () => {
     expect(engine.snapshot()).toMatchObject({ wave: 1, boss: 1, bossLost: 0 });
   });
 
+  it('waits a moment at the door first, so a story scene can play there', () => {
+    const { engine, of } = toBoss();
+    expect(of('bossAhead')).toEqual([{ type: 'bossAhead', resumed: false }]);
+    const back = toBoss(engine.snapshot());
+    expect(back.of('bossAhead')).toEqual([{ type: 'bossAhead', resumed: true }]);
+  });
+
+  it('starts the fight only after the wait at the door', () => {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume: { ...new GameEngine({ mode: 'normal', plan }).snapshot(), wave: 1, boss: 1 } });
+    engine.update(0.05);
+    expect(engine.boss).toBeFalsy();
+    run(engine, CONFIG.bossDoor - 0.2);
+    expect(engine.boss).toBeFalsy();
+    run(engine, 0.4);
+    expect(engine.boss).toBeDefined();
+  });
+
   it('is typed one word of its phrase at a time, with the usual word and streak rules', () => {
     const { engine, of } = toBoss();
     const score = engine.score, streak = engine.streak, kills = engine.kills;
@@ -502,14 +519,20 @@ describe('bosses', () => {
     const { engine, events, of } = toBoss();
     typeWord(engine, 'stay'); typeWord(engine, 'seated');
     expect(engine.bossResting).toBe(true);
+    // Everyone stands still while the singing stops.
+    const left = engine.zombies.filter(z => !z.doomed && !z.kind.boss).map(z => [z, z.p, z.wait] as const);
+    expect(left.length).toBeGreaterThan(0);   // she has not come on yet
+    run(engine, 2);
+    for (const [z, p, wait] of left) expect([z.p, z.wait]).toEqual([p, wait]);
     // Resting: it cannot be typed at, and a key pressed at nothing costs nothing.
     clearAdds(engine);
     const streak = engine.streak;
     engine.type('k');
     expect(engine.typed).toBe('');
     expect(engine.streak).toBe(streak);
+    run(engine, CONFIG.bossBreak - 2.5);
     events.length = 0;
-    run(engine, CONFIG.bossBreak + 0.1);
+    run(engine, 0.6);
     expect(engine.bossPhase).toBe(2);
     expect(engine.boss!.word).toBe('keep');
     expect(of('boss')).toEqual([{ type: 'boss', phase: 2, first: false }]);
@@ -589,6 +612,7 @@ describe('bosses', () => {
     const events: GameEvent[] = [];
     again.on(e => events.push(e));
     again.update(0.05);
+    run(again, CONFIG.bossDoor + 0.1);
     expect(again.bossPhase).toBe(2);
     expect(again.boss!.word).toBe('keep');
     expect(again.bossHealth).toBeCloseTo(3 / 5);

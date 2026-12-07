@@ -30,7 +30,9 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     useGame.getState().setSceneEngine(engine);
     live.rook = shot.rook ?? 'aim';
     live.lights = !!shot.lights;
+    live.lamp = shot.lamp ? [...shot.lamp] : null;
     live.room = shot.room ?? null;
+    live.boss = shot.boss ?? null;
     live.aim = shot.aim ? [...shot.aim] : null;
     ui.screen.className = 'scene-screen' + (shot.screen ? ' ' + shot.screen : '');
   }
@@ -134,7 +136,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null });
     };
   }, [scene]);   // the refs never change
 

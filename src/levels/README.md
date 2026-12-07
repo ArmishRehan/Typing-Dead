@@ -37,12 +37,17 @@ Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts
 
 ## Bosses
 
-Any level can end with a boss, described in its level file; the engine needs nothing new. Level 5's is the Choir:
+Any level can end with a boss, described in its level file; the engine needs nothing new. Level 5's is the Choir.
+A level with a boss is shown to players as two parts, each named: its waves (`wavesRoom: 'The hallway'` in the level
+file), then the boss's room. The map and the pause screen list them, and checkpoints are named after them:
+"Continue from the hallway, wave 3", "Continue from the hall, song 2 of 3".
 
 ```ts
 boss: {
   name: 'The Choir',             // shown over its health in the HUD
   look: 'choir',                 // how it is drawn: src/render3d/Boss.tsx (a new boss adds its look there)
+  room: 'The hall',              // the level's second part, where the fight is
+  phaseName: 'song',             // what one phase is called, so players can count them: "song 2 of 3"
   // lane: 0, p: 0,              // where it stands; it never moves
   phases: [
     {
@@ -55,9 +60,12 @@ boss: {
 },
 ```
 
-The boss appears once the last wave is cleared. Each word of its phrase is typed like any other word: it scores,
+Once the last wave is cleared Rook is at the boss's door for a moment (`CONFIG.bossDoor`), and the level's `boss` scene
+plays there, if its story has one (see below): always on the way from the waves, and from a checkpoint only if it was
+never seen. Then the boss appears. Each word of its phrase is typed like any other word: it scores,
 keeps the streak, and a wrong key breaks the streak without losing what was typed. Each word takes some of its health
-(shown in the HUD); the whole phrase wins the phase, then the boss rests for a moment and the next phase starts.
+(shown in the HUD); the whole phrase wins the phase, then the singing stops for a few seconds (`CONFIG.bossBreak`): a banner says so, and
+nobody on the field moves. Then the next phase starts, with its own banner ("Song 2 of 3").
 Every phase starts with a checkpoint, so quitting mid-fight comes back to the start of that phase, also from a save code.
 The last word beats it: every infected left on the field goes still with it, and the level is won.
 Where the fight happens is up to the level's scenery: the School shows the hall in place of the hallway once the boss
@@ -90,6 +98,8 @@ export default {
   before: { /* a scene */ },    // plays each time the level starts from the beginning (must use the level's scenery)
   after: { /* a scene */ },     // plays right after the level is cleared, before the results. Starting the next level
                                 // from the map plays it again, unless that level has its own `before`
+  // boss: { /* a scene */ },   // a level with a boss: plays at the boss's door, between the waves and the fight
+                                // (must use the level's scenery). The game waits, then carries on.
   radio: [                      // Kai during the level, as subtitles at the top of the screen
     { when: 'start', text: 'Main Street. Stay off the porches.' },
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
@@ -121,7 +131,9 @@ A scene is a list of shots, played in the level's own 3D scenery:
 ```
 
 Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidden'`), point the rifle and its light
-somewhere (`aim`), switch on the place's lights (`lights`), or be set in the level's boss room (`room: 'boss'`, the school hall). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
+somewhere (`aim`), switch on the place's lights (`lights`), or be set in the level's boss room (`room: 'boss'`, the school hall),
+show the boss on its stage (`boss: 'singing'` before the fight, `'fallen'` after it), or put a warm light close to someone
+in a dark place (`lamp: [x, y, z]`, Theo in the booth's doorway). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
 level 5), `kind: 'theo'` is Theo in his tree costume (never shot).
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot

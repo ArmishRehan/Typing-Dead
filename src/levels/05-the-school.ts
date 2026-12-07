@@ -8,6 +8,8 @@ export default {
   story: "The whole town went to the school play on Sunday night, and the singing never stopped. The power is out inside. You go in with only your flashlight, toward the hall where Theo said they were singing.",
   brief: "No lights in there, Rook. You'll only read what your flashlight shows. Sweep it: drag on the screen, move the mouse or use the arrow keys.",
   goal: 'Reach the hall and stop the Choir',
+  // Two parts: the dark hallway (the waves), then the hall, where the Choir is fought.
+  wavesRoom: 'The hallway',
   scenery: 'school',
   objective: { type: 'waves' },
   dark: true,
@@ -25,6 +27,8 @@ export default {
   boss: {
     name: 'The Choir',
     look: 'choir',
+    room: 'The hall',
+    phaseName: 'song',
     phases: [
       {
         phrase: 'please stay seated',

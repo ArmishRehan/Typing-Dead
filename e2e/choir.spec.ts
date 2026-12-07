@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Level 5's boss: the Choir, in the hall. Reach it, quit in the middle of the fight, load the game again, carry on and win.
+// Level 5's boss: the Choir, in the hall. Reach it through the hallway and the scene at the hall doors, quit in the middle
+// of the fight, load the game again, carry on and win.
 
 const state = <T>(page: Page, read: (s: any) => T) =>
   page.evaluate(`(${read.toString()})(window.deadKeys.getState())`) as Promise<T>;
@@ -11,10 +12,10 @@ async function tap(page: Page, touch: boolean, name: string | RegExp) {
   if (touch) await button.tap(); else await button.click();
 }
 
-/** Plays the hallway's waves at once, shooting everything, until the Choir appears. */
-const toTheChoir = (page: Page) => page.evaluate(() => {
+/** Plays the hallway's waves at once, shooting everything, until Rook is at the hall doors. */
+const toTheDoors = (page: Page) => page.evaluate(() => {
   const { engine } = (window as any).deadKeys.getState();
-  for (let i = 0; i < 40000 && !engine.boss; i++) {
+  for (let i = 0; i < 40000 && !engine.boss && engine.doorWait < 0; i++) {
     engine.update(0.05);
     const z = engine.zombies.find((z: any) => !z.doomed && !z.kind.blast);
     if (z && !engine.boss) for (const c of z.word) engine.type(c);
@@ -60,8 +61,16 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await tap(page, hasTouch, 'Skip ›');
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
 
-  await toTheChoir(page);
-  expect(await state(page, s => [s.engine.bossPhase, s.engine.wave])).toEqual([1, 6]);
+  await toTheDoors(page);
+  // At the hall doors the scene plays: Rook goes in, sees the Choir, and the red scarf in the front row.
+  await expect(page.getByRole('region', { name: 'Story: The hall' })).toBeVisible({ timeout: 10_000 });
+  await page.evaluate(() => (window as any).scenePlayer.seek(32));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('hall-scene-scarf.png') });
+  await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
+  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
+  await expect.poll(() => state(page, s => [s.engine.bossPhase, s.engine.wave]), { timeout: 5000 }).toEqual([1, 6]);
+  await expect(page.locator('#banner')).toHaveText('The hall: song 1 of 3');
   // The hall, the Choir's health in the HUD, and its phrase over the stage, lit by the beam.
   const meter = page.getByRole('meter', { name: /The Choir/ });
   await expect(meter).toBeVisible();
@@ -80,21 +89,26 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await expect(page.locator('.word.boss .said')).toHaveText('please');
   await sing(page, 'stay seated');
   await expect(meter).toHaveAttribute('aria-valuenow', '73', { timeout: 3000 });
+  // A clear pause before the next song: a banner, and nobody moves.
+  await expect(page.locator('#banner')).toHaveText('Song 1 of 3 stopped');
   // The next phase starts with a checkpoint.
   await expect.poll(() => state(page, s => s.engine.bossPhase), { timeout: 8000 }).toBe(2);
   await expect.poll(() => state(page, s => s.progress['the-school']?.checkpoint?.boss)).toBe(2);
   await sing(page, 'grow little');   // halfway through, then quit
 
   await page.keyboard.press('Escape');
-  await expect(page.getByText('Checkpoint saved at the Choir, part 2.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Checkpoint saved at the hall, song 2 of 3.', { exact: false })).toBeVisible();
   await tap(page, hasTouch, 'Quit to the map');
-  await expect(page.getByRole('button', { name: 'Continue from the Choir, part 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue from the hall, song 2 of 3' })).toBeVisible();
+  await expect(page.getByLabel('Parts of the level')).toContainText('Part 1: The hallway');
+  await expect(page.getByLabel('Parts of the level')).toContainText('Part 2: The hall');
 
   // Loading the game again keeps the checkpoint, and it comes back at the start of phase 2.
   await page.reload();
   await tap(page, hasTouch, /the story/);
   await tap(page, hasTouch, /^Level 5, The School/);
-  await tap(page, hasTouch, 'Continue from the Choir, part 2');
+  await tap(page, hasTouch, 'Continue from the hall, song 2 of 3');
+  // The scene at the doors was seen already: straight back into the fight.
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   await expect.poll(() => state(page, s => [s.engine.bossPhase, s.engine.bossWord, s.engine.boss?.word])).toEqual([2, 0, 'grow']);
   await expect(page.locator('.word.boss')).toHaveText('grow little acorn grow');

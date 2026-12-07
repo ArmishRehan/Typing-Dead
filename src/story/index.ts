@@ -7,8 +7,10 @@ const files = import.meta.glob<{ default: LevelStory }>('../levels/[0-9][0-9]-*.
 export const STORIES: readonly LevelStory[] = Object.values(files).map(f => f.default);
 
 export const storyOf = (levelId: string | null | undefined) => STORIES.find(s => s.level === levelId);
+/** The level a scene belongs to. */
+export const levelOfScene = (id: string | null | undefined) => STORIES.find(s => [s.before, s.boss, s.after].some(x => x && x.id === id))?.level;
 
-export const SCENES: readonly Scene[] = STORIES.flatMap(s => [s.before, s.after].filter((x): x is Scene => !!x));
+export const SCENES: readonly Scene[] = STORIES.flatMap(s => [s.before, s.boss, s.after].filter((x): x is Scene => !!x));
 export const sceneById = (id: string | null | undefined) => SCENES.find(s => s.id === id);
 
 export type FoundPage = JournalPage & { level: string };

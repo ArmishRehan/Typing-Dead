@@ -53,9 +53,24 @@ export interface RunStats { won: boolean; accuracy: number; lives: number; strea
 /** A boss's name inside a sentence: "the Choir". */
 export const bossName = (level: Pick<LevelDef, 'boss'> | undefined) => (level?.boss?.name ?? 'the boss').replace(/^The /, 'the ');
 
-/** Where a checkpoint restarts, in words: "wave 3", or "the Choir, part 2". */
+/** The two parts of a level with a boss, in order: what each is called and what to do there. Empty for other levels. */
+export function partsOf(level: LevelDef | undefined): { name: string; goal: string }[] {
+  if (!level?.boss) return [];
+  return [
+    { name: level.wavesRoom ?? 'The waves', goal: `Get through ${level.waves.length} waves` },
+    { name: level.boss.room, goal: `Stop ${bossName(level)}: ${level.boss.phases.length} ${level.boss.phaseName}s` },
+  ];
+}
+
+/** Where a boss fight stands, in words: "song 2 of 3". */
+export const phaseLabel = (level: Pick<LevelDef, 'boss'>, phase: number) =>
+  `${level.boss!.phaseName} ${phase} of ${level.boss!.phases.length}`;
+
+/** Where a checkpoint restarts, in words: "wave 3", or in a level with a boss "the hallway, wave 3" or "the hall, song 2 of 3". */
 export function checkpointName(level: LevelDef | undefined, c: Checkpoint): string {
-  return level?.boss && c.boss ? `${bossName(level)}, part ${c.boss}` : `wave ${c.wave}`;
+  const [waves, boss] = partsOf(level);
+  if (level?.boss && c.boss) return `${boss!.name.toLowerCase()}, ${phaseLabel(level, c.boss)}`;
+  return waves ? `${waves.name.toLowerCase()}, wave ${c.wave}` : `wave ${c.wave}`;
 }
 
 export function starLabel(rule: StarRule, level?: LevelDef): string {

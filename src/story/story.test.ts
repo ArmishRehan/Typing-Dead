@@ -35,9 +35,14 @@ describe('story files', () => {
 });
 
 describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, scene) => {
-  const level = STORIES.find(s => s.before === scene || s.after === scene)!;
-  it('happens where its level does, if it plays right before it', () => {
-    if (level.before === scene) expect(scene.scenery).toBe(levelById(level.level)!.scenery);
+  const level = STORIES.find(s => s.before === scene || s.after === scene || s.boss === scene)!;
+  it('happens where its level does, if it plays right before it or in the middle of it', () => {
+    if (level.before === scene || level.boss === scene) expect(scene.scenery).toBe(levelById(level.level)!.scenery);
+  });
+  it('plays in the middle of a level only if that level has a boss, and shows the boss on its stage', () => {
+    if (level.boss !== scene) return;
+    expect(levelById(level.level)!.boss).toBeDefined();
+    expect(scene.shots.some(sh => sh.boss === 'singing')).toBe(true);
   });
   it('leaves every caption up long enough to read', () => {
     for (const [i, shot] of scene.shots.entries()) {
@@ -95,7 +100,7 @@ describe('radio and pages', () => {
   it('never talk about Kai as he or she', () => {
     const all = STORIES.flatMap(s => [
       ...(s.radio ?? []).map(r => r.text), ...(s.journal ?? []).flatMap(p => p.text),
-      ...[s.before, s.after].flatMap(sc => sc?.shots.flatMap(sh => (sh.lines ?? []).map(l => l.text)) ?? []),
+      ...[s.before, s.boss, s.after].flatMap(sc => sc?.shots.flatMap(sh => (sh.lines ?? []).map(l => l.text)) ?? []),
     ]).concat(LEVELS.flatMap(l => [l.story, l.brief]));
     const sentences = all.flatMap(text => text.split(/(?<=[.!?])\s+/));
     for (const s of sentences) if (/\bKai\b/.test(s)) expect(s, s).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);

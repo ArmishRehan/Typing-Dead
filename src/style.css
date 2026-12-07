@@ -168,6 +168,10 @@ dd { margin: 0; font-size: 20px; font-weight: 700; }
 .rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; color: var(--dim); text-align: left; }
 .rules i { margin-right: 8px; }
 .rules li.got { color: var(--bone); }
+/* A level in two parts: the waves, then the boss's room. The part being played is marked. */
+.parts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; text-align: left; font-size: 14px; color: var(--dim); }
+.parts b { color: var(--bone); font-weight: 600; margin-right: 6px; }
+.parts li.now b { color: var(--ember); }
 /* The pause screen: the level's goal and stars, with this game's progress. */
 .missions { display: grid; gap: 10px; width: min(440px, 100%); padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: rgb(5 9 12 / .55); text-align: left; }
 .missions .goal { font-size: 16px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }

@@ -1,5 +1,6 @@
 import { hush, sound, story } from '../audio/sound';
 import type { GameEngine } from '../engine/engine';
+import { storyOf } from '../story';
 import { useGame } from './store';
 
 /** Sound, vibration and HUD reactions shared by the 3D and flat versions. */
@@ -11,6 +12,14 @@ export function connectEvents(engine: GameEngine): () => void {
   const chant = setInterval(sing, 10_000);
   const stop = engine.on(e => {
     if (e.type === 'boss' && e.first) sing();
+    // At the boss's door the level's boss scene plays: always on the way from the waves, and coming back from a
+    // checkpoint only if it has never been seen. The game waits at the door meanwhile.
+    if (e.type === 'bossAhead') {
+      const s = useGame.getState(), scene = s.story && !s.endless ? storyOf(s.levelId)?.boss : undefined;
+      if (scene && (!e.resumed || !s.seen.includes(scene.id))) {
+        queueMicrotask(() => { if (useGame.getState().phase === 'playing' && useGame.getState().engine === engine) useGame.getState().playScene(scene.id, 'resume'); });
+      }
+    }
     if (e.type === 'bossDown') hush();
     if (e.type === 'over' || e.type === 'won') {
       if (engine.boss) hush();

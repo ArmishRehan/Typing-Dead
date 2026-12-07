@@ -14,8 +14,11 @@ export type QualityChoice = 'auto' | Quality;
 export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save';
 /** The screens before a game, where the scene idles behind the menus. */
 export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal';
-/** What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results. */
-export type AfterScene = 'level' | 'map' | 'result';
+/**
+ * What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results.
+ * resume: back into the game that was being played (a scene in the middle of a level, at a boss's door).
+ */
+export type AfterScene = 'level' | 'map' | 'result' | 'resume';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
 export interface Hud {
@@ -31,6 +34,8 @@ export interface Hud {
   bossHealth: number;
   bossPhase: number;
   bossPhases: number;
+  /** What a phase is called: "song". */
+  bossPhaseName: string;
 }
 export interface Result {
   score: number; wpm: number; accuracy: number; kills: number; streak: number; wave: number;
@@ -58,7 +63,7 @@ function hudOf(e: GameEngine): Hud {
     goalLabel: o.type === 'hold' ? o.label : 'Wave',
     goal: o.type === 'hold' ? clock(e.holdLeft) : e.totalWaves ? `${Math.max(1, e.wave)}/${e.totalWaves}` : String(Math.max(1, e.wave)),
     boss: e.boss ? e.plan.boss!.name : '', bossHealth: Math.round(e.bossHealth * 100) / 100,
-    bossPhase: e.bossPhase, bossPhases: e.plan.boss?.phases.length ?? 0,
+    bossPhase: e.bossPhase, bossPhases: e.plan.boss?.phases.length ?? 0, bossPhaseName: e.plan.boss?.phaseName ?? '',
   };
 }
 
@@ -252,7 +257,7 @@ export const useGame = create<Store>((set, get) => ({
     if (!sceneById(id)) return;
     wakeAudio();
     // Before the results, the finished game is kept, to be shown again behind them.
-    if (then === 'result') set({ phase: 'scene', scene: { id, then, engine: get().engine } });
+    if (then === 'result' || then === 'resume') set({ phase: 'scene', scene: { id, then, engine: get().engine } });
     else set({ phase: 'scene', scene: { id, then }, result: null });
   },
   setSceneEngine(engine) { if (get().phase === 'scene') set({ engine, hud: hudOf(engine) }); },
@@ -263,6 +268,7 @@ export const useGame = create<Store>((set, get) => ({
     if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
     set({ scene: null });
     if (scene.then === 'level') { launch(false); return; }
+    if (scene.then === 'resume' && scene.engine) { set({ phase: 'playing', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
     if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
     const engine = makeEngine(get().mode, levelById(get().levelId)!);
     set({ phase: 'map', engine, hud: hudOf(engine) });
