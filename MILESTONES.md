@@ -135,8 +135,9 @@ phase is a checkpoint (kept in saves and save codes; old saves still load), and 
 losing any fence. The fight is in the school hall: Ms Rowe and the parent choir on the stage, singing *please stay seated*,
 the song from the play, then the broadcast itself. Mom is seen only there, in the front row, by her red scarf in the beam.
 Level 5 reads as one story in two named parts (the hallway, then the hall): a scene at the hall doors shows Rook going in,
-the Choir and the scarf; the songs are counted ("song 2 of 3") with a still pause between them; the closing scene shows
-the scarf first, then Theo, who tells Kai.
+the Choir and the scarf; the songs are counted in the HUD ("1/3") with a still pause between them and no banners over
+the stage; the closing scene shows Mom where she fell first, then Theo, who tells Kai. The Choir, the audience and Mom
+are the real models, posed once and baked into plain meshes (render3d/people.ts), lit from the front by the stage light.
 Next: **Level 6, The Hospital**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings

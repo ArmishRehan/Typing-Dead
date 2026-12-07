@@ -64,8 +64,9 @@ Once the last wave is cleared Rook is at the boss's door for a moment (`CONFIG.b
 plays there, if its story has one (see below): always on the way from the waves, and from a checkpoint only if it was
 never seen. Then the boss appears. Each word of its phrase is typed like any other word: it scores,
 keeps the streak, and a wrong key breaks the streak without losing what was typed. Each word takes some of its health
-(shown in the HUD); the whole phrase wins the phase, then the singing stops for a few seconds (`CONFIG.bossBreak`): a banner says so, and
-nobody on the field moves. Then the next phase starts, with its own banner ("Song 2 of 3").
+(shown in the HUD); the whole phrase wins the phase, then the singing stops for a few seconds (`CONFIG.bossBreak`) and
+nobody on the field moves. Then the next phase starts. No big banners cover the stage in a fight: the HUD shows the
+boss's health and which phase it is ("1/3").
 Every phase starts with a checkpoint, so quitting mid-fight comes back to the start of that phase, also from a save code.
 The last word beats it: every infected left on the field goes still with it, and the level is won.
 Where the fight happens is up to the level's scenery: the School shows the hall in place of the hallway once the boss

@@ -222,14 +222,43 @@ function ExitSigns() {
 }
 
 /**
- * Beyond the hall's open door: dark, with the stage light's glow far off. The hall itself is a place of its own
- * (Hall.tsx), shown once Rook goes through: in the Choir fight, and in closing-scene shots set there.
+ * Through the hall's open door: the hall itself, painted, since the room is only built once Rook goes in (Hall.tsx).
+ * The dark rows of seats down to the stage, the curtain lit by the battery light, the Choir small against it.
  */
 function Doorway() {
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ color: '#000', toneMapped: false }), []);
+  const material = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 384;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#060504'; g.fillRect(0, 0, 256, 384);
+    // The stage light's glow, spilling onto the ceiling and floor.
+    const glow = g.createRadialGradient(128, 210, 8, 128, 210, 190);
+    glow.addColorStop(0, 'rgba(150,62,30,0.55)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, 256, 384);
+    // The curtain, far off, and the stage under it.
+    g.fillStyle = '#8a2a16'; g.fillRect(82, 168, 92, 58);
+    g.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let x = 86; x < 174; x += 7) g.fillRect(x, 168, 2, 58);
+    g.fillStyle = '#2b1810'; g.fillRect(74, 226, 108, 10);
+    // The Choir: small dark figures against the curtain.
+    g.fillStyle = '#0b0807';
+    for (const [x, h] of [[96, 30], [108, 32], [119, 29], [128, 34], [138, 30], [149, 32], [160, 29]] as const) {
+      g.fillRect(x - 3, 226 - h + 7, 6, h - 7);
+      g.beginPath(); g.arc(x, 226 - h + 4, 3.6, 0, Math.PI * 2); g.fill();
+    }
+    // Rows of seats, coming closer, and the aisle down the middle.
+    for (let i = 0; i < 9; i++) {
+      const y = 246 + i * i * 1.6 + i * 6, w = 70 + i * 22, hh = 3 + i * 0.9;
+      g.fillStyle = `rgba(20,16,14,${0.9 - i * 0.04})`;
+      g.fillRect(128 - w, y, w - 8 - i, hh); g.fillRect(128 + 8 + i, y, w - 8 - i, hh);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map, toneMapped: false });
+  }, []);
   useFrame(() => {
-    const k = 0.22 + Math.sin(stage.time * 1.3) * 0.03;
-    material.color.setRGB(k * 1.2, k * 0.6, k * 0.3);
+    // The battery light breathes, as in the hall.
+    material.color.setScalar(0.85 + Math.sin(stage.time * 1.3) * 0.07);
   });
   return <mesh position={[0, DOOR_TOP / 2, FAR - 0.35]} material={material}><planeGeometry args={[DOOR_HALF * 2, DOOR_TOP]} /></mesh>;
 }

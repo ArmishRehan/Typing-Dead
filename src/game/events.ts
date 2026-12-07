@@ -6,10 +6,14 @@ import { useGame } from './store';
 /** Sound, vibration and HUD reactions shared by the 3D and flat versions. */
 export function connectEvents(engine: GameEngine): () => void {
   // While a boss is up, its singing goes round once every ten seconds, so it soon stops when the game pauses or ends.
+  // Each round ends as the next begins: two never play over each other, which would clip.
+  let chant = 0;
   const sing = () => {
-    if (engine.boss && !engine.bossDown && !engine.over && useGame.getState().phase === 'playing') story.choir(10.2);
+    clearTimeout(chant);
+    chant = window.setTimeout(sing, 10_000);
+    if (engine.boss && !engine.bossDown && !engine.over && useGame.getState().phase === 'playing') story.choir(10);
   };
-  const chant = setInterval(sing, 10_000);
+  chant = window.setTimeout(sing, 10_000);
   const stop = engine.on(e => {
     if (e.type === 'boss' && e.first) sing();
     // At the boss's door the level's boss scene plays: always on the way from the waves, and coming back from a
@@ -34,5 +38,5 @@ export function connectEvents(engine: GameEngine): () => void {
     if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
     if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossDown') useGame.getState().syncHud();
   });
-  return () => { clearInterval(chant); stop(); };
+  return () => { clearTimeout(chant); stop(); };
 }
