@@ -440,3 +440,172 @@ describe('story scenes', () => {
     expect(engine.wave).toBe(0);   // no waves were started
   });
 });
+
+describe('bosses', () => {
+  const boss: NonNullable<Plan['boss']> = {
+    name: 'The Test', look: 'choir',
+    phases: [
+      { phrase: 'stay seated', adds: { mix: { walker: 1 }, gap: 0.5, most: 2 }, join: [{ kind: 'mom', lane: 0.4, p: -0.03, wait: 5 }] },
+      { phrase: 'keep listening now', adds: { mix: { runner: 1 }, most: 3 } },
+    ],
+  };
+  const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 2, mix: { walker: 1 } }], checkpoints: [], boss };
+  /** Plays until the boss is up, shooting everything else. */
+  function toBoss(resume?: ReturnType<GameEngine["snapshot"]>) {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume });
+    const events: GameEvent[] = [];
+    engine.on(e => events.push(e));
+    for (let i = 0; i < 4000 && !engine.boss; i++) {
+      engine.update(0.05);
+      const z = engine.zombies.find(z => !z.doomed);
+      if (z && !engine.boss) typeWord(engine, z.word);
+    }
+    return { engine, events, of: <T extends GameEvent['type']>(t: T) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === t) };
+  }
+  /** Shoots every infected but the boss. */
+  const clearAdds = (engine: GameEngine) => { for (const z of engine.zombies) if (!z.doomed && !z.kind.boss) typeWord(engine, z.word); };
+
+  it('appears once the waves are done, instead of the win, with a checkpoint', () => {
+    const { engine, of } = toBoss();
+    expect(engine.won).toBe(false);
+    expect(engine.wave).toBe(1);
+    expect(engine.bossPhase).toBe(1);
+    expect(engine.boss!.word).toBe('stay');
+    expect(engine.bossHealth).toBe(1);
+    expect(of('boss')).toEqual([{ type: 'boss', phase: 1, first: true }]);
+    expect(of('checkpoint').at(-1)).toEqual({ type: 'checkpoint', wave: 1 });
+    expect(engine.snapshot()).toMatchObject({ wave: 1, boss: 1, bossLost: 0 });
+  });
+
+  it('is typed one word of its phrase at a time, with the usual word and streak rules', () => {
+    const { engine, of } = toBoss();
+    const score = engine.score, streak = engine.streak, kills = engine.kills;
+    typeWord(engine, 'stay');
+    expect(engine.score).toBeGreaterThan(score);
+    expect(engine.streak).toBe(streak + 1);
+    expect(engine.boss!.word).toBe('seated');
+    expect(engine.bossHealth).toBeCloseTo(4 / 5);
+    expect(engine.kills).toBe(kills);   // a word of the phrase is not a kill
+    // A wrong key breaks the streak but keeps what was typed and the words already done.
+    typeWord(engine, 'sea');
+    engine.type('x');
+    expect(engine.streak).toBe(0);
+    expect(engine.typed).toBe('sea');
+    expect(engine.boss!.word).toBe('seated');
+    typeWord(engine, 'ted');
+    run(engine, 0.5);
+    expect(engine.zombies).toContain(engine.boss);   // shots never remove the boss
+    expect(of('bossHurt')).toEqual([{ type: 'bossHurt', phase: 1 }]);
+  });
+
+  it('rests between phases, then starts the next with a checkpoint', () => {
+    const { engine, events, of } = toBoss();
+    typeWord(engine, 'stay'); typeWord(engine, 'seated');
+    expect(engine.bossResting).toBe(true);
+    // Resting: it cannot be typed at, and a key pressed at nothing costs nothing.
+    clearAdds(engine);
+    const streak = engine.streak;
+    engine.type('k');
+    expect(engine.typed).toBe('');
+    expect(engine.streak).toBe(streak);
+    events.length = 0;
+    run(engine, CONFIG.bossBreak + 0.1);
+    expect(engine.bossPhase).toBe(2);
+    expect(engine.boss!.word).toBe('keep');
+    expect(of('boss')).toEqual([{ type: 'boss', phase: 2, first: false }]);
+    expect(of('checkpoint')).toHaveLength(1);
+    expect(engine.snapshot().boss).toBe(2);
+  });
+
+  it('keeps sending infected during a phase, a few at a time, with words that never clash with its phrase', () => {
+    const { engine } = toBoss();
+    const phrase = boss.phases.flatMap(p => p.phrase.split(' '));
+    let most = 0, sent = new Set<number>();
+    for (let t = 0; t < 40; t += 0.05) {
+      engine.update(0.05);
+      const adds = engine.zombies.filter(z => !z.doomed && !z.kind.boss && z.kind.name !== 'mom');
+      most = Math.max(most, adds.length);
+      for (const z of adds) {
+        sent.add(z.id);
+        for (const w of phrase) expect(w.startsWith(z.word) || z.word.startsWith(w), `${z.word} and ${w}`).toBe(false);
+      }
+      engine.lives = 5;
+      if (adds.length >= 2) typeWord(engine, adds[0]!.word);
+    }
+    expect(sent.size).toBeGreaterThan(6);
+    expect(most).toBe(2);
+  });
+
+  it('brings in the infected a phase asks for, who stand where they are put before they come on', () => {
+    const { engine } = toBoss();
+    const mom = engine.zombies.find(z => z.kind.name === 'mom')!;
+    expect(mom).toMatchObject({ lane: 0.4, p: -0.03 });
+    expect(mom.word).toMatch(/^[a-z]+$/);
+    run(engine, 4);
+    expect(mom.p).toBe(-0.03);
+    run(engine, 2);
+    expect(mom.p).toBeGreaterThan(-0.03);
+  });
+
+  it('is beaten by the last word of the last phase: the rest go still, quietly, and the level is won', () => {
+    const { engine, of } = toBoss();
+    typeWord(engine, 'stay'); typeWord(engine, 'seated');
+    run(engine, CONFIG.bossBreak + 4);
+    const left = engine.zombies.filter(z => !z.doomed && !z.kind.boss);
+    expect(left.length).toBeGreaterThan(0);
+    const quiet: boolean[] = [];
+    engine.on(e => { if (e.type === 'kill' && !e.bullet.zombie.kind.boss) quiet.push(!!e.bullet.quiet); });
+    const kills = engine.kills;
+    for (const w of ['keep', 'listening', 'now']) typeWord(engine, w);
+    expect(engine.bossDown).toBe(true);
+    expect(engine.bossHealth).toBe(0);
+    expect(of('bossDown')).toHaveLength(1);
+    expect(engine.won).toBe(false);   // a moment to see it fall
+    run(engine, CONFIG.bossOutro + 0.2);
+    expect(engine.won).toBe(true);
+    expect(quiet).toEqual(left.map(() => true));
+    expect(engine.kills).toBe(kills);
+  });
+
+  it('counts the fence lost during the fight, for its star', () => {
+    const { engine } = toBoss();
+    expect(engine.bossLost).toBe(0);
+    for (let t = 0; t < 60 && engine.bossLost === 0; t += 0.05) engine.update(0.05);
+    expect(engine.bossLost).toBeGreaterThan(0);
+    expect(engine.lives).toBe(CONFIG.lives - engine.bossLost);
+    expect(engine.snapshot().bossLost).toBe(engine.bossLost);
+  });
+
+  it('comes back at the start of the saved phase, with the score of that moment', () => {
+    const first = toBoss();
+    typeWord(first.engine, 'stay'); typeWord(first.engine, 'seated');
+    let saved: ReturnType<GameEngine['snapshot']> | undefined;
+    first.engine.on(e => { if (e.type === 'checkpoint') saved = first.engine.snapshot(); });
+    run(first.engine, CONFIG.bossBreak + 0.1);
+    typeWord(first.engine, 'keep');   // progress after the checkpoint is not kept
+    expect(saved).toMatchObject({ wave: 1, boss: 2 });
+
+    const again = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume: { ...saved!, lives: 3 } });
+    const events: GameEvent[] = [];
+    again.on(e => events.push(e));
+    again.update(0.05);
+    expect(again.bossPhase).toBe(2);
+    expect(again.boss!.word).toBe('keep');
+    expect(again.bossHealth).toBeCloseTo(3 / 5);
+    expect(again.score).toBe(saved!.score);
+    expect(again.lives).toBe(3);
+    expect(events.filter(e => e.type === 'boss')).toEqual([{ type: 'boss', phase: 2, first: true }]);
+    expect(again.zombies.some(z => z.kind.name === 'mom')).toBe(false);   // she joined in phase 1
+    for (const w of ['keep', 'listening', 'now']) typeWord(again, w);
+    run(again, CONFIG.bossOutro + 0.2);
+    expect(again.won).toBe(true);
+  });
+
+  it('treats a checkpoint from before bosses as one at its wave', () => {
+    const resume = { wave: 1, score: 50, lives: 4, kills: 1, hits: 5, strokes: 5, activeTime: 3, bestStreak: 1, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0 };
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume });
+    engine.update(0.05);
+    expect(engine.wave).toBe(1);
+    expect(engine.boss).toBeNull();
+  });
+});

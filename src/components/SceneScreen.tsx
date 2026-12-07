@@ -30,6 +30,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     useGame.getState().setSceneEngine(engine);
     live.rook = shot.rook ?? 'aim';
     live.lights = !!shot.lights;
+    live.room = shot.room ?? null;
     live.aim = shot.aim ? [...shot.aim] : null;
     ui.screen.className = 'scene-screen' + (shot.screen ? ' ' + shot.screen : '');
   }

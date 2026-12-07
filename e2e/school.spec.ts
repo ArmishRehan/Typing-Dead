@@ -118,7 +118,9 @@ test('the level can be won, and its closing scene plays', async ({ page, hasTouc
     const { engine } = (window as any).deadKeys.getState();
     for (let i = 0; i < 40000 && !engine.over; i++) {
       engine.update(0.05);
-      const z = engine.zombies.find((z: any) => !z.doomed && !z.kind.blast);
+      // The Choir cannot be typed at while it rests between phases. Space drops anything left half-typed.
+      const z = engine.zombies.find((z: any) => !z.doomed && !z.kind.blast && !(z.kind.boss && engine.bossResting));
+      engine.drop();
       if (z) for (const c of z.word) engine.type(c);
     }
   });

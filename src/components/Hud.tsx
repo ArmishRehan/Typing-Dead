@@ -2,7 +2,7 @@ import { CONFIG } from '../engine/config';
 import { useGame } from '../game/store';
 
 export function Hud() {
-  const { score, multiplier, wpm, goalLabel, goal, lives, streak, streakGoal, streakMet } = useGame(s => s.hud);
+  const { score, multiplier, wpm, goalLabel, goal, lives, streak, streakGoal, streakMet, boss, bossHealth, bossPhase, bossPhases } = useGame(s => s.hud);
   const muted = useGame(s => s.muted);
   const phase = useGame(s => s.phase);
   const view = useGame(s => s.view);
@@ -19,7 +19,16 @@ export function Hud() {
         </b>
       </div>
       <div className="stat"><span>WPM</span><b>{wpm}</b></div>
-      <div className="stat goal"><span>{goalLabel}</span><b data-testid="goal">{goal}</b></div>
+      {boss ? (
+        // In a boss fight its health takes the place of the wave count: how much of its phrases is left, and which phase.
+        <div className="stat goal boss">
+          <span><em>{boss}</em> <small>{bossPhase}/{bossPhases}</small></span>
+          <b data-testid="boss" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bossHealth * 100)}
+            aria-label={`${boss}: ${Math.round(bossHealth * 100)}% left, part ${bossPhase} of ${bossPhases}`}>
+            <i style={{ width: `${bossHealth * 100}%` }} />
+          </b>
+        </div>
+      ) : <div className="stat goal"><span>{goalLabel}</span><b data-testid="goal">{goal}</b></div>}
       <div className="stat fence">
         <span>Fence</span>
         <b id="hud-lives" role="img" aria-label={`Fence strength ${lives} of ${CONFIG.lives}`}>

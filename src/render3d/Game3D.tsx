@@ -10,6 +10,7 @@ import { inMenus, useGame, type Quality } from '../game/store';
 import { applyMaterials } from './cheap';
 import { Barrels } from './Barrels';
 import { Blood } from './Blood';
+import { Boss } from './Boss';
 import { Hunter } from './Hunter';
 import { Pages } from './Pages';
 import { live } from '../story/live';
@@ -214,6 +215,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Zombies engine={engine} />
             <Barrels engine={engine} />
             <Pages engine={engine} />
+            <Boss engine={engine} />
             <Blood />
             <Overlay engine={engine} host={host} />
             <SpeedWatch />

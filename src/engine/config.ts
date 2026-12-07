@@ -19,6 +19,10 @@ export const CONFIG = {
   survivorMends: 1,
   /** Points for each survivor who reaches the fence, before difficulty. */
   survivorPoints: 150,
+  /** Boss fights: seconds before the first infected joins a phase, the pause between phases, and from the last word to the win. */
+  bossFirstAdd: 3.5,
+  bossBreak: 2.6,
+  bossOutro: 2.8,
 } as const;
 
 /** cross: seconds a walker takes to reach the fence. gap: seconds between spawns. */
@@ -35,7 +39,8 @@ export const KINDS: Record<KindName, Kind> = {
   barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
   page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
   survivor: { name: 'survivor', pool: 'survivor', speed: 1.2, damage: 0, survivor: true },
-  // Story scenes only: no wave ever spawns these.
+  // No wave spawns these. Mom is in story scenes and joins the Choir fight; Theo is only in scenes.
   mom: { name: 'mom', pool: 'medium', speed: 1, damage: 1 },
   theo: { name: 'theo', pool: 'survivor', speed: 0, damage: 0, survivor: true },
+  boss: { name: 'boss', pool: 'medium', speed: 0, damage: 0, boss: true },
 };

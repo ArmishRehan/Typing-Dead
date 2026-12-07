@@ -47,9 +47,18 @@ export function currentLevel(progress: Progress): LevelDef {
   return LEVELS.find(l => !progress[l.id]?.stars && isUnlocked(l, progress)) ?? LEVELS[LEVELS.length - 1]!;
 }
 
-export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number; survivorsShot: number }
+/** bossLost: fence sections lost during the boss fight. */
+export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number; survivorsShot: number; bossLost: number }
 
-export function starLabel(rule: StarRule): string {
+/** A boss's name inside a sentence: "the Choir". */
+export const bossName = (level: Pick<LevelDef, 'boss'> | undefined) => (level?.boss?.name ?? 'the boss').replace(/^The /, 'the ');
+
+/** Where a checkpoint restarts, in words: "wave 3", or "the Choir, part 2". */
+export function checkpointName(level: LevelDef | undefined, c: Checkpoint): string {
+  return level?.boss && c.boss ? `${bossName(level)}, part ${c.boss}` : `wave ${c.wave}`;
+}
+
+export function starLabel(rule: StarRule, level?: LevelDef): string {
   switch (rule.type) {
     case 'clear': return 'Clear the level';
     case 'accuracy': return `Accuracy ${rule.min}% or better`;
@@ -57,6 +66,7 @@ export function starLabel(rule: StarRule): string {
     case 'streak': return `A streak of ${rule.min} kills`;
     case 'blasts': return `${rule.min} zombies caught in blasts`;
     case 'spared': return 'Shoot none of the survivors';
+    case 'boss': return `Beat ${bossName(level)} without losing any fence`;
   }
 }
 function met(rule: StarRule, s: RunStats): boolean {
@@ -67,6 +77,7 @@ function met(rule: StarRule, s: RunStats): boolean {
     case 'streak': return s.streak >= rule.min;
     case 'blasts': return s.blastKills >= rule.min;
     case 'spared': return s.survivorsShot === 0;
+    case 'boss': return s.bossLost === 0;
   }
 }
 /** Which of the level's three stars this run earned. None unless the level was cleared. */

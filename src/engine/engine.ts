@@ -1,7 +1,7 @@
 import { CONFIG, KINDS, MODES } from './config';
 import { swing, visibility } from './flashlight';
 import { accuracy, multiplier, wordScore, wpm } from './scoring';
-import type { Bullet, Checkpoint, GameEvent, Kind, KindName, ModeName, Plan, PoolName, WaveSpec, Zombie } from './types';
+import type { BossPhase, Bullet, Checkpoint, GameEvent, Kind, KindName, ModeName, Plan, PoolName, WaveSpec, Zombie } from './types';
 import { WORDS } from './words';
 
 export interface EngineOptions {
@@ -22,6 +22,9 @@ export function endlessWave(n: number): WaveSpec {
   const brute = n >= 3 ? Math.min(0.08 + n * 0.02, 0.28) : 0, runner = n === 1 ? 0.55 : 0.32;
   return { count: 5 + n * 2, mix: { walker: 1 - brute - runner, runner, brute }, speed: 1 + (n - 1) * 0.06, gap: 1 / (1 + (n - 1) * 0.09) };
 }
+
+/** The words of a boss phrase, in order. */
+export const phraseWords = (phase: BossPhase) => phase.phrase.trim().split(/\s+/);
 
 /** Roughly how far apart two things on the field are, in metres. */
 function distance(a: Zombie, b: Zombie): number {
@@ -61,6 +64,14 @@ export class GameEngine {
   /** The game has ended, won or lost. */
   over = false;
   won = false;
+  /** The boss, once it has appeared; the phase being fought (from 1, 0 before the boss) and the word of its phrase it is on. */
+  boss: Zombie | null = null;
+  bossPhase = 0;
+  bossWord = 0;
+  /** Fence sections lost since the boss appeared. */
+  bossLost = 0;
+  /** The boss is beaten: the level is won once the moment has passed. */
+  bossDown = false;
 
   private toSpawn = 0;
   /** Survivors still to run in this wave. */
@@ -69,6 +80,10 @@ export class GameEngine {
   private breakFor = 0;
   private wordStart = 0;
   private nextId = 1;
+  /** The boss phase a checkpoint restarts from. */
+  private bossFrom = 0;
+  /** Seconds left of the pause between boss phases, or of the moment after the boss is beaten. */
+  private bossWait = 0;
   private readonly random: () => number;
   private readonly words: Record<PoolName, readonly string[]>;
   private readonly listeners = new Set<(event: GameEvent) => void>();
@@ -83,8 +98,13 @@ export class GameEngine {
     if (r) {
       Object.assign(this, { score: r.score, lives: r.lives, kills: r.kills, hits: r.hits, strokes: r.strokes,
         activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft,
-        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0 });
+        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0, bossLost: r.bossLost ?? 0 });
       this.wave = r.wave - 1;   // the first update starts the saved wave
+      if (this.plan.boss && r.boss) {
+        // The waves are done: the first update brings the boss straight back, at the start of the saved phase.
+        this.wave = r.wave;
+        this.bossFrom = Math.min(r.boss, this.plan.boss.phases.length);
+      }
     }
   }
 
@@ -99,18 +119,28 @@ export class GameEngine {
   get target(): Zombie | undefined { return this.typed ? this.match(this.typed) : undefined; }
   /** Waves in the level, or 0 when they never end. */
   get totalWaves(): number { return this.plan.objective.type === 'waves' ? this.plan.waves.length : 0; }
+  /** How much of the boss is left, 1 to 0: the words of its phrases still to type, out of all of them. */
+  get bossHealth(): number {
+    const phases = this.plan.boss?.phases ?? [];
+    if (!this.boss || this.bossDown) return this.bossDown ? 0 : 1;
+    const counts = phases.map(p => phraseWords(p).length), total = counts.reduce((a, b) => a + b, 0);
+    const done = counts.slice(0, this.bossPhase - 1).reduce((a, b) => a + b, 0) + this.bossWord;
+    return total ? 1 - done / total : 0;
+  }
+  /** The boss is between phases: it cannot be typed at, and nobody new comes on. */
+  get bossResting(): boolean { return this.bossWait > 0 && !this.bossDown; }
 
-  /** What a checkpoint at the current wave would restore. */
+  /** What a checkpoint at the current wave (or boss phase) would restore. */
   snapshot(): Checkpoint {
-    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved } = this;
-    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved };
+    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, bossPhase, bossLost } = this;
+    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, boss: bossPhase, bossLost };
   }
 
-  /** The zombie (or barrel) closest to the fence whose word starts with this text. */
+  /** The zombie (or barrel) closest to the fence whose word starts with this text. A resting boss cannot be aimed at. */
   match(text: string): Zombie | undefined {
     let found: Zombie | undefined;
     for (const z of this.zombies) {
-      if (!z.doomed && z.word.startsWith(text) && (!found || z.p > found.p)) found = z;
+      if (!z.doomed && z.word.startsWith(text) && (!found || z.p > found.p) && !(z.kind.boss && this.bossResting)) found = z;
     }
     return found;
   }
@@ -119,8 +149,8 @@ export class GameEngine {
 
   type(letter: string): void {
     if (this.over) return;
-    // Nothing to aim at: no penalty.
-    if (!this.zombies.some(z => !z.doomed)) return;
+    // Nothing to aim at (a boss between phases cannot be): no penalty.
+    if (!this.zombies.some(z => !z.doomed && !(z.kind.boss && this.bossResting))) return;
     this.strokes++;
     const found = this.match(this.typed + letter);
     if (!found) {
@@ -155,14 +185,15 @@ export class GameEngine {
       // One of the living: no points, the streak breaks, and the fence pays for it.
       this.survivorsShot++;
       this.streak = 0;
-      this.lives = Math.max(0, this.lives - CONFIG.survivorShotCost);
+      this.loseFence(CONFIG.survivorShotCost);
       const bullet: Bullet = { zombie, points: 0, t: 0 };
       this.bullets.push(bullet);
       this.emit({ type: 'shot', bullet });
       this.emit({ type: 'survivorShot', zombie });
       return;
     }
-    if (!zombie.kind.still) this.kills++;
+    if (zombie.kind.boss) zombie.doomed = false;   // a boss takes one word of its phrase at a time
+    else if (!zombie.kind.still) this.kills++;
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, MODES[this.modeName].score);
@@ -170,6 +201,13 @@ export class GameEngine {
     const bullet: Bullet = { zombie, points, t: 0 };
     this.bullets.push(bullet);
     this.emit({ type: 'shot', bullet });
+    if (zombie.kind.boss) this.hurtBoss();
+  }
+
+  private loseFence(sections: number): void {
+    const before = this.lives;
+    this.lives = Math.max(0, this.lives - sections);
+    if (this.boss) this.bossLost += before - this.lives;
   }
 
   /* ----- time ----- */
@@ -206,6 +244,7 @@ export class GameEngine {
   }
 
   private updateWave(dt: number): void {
+    if (this.boss) { this.updateBoss(dt); return; }
     const { objective } = this.plan;
     if (objective.type === 'hold' && this.wave > 0) {
       this.holdLeft = Math.max(0, this.holdLeft - dt);
@@ -220,7 +259,10 @@ export class GameEngine {
         this.spawnIn = MODES[this.modeName].gap * (this.spec(this.wave).gap ?? 1) * this.between(0.8, 1.2);
       }
     } else if (!this.zombies.some(z => !z.kind.still)) {   // shot zombies still count until the bullet lands
-      if (this.finished()) { this.win(); return; }
+      if (this.finished()) {
+        if (this.plan.boss) this.startBoss(); else this.win();
+        return;
+      }
       this.breakFor -= dt;
       if (this.breakFor <= 0) this.startWave(this.wave + 1);
     }
@@ -258,12 +300,13 @@ export class GameEngine {
     let arrived = false;
     for (const z of this.zombies) {
       if (z.doomed || z.kind.still) continue;
+      if (z.wait) { z.wait = Math.max(0, z.wait - dt); continue; }
       z.p += z.speed * dt;
       if (z.p < 1) continue;
       arrived = true;
       if (z === locked) this.typed = '';
       if (z.kind.survivor) { this.reachSafety(z); continue; }
-      this.lives = Math.max(0, this.lives - z.kind.damage);
+      this.loseFence(z.kind.damage);
       this.streak = 0;
       this.emit({ type: 'bite', zombie: z });
     }
@@ -293,7 +336,7 @@ export class GameEngine {
       b.t += dt / CONFIG.bulletTime;
       if (b.t < 1) continue;
       landed = true;
-      this.zombies = this.zombies.filter(z => z !== b.zombie);
+      if (!b.zombie.kind.boss) this.zombies = this.zombies.filter(z => z !== b.zombie);
       this.emit({ type: 'kill', bullet: b });
       if (b.zombie.kind.blast) this.explode(b.zombie);
       if (b.zombie.kind.pickup && b.zombie.tag) this.emit({ type: 'page', id: b.zombie.tag });
@@ -323,6 +366,76 @@ export class GameEngine {
       this.score += points;
       this.emit({ type: 'kill', bullet: { zombie: z, points, t: 1 } });
     }
+  }
+
+  /* ----- the boss ----- */
+
+  private get phase(): BossPhase { return this.plan.boss!.phases[this.bossPhase - 1]!; }
+
+  /** The waves are done: the boss appears, at the phase a checkpoint saved or at the first. */
+  private startBoss(): void {
+    const spec = this.plan.boss!;
+    this.boss = { id: this.nextId++, kind: KINDS.boss, word: '', lane: spec.lane ?? 0, speed: 0, p: spec.p ?? 0, doomed: false };
+    this.zombies.push(this.boss);
+    this.toSpawn = this.survivorsLeft = 0;
+    // The light goes straight to it: the first thing the player sees is the boss and its phrase.
+    this.beam = this.beamGoal = this.boss.lane;
+    this.startPhase(Math.max(1, this.bossFrom), true);
+  }
+
+  private startPhase(n: number, first = false): void {
+    this.bossPhase = n;
+    this.bossWord = 0;
+    this.bossWait = 0;
+    this.boss!.word = phraseWords(this.phase)[0]!;
+    this.spawnIn = first ? CONFIG.bossFirstAdd : CONFIG.bossFirstAdd / 2;
+    for (const j of this.phase.join ?? []) {
+      const word = j.word && !this.clashes(j.word) ? j.word : this.chooseWord(KINDS[j.kind].pool);
+      if (!word) continue;
+      const speed = (KINDS[j.kind].speed / MODES[this.modeName].cross) * (this.phase.adds.speed ?? 1);
+      this.zombies.push({ id: this.nextId++, kind: KINDS[j.kind], word, lane: j.lane, speed, p: j.p ?? 0, doomed: false, wait: j.wait ?? 0 });
+    }
+    this.emit({ type: 'boss', phase: n, first });
+    // Every phase is a checkpoint: quitting mid-fight comes back to the start of this phase.
+    this.emit({ type: 'checkpoint', wave: this.wave });
+  }
+
+  /** One more word of the phrase typed. The whole phrase wins the phase; the last phase beats the boss. */
+  private hurtBoss(): void {
+    const boss = this.boss!, words = phraseWords(this.phase);
+    this.bossWord++;
+    if (this.bossWord < words.length) { boss.word = words[this.bossWord]!; return; }
+    this.emit({ type: 'bossHurt', phase: this.bossPhase });
+    if (this.bossPhase < this.plan.boss!.phases.length) { this.bossWait = CONFIG.bossBreak; return; }
+    // Beaten. The ones it held go still with it: they fall where they stand, without a shot.
+    this.bossDown = true;
+    this.bossWait = CONFIG.bossOutro;
+    boss.doomed = true;
+    for (const z of this.zombies) {
+      if (z.doomed || z === boss || z.kind.still || z.kind.survivor) continue;
+      z.doomed = true;
+      this.bullets.push({ zombie: z, points: 0, t: 1, quiet: true });
+    }
+    this.emit({ type: 'bossDown' });
+  }
+
+  private updateBoss(dt: number): void {
+    if (this.bossWait > 0) {
+      this.bossWait -= dt;
+      if (this.bossWait > 0) return;
+      if (this.bossDown) this.win(); else this.startPhase(this.bossPhase + 1);
+      return;
+    }
+    const { adds } = this.phase;
+    this.spawnIn -= dt;
+    const alive = this.threats() - 1;
+    if (this.spawnIn > 0 || alive >= Math.min(adds.most, CONFIG.maxAlive - 1)) return;
+    const kind = this.chooseKind({ count: 1, mix: adds.mix });
+    const word = this.chooseWord(kind.pool);
+    if (!word) return;
+    const speed = ((kind.speed * (adds.speed ?? 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
+    this.zombies.push({ id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false });
+    this.spawnIn = MODES[this.modeName].gap * (adds.gap ?? 1) * this.between(0.8, 1.2);
   }
 
   /* ----- spawning ----- */
@@ -393,8 +506,18 @@ export class GameEngine {
     return brute > 0 ? KINDS.brute : KINDS.walker;
   }
 
-  private chooseWord(pool: PoolName): string | undefined {
+  /** Words that must not clash with a new one: every live word, and every word the boss has still to say. */
+  private liveWords(): string[] {
     const live = this.zombies.map(z => z.word);
+    if (this.boss && !this.bossDown) for (const p of this.plan.boss!.phases.slice(this.bossPhase - 1)) live.push(...phraseWords(p));
+    return live;
+  }
+  private clashes(word: string): boolean {
+    return this.liveWords().some(l => l.startsWith(word) || word.startsWith(l));
+  }
+
+  private chooseWord(pool: PoolName): string | undefined {
+    const live = this.liveWords();
     // No word may start another live word, or the longer one could not be typed.
     const ok = this.words[pool].filter(w => !live.some(l => l.startsWith(w) || w.startsWith(l)));
     const initials = new Set(live.map(w => w[0]));

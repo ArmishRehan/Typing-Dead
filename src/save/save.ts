@@ -111,20 +111,26 @@ export function sanitize(raw: unknown): SaveData {
   return out;
 }
 
-const CHECKPOINT_KEYS = ['wave', 'score', 'lives', 'kills', 'hits', 'strokes', 'activeTime', 'bestStreak', 'blastKills', 'holdLeft', 'survivorsShot', 'saved'] as const satisfies readonly (keyof Checkpoint)[];
+const CHECKPOINT_KEYS = ['wave', 'score', 'lives', 'kills', 'hits', 'strokes', 'activeTime', 'bestStreak', 'blastKills', 'holdLeft', 'survivorsShot', 'saved', 'boss', 'bossLost'] as const satisfies readonly (keyof Checkpoint)[];
 
 function sanitizeCheckpoint(raw: unknown): Checkpoint | undefined {
   if (!isObject(raw) || typeof raw.wave !== 'number' || raw.wave < 1) return undefined;
   const c = Object.fromEntries(CHECKPOINT_KEYS.map(k => [k, count(raw[k])])) as unknown as Checkpoint;
   c.wave = Math.round(Math.min(c.wave, 999));
+  // Saves from before bosses have no boss phase: 0, the waves.
+  c.boss = Math.round(Math.min(c.boss ?? 0, 99));
+  c.bossLost = Math.round(Math.min(c.bossLost ?? 0, CONFIG.lives));
   c.lives = Math.round(Math.min(Math.max(c.lives, 1), CONFIG.lives));
   return c;
 }
 
-/** The checkpoint further into the level. */
+/** The checkpoint further into the level: a later wave, then a later boss phase, then the higher score. */
 function laterCheckpoint(a?: Checkpoint, b?: Checkpoint): Checkpoint | undefined {
   if (!a || !b) return a ?? b;
-  return b.wave > a.wave || (b.wave === a.wave && b.score > a.score) ? b : a;
+  const order = (c: Checkpoint) => [c.wave, c.boss ?? 0, c.score];
+  const [x, y] = [order(a), order(b)];
+  const i = x.findIndex((v, k) => v !== y[k]);
+  return i >= 0 && y[i]! > x[i]! ? b : a;
 }
 
 function mergeLevel(x: LevelRecord, y: LevelRecord): LevelRecord {

@@ -12,7 +12,9 @@ export type StarRule =
   | { type: 'streak'; min: number }
   | { type: 'blasts'; min: number }
   /** No survivor shot. */
-  | { type: 'spared' };
+  | { type: 'spared' }
+  /** The level's boss beaten without losing a fence section during the fight. */
+  | { type: 'boss' };
 
 /** A whole level: story, place, waves, goal and stars. One file per level in this folder. */
 export interface LevelDef extends Plan {

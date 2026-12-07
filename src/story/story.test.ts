@@ -77,10 +77,12 @@ describe('radio and pages', () => {
         const w = r.when;
         if (w === 'last-wave') expect(o.type, r.text).toBe('waves');
         if (w === 'checkpoint') expect(level.checkpoints.length, r.text).toBeGreaterThan(0);
+        if (w === 'boss' || w === 'last-phase') expect(level.boss, r.text).toBeDefined();
         if (typeof w !== 'object') continue;
         if ('wave' in w) expect(w.wave, r.text).toBeLessThanOrEqual(level.waves.length);
         if ('page' in w) expect(pages, r.text).toContain(w.page);
         if ('secondsLeft' in w) expect(o.type === 'hold' && w.secondsLeft < o.seconds, r.text).toBe(true);
+        if ('bossPhase' in w) expect(w.bossPhase, r.text).toBeLessThanOrEqual(level.boss?.phases.length ?? 0);
       }
       for (const p of s.journal ?? []) {
         expect(p.word).toMatch(/^[a-z]+$/);

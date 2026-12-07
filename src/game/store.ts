@@ -26,6 +26,11 @@ export interface Hud {
   streakGoal: number;
   /** The streak star is already earned this game (the best streak reached the target). */
   streakMet: boolean;
+  /** The boss being fought, or '' when there is none yet. Its health, 0 to 1 in steps of 1%, and which phase of how many. */
+  boss: string;
+  bossHealth: number;
+  bossPhase: number;
+  bossPhases: number;
 }
 export interface Result {
   score: number; wpm: number; accuracy: number; kills: number; streak: number; wave: number;
@@ -52,6 +57,8 @@ function hudOf(e: GameEngine): Hud {
     streak: e.streak, streakGoal, streakMet: streakGoal > 0 && e.bestStreak >= streakGoal,
     goalLabel: o.type === 'hold' ? o.label : 'Wave',
     goal: o.type === 'hold' ? clock(e.holdLeft) : e.totalWaves ? `${Math.max(1, e.wave)}/${e.totalWaves}` : String(Math.max(1, e.wave)),
+    boss: e.boss ? e.plan.boss!.name : '', bossHealth: Math.round(e.bossHealth * 100) / 100,
+    bossPhase: e.bossPhase, bossPhases: e.plan.boss?.phases.length ?? 0,
   };
 }
 
@@ -287,7 +294,11 @@ export const useGame = create<Store>((set, get) => ({
     const before = get().story ? storyOf(next.id)?.before : undefined;
     if (before) get().playScene(before.id, 'level'); else launch(false);
   },
-  pause() { if (get().phase === 'playing') set({ phase: 'paused' }); },
+  pause() {
+    if (get().phase !== 'playing') return;
+    hush();   // a boss's singing stops with the game
+    set({ phase: 'paused' });
+  },
   resume() {
     if (get().phase !== 'paused') return;
     wakeAudio();
@@ -310,7 +321,7 @@ export const useGame = create<Store>((set, get) => ({
       return;
     }
     const level = levelById(levelId)!, old = progress[levelId];
-    const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills, survivorsShot: e.survivorsShot });
+    const stars = starsEarned(level, { won: e.won, accuracy: e.accuracy, lives: e.lives, streak: e.bestStreak, blastKills: e.blastKills, survivorsShot: e.survivorsShot, bossLost: e.bossLost });
     const record = e.won && e.score > (old?.best ?? 0);
     if (e.won) {
       // Stars earned in different games add up. The level is done, so its checkpoint goes.

@@ -7,6 +7,8 @@ export const live = {
   aim: null as [number, number, number] | null,
   /** The place's own lights are on (the gas station's canopy). */
   lights: false,
+  /** The shot is set in the level's boss room (the school hall), not its usual place. */
+  room: null as 'boss' | null,
   /** Kai's subtitle box, in pixels from the top left of the play area, while it is on screen. Words keep out of it. */
   radio: null as { x: number; y: number; w: number; h: number } | null,
 };

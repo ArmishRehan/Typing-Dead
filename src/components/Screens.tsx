@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameEngine } from '../engine/engine';
 import type { ModeName } from '../engine/types';
-import { earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef, type StarRule } from '../levels';
+import { checkpointName, earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef, type StarRule } from '../levels';
 import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
 import { SaveScreen } from './SaveScreen';
 import { Journal } from './Journal';
@@ -123,7 +123,7 @@ function LevelMap() {
       <Briefing level={level} best={record?.best} got={earnedRules(record)} cleared={(record?.stars ?? 0) > 0} />
       <div className="go">
         {checkpoint ? <>
-          <MainButton onClick={() => start(true)} disabled={!ready}>{ready ? `Continue from wave ${checkpoint.wave}` : loading}</MainButton>
+          <MainButton onClick={() => start(true)} disabled={!ready}>{ready ? `Continue from ${checkpointName(level, checkpoint)}` : loading}</MainButton>
           <button className="secondary" onClick={() => start()} disabled={!ready}>Start over</button>
         </> : <MainButton onClick={() => start()} disabled={!ready}>{ready ? 'Start hunting' : loading}</MainButton>}
       </div>
@@ -159,7 +159,7 @@ function Briefing({ level, best, got, cleared }: { level: LevelDef; best?: numbe
       <StoryRow level={level} cleared={cleared} />
       <p className="goal"><b>Goal</b> {level.goal}</p>
       <ul className="rules" aria-label="Stars">
-        {level.stars.map((r, i) => <li key={i} className={got[i] ? 'got' : ''}><i>★</i>{starLabel(r)}</li>)}
+        {level.stars.map((r, i) => <li key={i} className={got[i] ? 'got' : ''}><i>★</i>{starLabel(r, level)}</li>)}
       </ul>
       {best ? <p className="hint">Best score: <b>{best.toLocaleString()}</b></p> : null}
       <div className="difficulty"><span>Difficulty</span><Modes /></div>
@@ -178,6 +178,7 @@ function standing(rule: StarRule, e: GameEngine): [string, boolean] {
     case 'streak': return [`Best so far ${Math.min(e.bestStreak, rule.min)} of ${rule.min}`, e.bestStreak >= rule.min];
     case 'blasts': return [`${Math.min(e.blastKills, rule.min)} of ${rule.min} so far`, e.blastKills >= rule.min];
     case 'spared': return [e.survivorsShot ? `${e.survivorsShot} shot` : 'None shot so far', e.survivorsShot === 0];
+    case 'boss': return e.boss ? [e.bossLost ? `${e.bossLost} lost in the fight` : 'None lost so far', e.bossLost === 0] : ['Not reached yet', false];
   }
 }
 
@@ -185,7 +186,8 @@ function standing(rule: StarRule, e: GameEngine): [string, boolean] {
 function Missions({ level }: { level: LevelDef }) {
   const e = useGame(s => s.engine), found = useGame(s => s.pages);
   const o = level.objective;
-  const goal = o.type === 'hold' ? `${o.label}: ${clock(e.holdLeft)} left`
+  const goal = e.boss && level.boss ? `${level.boss.name}: part ${e.bossPhase} of ${level.boss.phases.length}`
+    : o.type === 'hold' ? `${o.label}: ${clock(e.holdLeft)} left`
     : `Wave ${Math.max(1, e.wave)} of ${e.totalWaves}`;
   const pages = storyOf(level.id)?.journal ?? [];
   return (
@@ -194,7 +196,7 @@ function Missions({ level }: { level: LevelDef }) {
       <ul className="rules">
         {level.stars.map((rule, i) => {
           const [text, ok] = standing(rule, e);
-          return <li key={i} className={ok ? 'got' : ''}><i>★</i>{starLabel(rule)}<span>{text}</span></li>;
+          return <li key={i} className={ok ? 'got' : ''}><i>★</i>{starLabel(rule, level)}<span>{text}</span></li>;
         })}
       </ul>
       {pages.length > 0 && <p className="hint">Journal pages here: <b>{pages.filter(p => found.includes(p.id)).length} of {pages.length}</b> found</p>}
@@ -214,7 +216,7 @@ function Paused() {
       {endless ? <button className="ghost" onClick={toMenu}>Quit to menu</button> : <>
         <button className="ghost" onClick={openMap}>Quit to the map</button>
         <p className="hint">{checkpoint
-          ? `Checkpoint saved at wave ${checkpoint.wave}. If you quit, you can carry on from there.`
+          ? `Checkpoint saved at ${checkpointName(level, checkpoint)}. If you quit, you can carry on from there.`
           : 'No checkpoint yet. If you quit now, the level starts over.'}</p>
       </>}
     </section>
@@ -250,7 +252,7 @@ function GameOver() {
       <p className="final">{r.score.toLocaleString()}</p>
       {stats}
       {checkpoint ? <>
-        <MainButton onClick={() => retry(true)}>{`Retry from wave ${checkpoint.wave}`}</MainButton>
+        <MainButton onClick={() => retry(true)}>{`Retry from ${checkpointName(level, checkpoint)}`}</MainButton>
         <button className="secondary" onClick={() => retry()}>Restart the level</button>
       </> : <MainButton onClick={() => retry()}>Try again</MainButton>}
       <button className="ghost" onClick={openMap}>Level map</button>
@@ -264,7 +266,7 @@ function GameOver() {
       <h2>Level cleared</h2>
       <Stars count={r.stars.filter(Boolean).length} big />
       <ul className="rules">
-        {level.stars.map((rule, i) => <li key={i} className={r.stars[i] ? 'got' : ''}><i>★</i>{starLabel(rule)}</li>)}
+        {level.stars.map((rule, i) => <li key={i} className={r.stars[i] ? 'got' : ''}><i>★</i>{starLabel(rule, level)}</li>)}
       </ul>
       <p className="final">{r.score.toLocaleString()}</p>
       {r.record && <p className="hint"><b>New best for this level</b></p>}

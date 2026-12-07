@@ -27,12 +27,42 @@ export default {
   ],
   checkpoints: [2],            // waves a lost game can restart from
   // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
+  // boss: { ... },            // fought after the last wave: see "Bosses" below
   stars: [{ type: 'clear' }, { type: 'accuracy', min: 90 }, { type: 'fence', min: 3 }],
 } satisfies LevelDef;
 ```
 
 Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts` (zombies killed by barrels),
-`spared` (no survivor shot).
+`spared` (no survivor shot), `boss` (the boss beaten without losing a fence section during the fight).
+
+## Bosses
+
+Any level can end with a boss, described in its level file; the engine needs nothing new. Level 5's is the Choir:
+
+```ts
+boss: {
+  name: 'The Choir',             // shown over its health in the HUD
+  look: 'choir',                 // how it is drawn: src/render3d/Boss.tsx (a new boss adds its look there)
+  // lane: 0, p: 0,              // where it stands; it never moves
+  phases: [
+    {
+      phrase: 'please stay seated',      // several words, typed one at a time, in order
+      adds: { mix: { walker: 1, runner: 0.25 }, gap: 1.35, most: 3 },   // infected that keep coming meanwhile
+      join: [{ kind: 'mom', lane: 0.42, p: -0.03, wait: 7, word: 'applause' }],   // ones placed when the phase starts
+    },
+    { phrase: 'grow little acorn grow', adds: { mix: { walker: 0.9, runner: 0.4, brute: 0.2 }, most: 4 } },
+  ],
+},
+```
+
+The boss appears once the last wave is cleared. Each word of its phrase is typed like any other word: it scores,
+keeps the streak, and a wrong key breaks the streak without losing what was typed. Each word takes some of its health
+(shown in the HUD); the whole phrase wins the phase, then the boss rests for a moment and the next phase starts.
+Every phase starts with a checkpoint, so quitting mid-fight comes back to the start of that phase, also from a save code.
+The last word beats it: every infected left on the field goes still with it, and the level is won.
+Where the fight happens is up to the level's scenery: the School shows the hall in place of the hallway once the boss
+is up (`inHall()` in `School.tsx`).
+`npm test` checks that no phrase word starts another word the game uses (or the other way round), so it can always be typed.
 
 A dark level (`dark: true`, level 5) shows a word only inside Rook's flashlight; elsewhere it is a faint smudge. The
 beam follows the word being typed, and the player sweeps it with the mouse, a finger on the picture or the arrow keys.
@@ -62,7 +92,8 @@ export default {
                                 // from the map plays it again, unless that level has its own `before`
   radio: [                      // Kai during the level, as subtitles at the top of the screen
     { when: 'start', text: 'Main Street. Stay off the porches.' },
-    { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' }
+    { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
+                                                 // and with a boss: 'boss', { bossPhase: 2 }, 'last-phase'
   ],
   journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
     { id: 'creek-flyer', wave: 2, word: 'church', title: 'A church flyer', by: 'Pastor Lynn', text: ['Paragraph one.', 'Paragraph two.'] },
@@ -90,7 +121,8 @@ A scene is a list of shots, played in the level's own 3D scenery:
 ```
 
 Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidden'`), point the rifle and its light
-somewhere (`aim`), or switch on the place's lights (`lights`). `kind: 'mom'` is Kai's mother in her red scarf, `kind: 'theo'` is Theo in his tree costume (never shot).
+somewhere (`aim`), switch on the place's lights (`lights`), or be set in the level's boss room (`room: 'boss'`, the school hall). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
+level 5), `kind: 'theo'` is Theo in his tree costume (never shot).
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
 (`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`), so nothing is downloaded.

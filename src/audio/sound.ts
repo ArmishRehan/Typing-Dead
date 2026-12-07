@@ -290,5 +290,11 @@ export const sound = {
   saved() { tone('sine', 392, 392, 0.35, 0.1); setTimeout(() => tone('sine', 523.25, 523.25, 0.6, 0.09), 140); },
   /** Rook shot one of the living: a sour low chord under the gunshot. */
   survivorShot() { tone('sawtooth', 138, 130, 0.9, 0.09); tone('sawtooth', 146, 139, 0.9, 0.08); },
+  /** A boss phase starts: a low swell under the singing. */
+  boss() { tone('sawtooth', 55, 58, 1.6, 0.08); tone('sine', 110, 110, 1.8, 0.12); },
+  /** A whole phrase typed: the voices falter, sliding down out of tune. */
+  bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06); tone('sawtooth', 220, 147, 1.1, 0.06); noise(0.3, 0.4, 1200); },
+  /** The boss is beaten: the voices fall away to nothing. */
+  bossDown() { for (const f of [330, 262, 220, 165]) tone('sawtooth', f, f / 3, 2.4, 0.045); tone('sine', 82, 40, 2.6, 0.2); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };
