@@ -99,8 +99,10 @@ export default {
       },
       {
         length: 9.4, rook: 'hidden',
-        camera: { pos: [0.4, 1.5, -15], look: [0, 1.2, -24], fov: 42 },
-        aim: [0, 1.1, -23],
+        // Through the open door of the hall: the seats, the still shapes, a red scarf in the front row.
+        camera: { pos: [0.5, 1.5, -20.2], look: [0.75, 1.05, -31], fov: 38 },
+        moveTo: { pos: [0.45, 1.42, -22.2], look: [0.9, 1.05, -31], fov: 32 },
+        aim: [0.6, 1.1, -24],
         lines: [
           { at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' },
           { at: 6.4, who: 'Kai', text: 'Okay.', for: 2.6 },
