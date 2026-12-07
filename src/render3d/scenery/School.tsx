@@ -1,10 +1,12 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Quality } from '../../game/store';
+import { inMenus, useGame, type Quality } from '../../game/store';
 import { box, Instances, signTexture, useSurface, worldUv } from '../kit';
 import { seeded, stage } from '../shared';
+import { Hall as FightHall } from './Hall';
+import { live } from '../../story/live';
 
 /*
  * Level 5: inside Harrow Creek School, the long hallway from the front doors to the hall, with the power out.
@@ -12,6 +14,8 @@ import { seeded, stage } from '../shared';
  * Rook stands with the front doors behind; the hall's double doors are at the far end, where the singing is.
  * Built from boxes merged by material, like the town, so the whole hallway is a handful of draw calls.
  * There is almost no light: the flashlight (World.tsx) does the work.
+ * The hall behind the far doors is where the Choir fight happens (Hall.tsx): when the boss appears, Rook has gone through
+ * the doors, and the hall is shown in place of the hallway.
  */
 
 const WALL = 10.6;         // the side walls; the zombies' field stays inside ±9
@@ -20,7 +24,6 @@ const FAR = -24;           // the wall with the hall doors
 const FRONT = 8.5;         // the wall with the front doors, behind Rook
 const DOOR_HALF = 1.8;     // half the width of the hall's doorway
 const DOOR_TOP = 2.92;     // and its height
-const HALL_DEPTH = 9.5;    // how deep the hall is, behind its doors
 
 type Part = 'wall' | 'trim' | 'metal' | 'wood' | 'glass';
 
@@ -219,80 +222,16 @@ function ExitSigns() {
 }
 
 /**
- * The hall, seen through its open door: rows of seats in the dark, still shapes sitting in them, and a
- * stage light left on at the far end, on a battery. Everything here is flat-lit and dim, so nothing in it
- * draws the eye in play; in the closing scene, a red scarf in the front row. Mom stayed in her seat.
+ * Beyond the hall's open door: dark, with the stage light's glow far off. The hall itself is a place of its own
+ * (Hall.tsx), shown once Rook goes through: in the Choir fight, and in closing-scene shots set there.
  */
-const hue = new THREE.Color();
-
-function useHall() {
-  return useMemo(() => {
-    const solid: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
-    const at = new THREE.Matrix4(), r = seeded(57), back = FAR - 0.2 - HALL_DEPTH, mid = FAR - 0.2 - HALL_DEPTH / 2;
-    const head = (x: number, y: number, z: number, radius: number, color: string) => {
-      const g = new THREE.SphereGeometry(radius, 10, 8).translate(x, y, z);
-      hue.set(color);
-      const c = new Float32Array(g.attributes.position!.count * 3);
-      for (let i = 0; i < c.length; i += 3) hue.toArray(c, i);
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      solid.push(g);
-    };
-    // The room: floor, walls and ceiling in the stage light's warm dark.
-    box(solid, at, '#24160d', 14, 0.05, HALL_DEPTH, 0, 0, mid);
-    for (const s of [-1, 1]) box(solid, at, '#1a100a', 0.2, 5, HALL_DEPTH, s * 7, 2.5, mid);
-    box(solid, at, '#0d0806', 14, 0.2, HALL_DEPTH, 0, 5, mid);
-    // The stage: a low platform, lit from above, against the curtain at the back.
-    box(glow, at, '#7a3e1a', 12, 0.8, 0.05, 0, 0.4, back + 1.6);
-    box(solid, at, '#3a2010', 12, 0.05, 1.6, 0, 0.8, back + 0.8);
-    box(glow, at, '#c8762e', 12, 4.2, 0.05, 0, 2.9, back + 0.05);
-    for (let x = -5.6; x <= 5.6; x += 0.7) box(glow, at, '#8a4a20', 0.12, 4.2, 0.08, x, 2.9, back + 0.12);   // curtain folds
-    // The microphones, where the choir stood.
-    for (const x of [-1.6, -0.5, 0.6, 1.7]) box(solid, at, '#0a0605', 0.03, 1.5, 0.03, x, 1.55, back + 0.9);
-    // Rows of seats, the aisle down the middle. The front row is nearest the stage.
-    const rows = 5, front = rows - 1;
-    for (let row = 0; row < rows; row++) {
-      const z = FAR - 2.2 - row * 1.15;
-      for (let x = -5.2; x <= 5.2; x += 0.62) {
-        if (Math.abs(x) < 0.6) continue;
-        box(solid, at, '#120b07', 0.46, 0.05, 0.42, x, 0.46, z);
-        box(solid, at, '#120b07', 0.46, 0.5, 0.05, x, 0.72, z + 0.2);
-        // The still shapes: people sitting, some slumped. Only outlines against the light.
-        const mom = row === front && Math.abs(x - 0.94) < 0.1;
-        if (!mom && r() > 0.42) continue;
-        const slump = mom ? 0.04 : (r() - 0.5) * 0.3;
-        box(solid, at, '#080504', 0.38, 0.52, 0.24, x, 0.95, z + 0.02, 0, slump * 0.5);
-        head(x + slump * 0.4, 1.33 - Math.abs(slump) * 0.15, z - 0.02, 0.11, '#080504');
-        if (mom) {
-          // Her red scarf, round her neck, one end hanging down the back of the seat.
-          const scarf = new THREE.TorusGeometry(0.1, 0.04, 6, 14).rotateX(Math.PI / 2).translate(x, 1.19, z + 0.01);
-          hue.set('#b8261c');
-          const c = new Float32Array(scarf.attributes.position!.count * 3);
-          for (let i = 0; i < c.length; i += 3) hue.toArray(c, i);
-          scarf.setAttribute('color', new THREE.BufferAttribute(c, 3));
-          solid.push(scarf);
-          box(solid, at, '#b8261c', 0.09, 0.42, 0.03, x + 0.04, 0.98, z + 0.25, 0.08, 0.06);
-          box(solid, at, '#b8261c', 0.08, 0.3, 0.03, x - 0.05, 1.03, z + 0.24, 0.05, -0.05);
-        }
-      }
-    }
-    return { solid: mergeGeometries(solid)!, glow: mergeGeometries(glow)! };
-  }, []);
-}
-
-function Hall() {
-  const { solid, glow } = useHall();
-  const light = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), []);
+function Doorway() {
+  const material = useMemo(() => new THREE.MeshBasicMaterial({ color: '#000', toneMapped: false }), []);
   useFrame(() => {
-    // The battery light breathes a little: the only thing in the hall that moves.
-    const k = 0.72 + Math.sin(stage.time * 1.3) * 0.08 + Math.sin(stage.time * 7.1) * 0.03;
-    light.color.setScalar(k);
+    const k = 0.22 + Math.sin(stage.time * 1.3) * 0.03;
+    material.color.setRGB(k * 1.2, k * 0.6, k * 0.3);
   });
-  return (
-    <>
-      <mesh geometry={solid}><meshBasicMaterial vertexColors /></mesh>
-      <mesh geometry={glow} material={light} />
-    </>
-  );
+  return <mesh position={[0, DOOR_TOP / 2, FAR - 0.35]} material={material}><planeGeometry args={[DOOR_HALF * 2, DOOR_TOP]} /></mesh>;
 }
 
 /** The yard through the front doors' glass, behind Rook: a moonlit sky, the gates, the trees. Painted here. */
@@ -370,7 +309,31 @@ function Programs({ count }: { count: number }) {
   return <Instances geometry={shape} matrices={matrices}><meshStandardMaterial color="#e6dfcc" roughness={0.9} /></Instances>;
 }
 
+/** True once Rook has gone through the far doors: the game's boss is up, or a story shot is set in the hall. */
+export function inHall(): boolean {
+  const { engine, phase } = useGame.getState();
+  if (phase === 'scene') return live.room === 'boss';
+  return !!engine.boss && !inMenus(phase);
+}
+
 export function School({ quality }: { quality: Quality }) {
+  const hallway = useRef<THREE.Group>(null), hall = useRef<THREE.Group>(null);
+  useFrame(() => {
+    // Both are drawn while the game loads, so every material is ready before the fight.
+    if (!useGame.getState().ready) return;
+    const there = inHall();
+    hallway.current!.visible = !there;
+    hall.current!.visible = there;
+  });
+  return (
+    <>
+      <group ref={hallway}><Hallway quality={quality} /></group>
+      <group ref={hall}><FightHall quality={quality} /></group>
+    </>
+  );
+}
+
+function Hallway({ quality }: { quality: Quality }) {
   const parts = useHallway(), floor = useFloor(), board = useBoard();
   const plaster = useSurface('dirty_concrete', 0.35, 0.35), metal = useSurface('painted_metal_shutter', 0.9, 0.9), wood = useSurface('weathered_planks', 0.6, 0.6);
   return (
@@ -389,7 +352,7 @@ export function School({ quality }: { quality: Quality }) {
       <Plaque lines={HALL} at={[0, 3.45, FAR + 0.14]} size={[1.6, 0.5]} background="#2a2420" glow={0.05} />
       <Plaque lines={BOOTH} at={[-WALL + 0.02, 2.75, BOOTH_Z]} turn={Math.PI / 2} size={[1.4, 0.42]} background="#2a2420" glow={0.06} />
       <ExitSigns />
-      <Hall />
+      <Doorway />
       <FrontGlass />
       <CeilingLights />
       <Programs count={quality === 'low' ? 40 : 90} />

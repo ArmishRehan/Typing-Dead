@@ -20,6 +20,7 @@ export interface Actor {
   /**
    * survivor: one of the living, who never heard the broadcast. Shown with a green tag and a lantern.
    * mom: Kai's mother, turned: a walker in her red scarf. theo: Kai's little brother in his tree costume, hands over his ears.
+   * Mom is only ever seen in the hall at the school (level 5), in the front row.
    */
   kind?: 'walker' | 'runner' | 'brute' | 'survivor' | 'mom' | 'theo';
   /** -1 is the left edge of the field, 1 the right. */
@@ -57,6 +58,8 @@ export interface Shot {
   aim?: Point;
   /** The place's own lights come on (the gas station's canopy). */
   lights?: boolean;
+  /** boss: the shot is set in the room where the level's boss is fought (the school hall), in the field's own coordinates. */
+  room?: 'boss';
   infected?: readonly Actor[];
   shoot?: readonly Shoot[];
   lines?: readonly Line[];
@@ -81,8 +84,11 @@ export interface Scene {
  * When Kai speaks during a level. start: the first wave of a fresh start. checkpoint: the first checkpoint reached.
  * last-wave: the final wave of a wave level. wave: the start of that wave. secondsLeft: a hold level's clock passes it.
  * page: that journal page has just been put out on the field.
+ * boss: the level's boss appears (also when the game comes back to it from a checkpoint). bossPhase: that phase of the
+ * fight starts. last-phase: the boss's last phase starts.
  */
-export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | { wave: number } | { secondsLeft: number } | { page: string };
+export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase'
+  | { wave: number } | { secondsLeft: number } | { page: string } | { bossPhase: number };
 export interface RadioLine { when: RadioWhen; text: string; /** Default Kai. */ who?: string }
 
 /** A journal page, lying on the field in one wave of the level. Typing its word picks it up. */

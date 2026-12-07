@@ -4,7 +4,8 @@ export default {
   level: 'the-school',
 
   // Rook comes in through the school gates, where level 4 ended, and the singing grows louder.
-  // Kai mentions Mom's red scarf; a figure in a red scarf stands far down the hallway, and nobody says so.
+  // Kai mentions Mom's red scarf: only a setup. The shapes down the hallway are strangers; Mom is seen only in the hall,
+  // in the front row during the Choir fight, where nobody names her and only the beam shows the scarf.
   before: {
     id: 'school-before',
     title: 'The hallway',
@@ -29,7 +30,7 @@ export default {
         length: 9,
         aim: [1.8, 1.3, -14],
         infected: [
-          { word: 'quiet', lane: -0.55, p: 0.22 }, { word: 'listening', kind: 'mom', lane: 0.2, p: 0.1 },
+          { word: 'quiet', lane: -0.55, p: 0.22 }, { word: 'curtain', lane: 0.2, p: 0.1 },
           { word: 'seats', lane: 0.68, p: 0.14 },
         ],
         sounds: [{ at: 0.5, play: 'choir', for: 20 }],
@@ -99,10 +100,11 @@ export default {
       },
       {
         length: 9.4, rook: 'hidden',
-        // Through the open door of the hall: the seats, the still shapes, a red scarf in the front row.
-        camera: { pos: [0.5, 1.5, -20.2], look: [0.75, 1.05, -31], fov: 38 },
-        moveTo: { pos: [0.45, 1.42, -22.2], look: [0.9, 1.05, -31], fov: 32 },
-        aim: [0.6, 1.1, -24],
+        // In the hall where the Choir sang: the seats, the still shapes, a red scarf in the front row, where Mom sat.
+        room: 'boss',
+        camera: { pos: [1.2, 1.7, -8], look: [3.6, 1, -16.5], fov: 34 },
+        moveTo: { pos: [2.2, 1.6, -10.5], look: [3.7, 1, -16.5], fov: 30 },
+        aim: [3.7, 1, -16.3],
         lines: [
           { at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' },
           { at: 6.4, who: 'Kai', text: 'Okay.', for: 2.6 },
@@ -139,6 +141,10 @@ export default {
     { when: 'checkpoint', text: "You're halfway down. The singing's louder. Theo's in there somewhere." },
     { when: { page: 'school-cast' }, text: 'Something fell off the stage door. Sweep for it.' },
     { when: 'last-wave', text: "The hall doors are opening. Rook, they're all coming out." },
+    { when: 'boss', text: "That's Ms Rowe on the stage, with the parents from the choir. They're still singing." },
+    { when: 'boss', text: 'Keep the light on them and type what they sing, word by word. Watch the seats.' },
+    { when: { bossPhase: 2 }, text: "That's the song from Theo's play." },
+    { when: 'last-phase', text: "They're singing the broadcast now. Rook, make them stop." },
   ],
 
   journal: [

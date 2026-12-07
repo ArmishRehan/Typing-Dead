@@ -34,7 +34,11 @@ export function Radio() {
         if (engine.totalWaves && e.wave === engine.totalWaves) fire(w => w === 'last-wave');
         const out = new Set(engine.zombies.map(z => z.tag).filter(Boolean));
         fire(w => typeof w === 'object' && 'page' in w && out.has(w.page));
-      } else if (e.type === 'checkpoint') fire(w => w === 'checkpoint');
+      } else if (e.type === 'boss') {
+        if (e.first) fire(w => w === 'boss');
+        fire(w => typeof w === 'object' && 'bossPhase' in w && w.bossPhase === e.phase);
+        if (e.phase === engine.plan.boss?.phases.length) fire(w => w === 'last-phase');
+      } else if (e.type === 'checkpoint') { if (!engine.boss) fire(w => w === 'checkpoint'); }
       else if (e.type === 'page') {
         const page = PAGES.find(p => p.id === e.id);
         if (!page) return;

@@ -16,11 +16,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // The last file is a living person: the hunter's body, unturned, which survivors wear in their own colours.
 const FILES = [...[1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`), '/models/hunter.glb'];
 const LIVING = 5;
-/** Story scenes only, made from the files above: Kai's mother (the woman's body, with her red scarf) and Theo. */
+/**
+ * Made from the files above: Kai's mother (the woman's body, with her red scarf) and Theo. Theo is only in story scenes;
+ * Mom also joins the Choir fight from the front row. She is shown gently: no blood when she falls, and she is soon gone.
+ */
 const MOM = 6, THEO = 7;
 const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING };
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
-const STYLE: Record<Exclude<KindName, 'barrel' | 'page'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
+const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
@@ -136,8 +139,8 @@ const hoodShape = (() => {
   return mergeGeometries([crown.toNonIndexed(), band.toNonIndexed()])!;
 })();
 const FALL_TIME = 0.75;
-/** Seconds a body stays before it sinks into the mud. */
-const BODY_TIME = 4;
+/** Seconds a body stays before it sinks into the mud. Mom's goes sooner. */
+const BODY_TIME = 4, GENTLE_TIME = 1.6;
 /** Every bone the code below bends. */
 const POSED = ['L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Hand', 'R_Hand', 'Head', 'Spine1', 'L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'];
 
@@ -188,6 +191,8 @@ export interface Body {
   /** The hood's turn and place relative to the head bone, measured once from the model's own pose. */
   hoodFix: THREE.Quaternion;
   hoodAt: THREE.Vector3;
+  /** Falls without blood: Mom, and the infected who go still when a boss is beaten. */
+  gentle: boolean;
 }
 
 /** Read by the word tags. */
@@ -301,7 +306,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
-    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt };
+    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false };
   }
   function take(z: Zombie): Body {
     const style = STYLE[z.kind.name as keyof typeof STYLE];
@@ -310,7 +315,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     const b = at >= 0 ? pool.current.splice(at, 1)[0]! : make(type);
     if (at >= 0) applyMaterials(b.root, useGame.getState().quality === 'low');
     const walk = style.walks[z.id % style.walks.length]!;
-    b.zombie = z; b.mode = 'walk'; b.t = 0; b.pooled = false; b.owed = 0;
+    b.zombie = z; b.mode = 'walk'; b.t = 0; b.pooled = false; b.owed = 0; b.gentle = type === MOM;
     b.scale = style.scale * rand(0.95, 1.05);
     b.phase = rand(0, 6); b.side = Math.random() < 0.5 ? -1 : 1; b.forwardFall = Math.random() < 0.35;
     b.walkSpeed = (z.speed * (END_Z - START_Z)) / walk.pace / b.scale;
@@ -366,12 +371,18 @@ export function Zombies({ engine }: { engine: GameEngine }) {
 
   useEffect(() => {
     const stop = engine.on(e => {
-      if (e.type === 'kill') {
+      if (e.type === 'boss' && e.first) {
+        // Rook has gone through into the hall: what lay in the hallway stays there.
+        for (const b of dead.current) release(b);
+        dead.current = [];
+        blood.clear();
+      } else if (e.type === 'kill') {
         const b = bodies.get(e.bullet.zombie.id);
         if (!b) return;
+        if (e.bullet.quiet) b.gentle = true;
         chestOf(b, v);
-        blood.burst(v, 1);
-        if (useGame.getState().blood) b.wound = blood.wound(b.bones.Spine2!);
+        if (!b.gentle) blood.burst(v, 1);
+        if (useGame.getState().blood && !b.gentle) b.wound = blood.wound(b.bones.Spine2!);
         if (b.lantern) {
           // A survivor drops the lantern, and it goes out.
           light(b, false);
@@ -420,7 +431,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     const target = engine.target, cheap = useGame.getState().quality === 'low';
     tick.current++;
     for (const z of engine.zombies) {
-      if (z.kind.still) continue;   // drawn by Barrels and Pages
+      if (z.kind.still || z.kind.boss) continue;   // drawn by Barrels, Pages and Boss
       const b = bodies.get(z.id) ?? take(z);
       const pz = START_Z + (END_Z - START_Z) * z.p;
       let x = zombieX(z.lane, pz), turn = 0;
@@ -458,7 +469,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
         continue;
       }
       const tooMany = dead.current.length - i > keep;
-      if (b.mode === 'rest' && (b.t > BODY_TIME || tooMany)) { b.mode = 'sink'; freeze(b, false); }
+      if (b.mode === 'rest' && (b.t > (b.gentle ? GENTLE_TIME : BODY_TIME) || tooMany)) { b.mode = 'sink'; freeze(b, false); }
       if (b.mode === 'sink') b.root.position.y -= dt * 0.8;
       if (b.root.position.y < -0.6) { dead.current.splice(i, 1); release(b); }
     }
@@ -542,7 +553,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     b.root.rotation.x = k * 0.22;
     if (b.t > 0.45) {
       chestOf(b, v);
-      blood.burst(v, 0.6);
+      if (!b.gentle) blood.burst(v, 0.6);
       b.mode = 'fall'; b.t = 0; b.forwardFall = false;
     }
   }
@@ -574,6 +585,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     }
     if (k >= 1 && !b.pooled) {
       b.pooled = true;
+      if (b.gentle) return;
       v.set(b.root.position.x, 0, b.root.position.z + dir * 1.25);
       blood.pool(v);
     }

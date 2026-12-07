@@ -127,8 +127,14 @@ Part 2 (first half) built on 2026-12-06: **Level 5, The School**, without its bo
 school (lockers, classrooms, the projection booth, the hall doors at the far end), and **the flashlight**: words can be read
 only inside Rook's beam, which follows the word being typed and is swept with the mouse, a finger or the arrow keys; the
 lantern always shows the last stretch before the fence. Its story: a scene before and after (Theo alive in the booth, Mom
-gone), Kai's radio lines and two journal pages. Next: **the Choir**, the first boss, as a general boss system the
-Announcer can reuse in level 10, with boss health in the HUD and checkpoints during the fight.
+gone), Kai's radio lines and two journal pages.
+Part 3 built on 2026-12-07: **the Choir**, level 5's boss, and **a boss system** any level can use from its level file (the
+Announcer in level 10 needs only its content and its look). A boss has phases; each shows a phrase of several words, typed
+one word at a time with the usual word and streak rules, while more infected keep coming. Its health shows in the HUD, every
+phase is a checkpoint (kept in saves and save codes; old saves still load), and a new star rule rewards beating it without
+losing any fence. The fight is in the school hall: Ms Rowe and the parent choir on the stage, singing *please stay seated*,
+the song from the play, then the broadcast itself. Mom is seen only there, in the front row, by her red scarf in the beam.
+Next: **Level 6, The Hospital**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

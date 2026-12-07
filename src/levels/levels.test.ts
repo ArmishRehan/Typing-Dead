@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GameEngine } from '../engine/engine';
+import { GameEngine, phraseWords } from '../engine/engine';
+import { WORDS } from '../engine/words';
 import { BEAM } from '../engine/flashlight';
 import type { Plan, Zombie } from '../engine/types';
 import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned, UPCOMING } from './index';
@@ -53,6 +54,27 @@ describe('level files', () => {
   });
 });
 
+describe('bosses', () => {
+  const bossy = LEVELS.filter(l => l.boss);
+  it('Level 5 ends with the Choir', () => {
+    expect(bossy.map(l => [l.id, l.boss!.name])).toContainEqual(['the-school', 'The Choir']);
+  });
+  it.each(bossy.map(l => [l.title, l] as const))('%s: its phrases can always be typed', (_, level) => {
+    const pools = Object.values(WORDS).flat();
+    for (const phase of level.boss!.phases) {
+      expect(phase.phrase, phase.phrase).toMatch(/^[a-z]+( [a-z]+)+$/);   // several words
+      expect(phase.adds.most).toBeGreaterThan(0);
+      // No word of a phrase starts another word the game might put beside it, or the other way round.
+      for (const w of phraseWords(phase)) for (const other of pools) {
+        expect(w.startsWith(other) || other.startsWith(w), `${w} and ${other}`).toBe(false);
+      }
+    }
+  });
+  it('give the boss star only where there is a boss', () => {
+    for (const l of LEVELS) if (l.stars.some(r => r.type === 'boss')) expect(l.boss, l.title).toBeDefined();
+  });
+});
+
 describe('map', () => {
   it('unlocks each level when the one before is cleared', () => {
     const [a, b, c] = LEVELS;
@@ -64,14 +86,14 @@ describe('map', () => {
   });
   it('gives stars only for a cleared level', () => {
     const level = LEVELS[0]!;
-    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99, survivorsShot: 0 };
+    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99, survivorsShot: 0, bossLost: 0 };
     expect(starsEarned(level, great)).toEqual([true, true, true]);
     expect(starsEarned(level, { ...great, won: false })).toEqual([false, false, false]);
     expect(starsEarned(level, { ...great, accuracy: 50 }).filter(Boolean).length).toBe(2);
   });
   it('gives the survivors star only when none was shot', () => {
     const level = { ...LEVELS[0]!, stars: [{ type: 'clear' }, { type: 'spared' }, { type: 'fence', min: 3 }] } as const;
-    const run = { won: true, accuracy: 90, lives: 4, streak: 5, blastKills: 0, survivorsShot: 0 };
+    const run = { won: true, accuracy: 90, lives: 4, streak: 5, blastKills: 0, survivorsShot: 0, bossLost: 0 };
     expect(starsEarned(level, run)).toEqual([true, true, true]);
     expect(starsEarned(level, { ...run, survivorsShot: 1 })).toEqual([true, false, true]);
   });

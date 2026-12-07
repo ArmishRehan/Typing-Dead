@@ -16,6 +16,7 @@ const LOOKS: Record<KindName, Look> = {
   survivor: { size: 0.95, skin: '#e0b48e', cloth: '#3f7aa6' },
   mom: { size: 0.95, skin: '#8fa864', cloth: '#b3261e' },
   theo: { size: 0.6, skin: '#e0b48e', cloth: '#4f8a3c' },
+  boss: { size: 1.1, skin: '#8fa864', cloth: '#5a1a22' },
 };
 
 interface View {
@@ -100,7 +101,8 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     views = engine.zombies.map(z => {
       seen.add(z.id);
       const v = ensureView(z);
-      v.p = z.p; v.doomed = z.doomed;
+      // A boss says its phrase a word at a time, and has nothing to type between phases.
+      v.p = z.p; v.doomed = z.doomed || (!!z.kind.boss && engine.bossResting); v.word = z.word;
       place(v);
       return v;
     });
@@ -240,6 +242,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
   }
 
   function drawZombie(z: View, time: number) {
+    if (z.z.kind.boss) { drawChoir(z, time); return; }
     if (z.z.kind.blast) { drawBarrel(z); return; }
     if (z.z.kind.pickup) { drawPage(z, time); return; }
     if (z.z.kind.survivor) { drawSurvivor(z, time); return; }
@@ -274,6 +277,27 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     ctx.beginPath(); ctx.arc(-6, -90, 2, 0, 7); ctx.arc(7, -89, 1.8, 0, 7); ctx.fill();
     ctx.strokeStyle = '#2a2018'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(-9, -103); ctx.lineTo(-12, -108); ctx.moveTo(0, -105); ctx.lineTo(1, -111); ctx.moveTo(8, -103); ctx.lineTo(12, -107); ctx.stroke();
+    ctx.restore();
+  }
+
+  /** A boss, drawn as the Choir: a row of robed singers on a stage, swaying together. */
+  function drawChoir(z: View, time: number) {
+    const k = z.look, sway = Math.sin(time * 2.1) * 0.05;
+    ctx.save();
+    ctx.translate(z.x, z.y);
+    ctx.scale(z.s, z.s);
+    ctx.fillStyle = '#3a2416';
+    ctx.fillRect(-150, -6, 300, 12);
+    for (let i = -3; i <= 3; i++) {
+      ctx.save();
+      ctx.translate(i * 40, 0);
+      ctx.rotate(sway);
+      ctx.fillStyle = i === 0 ? '#16141a' : k.cloth;
+      ctx.fillRect(-14, -70, 28, 70);
+      ctx.fillStyle = k.skin;
+      ctx.beginPath(); ctx.ellipse(0, -84, 13, 15, 0, 0, 7); ctx.fill();
+      ctx.restore();
+    }
     ctx.restore();
   }
 

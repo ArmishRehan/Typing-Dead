@@ -1,6 +1,9 @@
 export type ModeName = 'easy' | 'normal' | 'hard';
-/** mom and theo appear only in story scenes: Kai's mother among the infected, and Kai's little brother. */
-export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo';
+/**
+ * mom: Kai's mother, turned, in her red scarf: in story scenes, and in the Choir fight, where she joins from the front row.
+ * theo: Kai's little brother, only in story scenes. boss: the boss of a level (see BossSpec).
+ */
+export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
 export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
 
 export interface Mode { cross: number; gap: number; score: number }
@@ -14,12 +17,15 @@ export interface Kind {
   pickup?: boolean;
   /** An uninfected townsperson running for the fence. Shooting one costs the fence; one who reaches it is safe. */
   survivor?: boolean;
+  /** The level's boss: never moves, says one word of its phrase at a time, and is never removed by a shot. */
+  boss?: boolean;
 }
 
 export interface Zombie {
   readonly id: number;
   readonly kind: Kind;
-  readonly word: string;
+  /** What it says. Only a boss changes it: to the next word of its phrase. */
+  word: string;
   /** -1 (left) to 1 (right). */
   readonly lane: number;
   /** Progress to the fence per second. */
@@ -30,9 +36,12 @@ export interface Zombie {
   doomed: boolean;
   /** Which journal page this is, for pages. */
   readonly tag?: string;
+  /** Seconds it stands where it was put before it comes on (infected who join a boss fight). */
+  wait?: number;
 }
 
-export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number }
+/** quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood. */
+export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number; readonly quiet?: boolean }
 
 /** One wave of a level. */
 export interface WaveSpec {
@@ -57,6 +66,35 @@ export type Objective =
   /** Survive until the clock runs out, then clear the field. Waves repeat, faster each time. */
   | { type: 'hold'; seconds: number; label: string };
 
+/**
+ * A boss, fought after the level's last wave (or when the clock runs out). It stands still and says a phrase,
+ * one phase at a time. Each word of the phrase is typed like any other word: it scores, keeps the streak going and
+ * a wrong key only breaks the streak. Every word typed takes some of its health; the last word of the last phase beats
+ * it, and every infected still on the field goes still with it. Each phase starts with a checkpoint.
+ */
+export interface BossSpec {
+  /** Shown over its health in the HUD: "The Choir". */
+  name: string;
+  /** How it is drawn (src/render3d/Boss.tsx). */
+  look: 'choir';
+  /** Where it stands: lane -1 to 1, and 0 (the far end of the field) or less, further back. Default 0 and 0. */
+  lane?: number;
+  p?: number;
+  phases: readonly BossPhase[];
+}
+
+export interface BossPhase {
+  /** What it says in this phase: lowercase words, one space apart. No word may start another word the game uses. */
+  phrase: string;
+  /** Infected that keep coming during the phase, one every `gap` (times the difficulty's gap), at most `most` at once. */
+  adds: { mix: WaveSpec['mix']; speed?: number; gap?: number; most: number };
+  /** Infected who join when the phase starts, where they are put, and stand there `wait` seconds before they come on. */
+  join?: readonly BossJoin[];
+}
+
+/** An infected who joins a boss fight. word: what it says; one is chosen from the usual words if left out. */
+export interface BossJoin { kind: 'walker' | 'runner' | 'brute' | 'mom'; lane: number; p?: number; wait?: number; word?: string }
+
 /** The game rules a level adds: its waves, its goal and where you can restart. */
 export interface Plan {
   objective: Objective;
@@ -67,6 +105,8 @@ export interface Plan {
   pages?: readonly PagePlacement[];
   /** The power is out: only Rook's flashlight shows the words (see flashlight.ts). */
   dark?: boolean;
+  /** Fought once the waves are done. The level is won when it is beaten. */
+  boss?: BossSpec;
 }
 
 /** A journal page waiting on the field. word: written on it, if free; otherwise one from the page pool. */
@@ -78,6 +118,10 @@ export interface Checkpoint {
   activeTime: number; bestStreak: number; blastKills: number; holdLeft: number;
   /** Survivors shot, and survivors who reached the fence. */
   survivorsShot: number; saved: number;
+  /** The phase of the boss fight to restart from, or 0 before the boss. Saves from before bosses have none. */
+  boss?: number;
+  /** Fence sections lost since the boss fight started. */
+  bossLost?: number;
 }
 
 export type GameEvent =
@@ -94,5 +138,11 @@ export type GameEvent =
   | { type: 'saved'; zombie: Zombie; points: number; mended: boolean }
   /** A survivor's word was typed: Rook fired on one of the living. */
   | { type: 'survivorShot'; zombie: Zombie }
+  /** A phase of the boss fight starts. first: the boss has just appeared (also when resuming from a checkpoint). */
+  | { type: 'boss'; phase: number; first: boolean }
+  /** A phase of the boss fight was won: its whole phrase typed. */
+  | { type: 'bossHurt'; phase: number }
+  /** The boss is beaten. The level is won a moment later. */
+  | { type: 'bossDown' }
   | { type: 'won' }
   | { type: 'over' };

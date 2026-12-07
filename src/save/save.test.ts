@@ -135,7 +135,7 @@ describe('save codes', () => {
 });
 
 describe('star rules and checkpoints', () => {
-  const cp = (wave: number, score: number) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0 });
+  const cp = (wave: number, score: number, boss = 0) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0, boss, bossLost: 0 });
 
   it('adds up rules earned in different games, on different devices', () => {
     const a = sanitize({ progress: { cabin: { stars: 2, best: 100, got: 0b011 } } });
@@ -163,5 +163,42 @@ describe('star rules and checkpoints', () => {
     expect(s.progress.cabin!.checkpoint).toMatchObject({ wave: 2, lives: 5, score: 0 });
     expect(s.progress.road).toEqual({ stars: 1, best: 0 });
     expect(s.progress.fuel).toEqual({ stars: 1, best: 0 });
+  });
+});
+
+describe('checkpoints in a boss fight', () => {
+  const cp = (wave: number, score: number, boss?: number, bossLost?: number) =>
+    ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0, boss, bossLost });
+  const at = (checkpoint: unknown) => sanitize({ progress: { 'the-school': { stars: 0, best: 0, checkpoint } } });
+
+  it('reads a checkpoint from before bosses as one in the waves', () => {
+    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved } = cp(5, 700);
+    const old = { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved };
+    expect(at(old).progress['the-school']!.checkpoint).toEqual({ ...old, boss: 0, bossLost: 0 });
+  });
+
+  it('keeps the later phase of the fight when two devices merge, whatever the order', () => {
+    const waves = at(cp(6, 2000)), phase2 = at(cp(6, 1500, 2, 1)), phase3 = at(cp(6, 1400, 3));
+    expect(merge(waves, phase2).progress['the-school']!.checkpoint).toMatchObject({ boss: 2, bossLost: 1, score: 1500 });
+    expect(merge(phase2, waves).progress['the-school']!.checkpoint!.boss).toBe(2);
+    expect(merge(merge(phase3, waves), phase2).progress['the-school']!.checkpoint!.boss).toBe(3);
+    // A later wave still beats any boss phase of an earlier one (a level whose boss is mid-way, say).
+    expect(merge(at(cp(7, 10)), phase3).progress['the-school']!.checkpoint!.wave).toBe(7);
+    const once = merge(waves, phase2);
+    expect(same(merge(once, phase2), once)).toBe(true);
+  });
+
+  it('cleans damaged boss values', () => {
+    const s = at({ ...cp(6, 10), boss: 1e9, bossLost: -3 });
+    expect(s.progress['the-school']!.checkpoint).toMatchObject({ boss: 99, bossLost: 0 });
+    expect(at({ ...cp(6, 10), boss: 'x', bossLost: 99 }).progress['the-school']!.checkpoint).toMatchObject({ boss: 0, bossLost: 5 });
+  });
+
+  it('travels in a save code', async () => {
+    const save = at(cp(6, 1500, 2, 1));
+    const { encodeSave, decodeSave } = await import('./code');
+    const back = await decodeSave(await encodeSave(save));
+    expect(back.progress['the-school']!.checkpoint).toMatchObject({ wave: 6, boss: 2, bossLost: 1 });
+    expect(same(back, save)).toBe(true);
   });
 });

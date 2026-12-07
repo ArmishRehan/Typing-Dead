@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
-import type { Bullet } from '../engine/types';
+import type { Bullet, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { BEAM } from '../engine/flashlight';
 import { damp, END_Z, stage, zombieX } from './shared';
@@ -10,15 +10,19 @@ import { barrels } from './Barrels';
 import { pages } from './Pages';
 import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
+import { bossSpots } from './Boss';
+import { phraseWords } from '../engine/engine';
 
-interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number }
+interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
 interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
 interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
 
 const v = new THREE.Vector3();
 
-/** Where a zombie's (or barrel's) head or chest is, or null if it is not drawn yet. */
+/** Where a zombie's (or barrel's, page's or boss's) head or chest is, or null if it is not drawn yet. */
 function anchor(id: number, part: 'head' | 'chest', out: THREE.Vector3): THREE.Vector3 | null {
+  const boss = bossSpots.get(id);
+  if (boss) return out.copy(part === 'head' ? boss.head : boss.chest);
   const b = bodies.get(id);
   if (b) return part === 'head' ? headOf(b, out) : chestOf(b, out);
   const barrel = barrels.get(id);
@@ -35,6 +39,9 @@ export class WordLayer {
   private missTime = 0;
   private bannerTime = 0;
   private hurtTime = 0;
+  /** Black over everything for a moment, as Rook goes through into a boss's room. */
+  private fadeTime = 0;
+  private readonly fade: HTMLDivElement;
   private readonly loaded: HTMLDivElement;
   private readonly banner: HTMLDivElement;
   private readonly hurt: HTMLDivElement;
@@ -49,10 +56,16 @@ export class WordLayer {
     this.loaded = this.add('div', '', 'loaded');
     this.banner = this.add('div', '', 'banner');
     this.hurt = this.add('div', '', 'hurt');
+    this.fade = this.add('div', '', 'fade');
     this.stop = engine.on(e => {
       if (e.type === 'miss') this.missTime = 0.25;
       else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
-      else if (e.type === 'checkpoint') this.say('Checkpoint');
+      else if (e.type === 'boss') {
+        const all = engine.plan.boss!.phases.length;
+        if (e.first) this.fadeTime = 1.6;
+        this.say(e.first ? engine.plan.boss!.name : e.phase === all ? 'Last part' : `Part ${e.phase} of ${all}`);
+      }
+      else if (e.type === 'checkpoint') { if (!engine.boss) this.say('Checkpoint'); }
       else if (e.type === 'bite') this.hit();
       else if (e.type === 'saved') {
         // Where the fence is: the body has already turned to leave.
@@ -123,7 +136,10 @@ export class WordLayer {
     const list: Tag[] = [];
     for (const z of engine.zombies) {
       if (z.doomed || !anchor(z.id, 'head', v)) continue;
+      // Between phases a boss says nothing that can be typed.
+      if (z.kind.boss && engine.bossResting) continue;
       live.add(z.id);
+      if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
       if (!t) {
         const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : z.kind.survivor ? 'word survivor' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
@@ -150,8 +166,8 @@ export class WordLayer {
     }
     for (const [id, t] of this.tags) if (!live.has(id)) { t.el.remove(); this.tags.delete(id); }
 
-    // Closest zombies choose first; others take the nearest free spot.
-    list.sort((a, b) => b.p - a.p);
+    // A boss's phrase keeps its place over the boss; then the closest zombies choose, and others take the nearest free spot.
+    list.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || b.p - a.p);
     // Kai's subtitles hold their own space: words move out from under them.
     const boxes: { x: number; y: number; w: number; h: number }[] = story.radio ? [story.radio] : [];
     for (const t of list) {
@@ -191,11 +207,57 @@ export class WordLayer {
     this.missTime = Math.max(0, this.missTime - dt);
     this.bannerTime = Math.max(0, this.bannerTime - dt);
     this.hurtTime = Math.max(0, this.hurtTime - dt * 0.6);
+    this.fadeTime = Math.max(0, this.fadeTime - dt);
+    this.fade.style.opacity = this.fadeTime > 0 ? String(Math.min(1, this.fadeTime / 0.9)) : '';
     const text = typed || (this.missTime > 0 ? '?' : '');
     if (this.loaded.textContent !== text) this.loaded.textContent = text;
     this.loaded.classList.toggle('miss', this.missTime > 0);
     this.banner.classList.toggle('on', this.bannerTime > 0 && useGame.getState().phase === 'playing');
     this.hurt.style.opacity = String(this.hurtTime);
+  }
+
+  /**
+   * A boss's tag: its whole phrase for this phase, the words already typed faded, the one to type now in full
+   * (with what has been typed of it), the rest after it. Rebuilt only when that changes.
+   */
+  private bossTag(z: Zombie, typed: string, W: number, H: number, camera: THREE.Camera): Tag {
+    const { engine } = this;
+    let t = this.tags.get(z.id);
+    if (!t) {
+      const el = this.add('div', 'word boss');
+      el.setAttribute('aria-label', `${engine.plan.boss!.name} sings`);
+      t = { el, done: el, rest: document.createTextNode(''), word: '', w: 0, h: 0, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p, boss: true };
+      this.tags.set(z.id, t);
+    }
+    const key = `${engine.bossPhase}.${engine.bossWord}.${typed}`;
+    if (t.shown !== key) {
+      t.shown = key;
+      const words = phraseWords(engine.plan.boss!.phases[engine.bossPhase - 1]!);
+      t.el.replaceChildren(...words.flatMap((w, i) => {
+        const span = document.createElement('span');
+        if (i < engine.bossWord) { span.className = 'said'; span.textContent = w; }
+        else if (i === engine.bossWord) {
+          span.className = 'now';
+          const done = document.createElement('i');
+          done.textContent = typed;
+          span.append(done, w.slice(typed.length));
+        } else span.textContent = w;
+        return i ? [' ', span] : [span];
+      }));
+      t.w = t.el.offsetWidth; t.h = t.el.offsetHeight;
+    }
+    t.el.classList.toggle('locked', !!typed);
+    const seen = engine.seen(z);
+    if (Math.abs(seen - t.seen) > 0.02 || (seen === 1 && t.seen !== 1)) {
+      t.seen = seen;
+      t.el.style.opacity = seen === 1 ? '' : (0.3 + 0.7 * (seen - BEAM.faint) / (1 - BEAM.faint)).toFixed(2);
+      t.el.classList.toggle('unlit', seen < BEAM.readable);
+    }
+    this.project(v, camera, W, H);
+    t.baseX = Math.min(Math.max(v.x - t.w / 2, 4), Math.max(4, W - t.w - 4));
+    t.baseY = Math.min(Math.max(v.y - t.h, 2), H - t.h - 2);
+    t.p = z.p;
+    return t;
   }
 
   destroy(): void {
