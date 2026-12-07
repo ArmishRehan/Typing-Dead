@@ -12,11 +12,28 @@ export function wakeAudio(): void {
 }
 export function setMuted(value: boolean): void { muted = value; }
 
+let bus: AudioNode | null = null;
+/**
+ * Every sound goes out through one limiter: a boss's choir, its echo, the shots and the background all at once are
+ * turned down together for a moment instead of going past full scale, which is what makes sound crackle and distort.
+ */
+function master(ctx: AudioContext): AudioNode {
+  if (!bus) {
+    const limit = ctx.createDynamicsCompressor();
+    // Only near full scale, so it never pumps or turns the quiet sounds up.
+    limit.threshold.value = -3; limit.knee.value = 2; limit.ratio.value = 20;
+    limit.attack.value = 0.003; limit.release.value = 0.25;
+    limit.connect(ctx.destination);
+    bus = limit;
+  }
+  return bus;
+}
+
 function fade(volume: number, seconds: number): GainNode {
   const g = audio!.createGain(), t = audio!.currentTime;
   g.gain.setValueAtTime(volume, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-  g.connect(audio!.destination);
+  g.connect(master(audio!));
   return g;
 }
 function tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number) {
@@ -50,14 +67,14 @@ function noise(seconds: number, volume: number, lowpass: number) {
 const playing = new Set<{ stop(): void }>();
 
 /** A gain that fades in, holds, fades out and then cleans up after itself. */
-function held(seconds: number, volume: number, sources: AudioScheduledSourceNode[], into: (out: AudioNode) => void) {
-  if (!audio || muted) return;
+function held(seconds: number, volume: number, sources: AudioScheduledSourceNode[], into: (out: AudioNode) => void): { stop(): void } | undefined {
+  if (!audio || muted) return undefined;
   const t = audio.currentTime, g = audio.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.15, seconds / 4));
   g.gain.setValueAtTime(volume, t + Math.max(0.2, seconds - 0.25));
   g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  g.connect(audio.destination);
+  g.connect(master(audio));
   into(g);
   const handle = {
     stop() {
@@ -71,6 +88,7 @@ function held(seconds: number, volume: number, sources: AudioScheduledSourceNode
   for (const s of sources) { s.start(t); s.stop(t + seconds + 0.05); }
   sources[0]?.addEventListener('ended', () => playing.delete(handle));
   playing.add(handle);
+  return handle;
 }
 function looped(): AudioBufferSourceNode {
   const s = audio!.createBufferSource();
@@ -105,6 +123,22 @@ const HYMN = [
 const CHORD = 2.5, VOLUME = 0.42;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 let choirTurn = 0;
+/** The choir singing now: only one ever sings, since two a little out of tune with each other sound broken. */
+let singing: { stop(): void } | undefined;
+
+/**
+ * A singing voice's tone, made once: every harmonic, falling away faster than a sawtooth's, as a throat's do.
+ * Warm, not buzzing, so it is never harsh through the mouth's resonances.
+ */
+let throat: PeriodicWave | null = null;
+function throatOf(ctx: AudioContext): PeriodicWave {
+  if (!throat) {
+    const n = 40, real = new Float32Array(n), imag = new Float32Array(n);
+    for (let k = 1; k < n; k++) imag[k] = 1 / k ** 1.75;
+    throat = ctx.createPeriodicWave(real, imag);
+  }
+  return throat;
+}
 
 /** The echo of a big hall, made once: three seconds of fading noise, different in each ear. */
 let hallEcho: AudioBuffer | null = null;
@@ -139,7 +173,7 @@ export const story = {
     if (!audio || muted) return;
     const ctx = audio, out = ctx.createGain(), timers: number[] = [];
     out.gain.value = 2.4;
-    out.connect(ctx.destination);
+    out.connect(master(ctx));
     for (let t = 0.2; t < seconds - 1.6; t += 1.1 + Math.random() * 1.2) timers.push(window.setTimeout(() => groan(ctx, out), t * 1000));
     const handle = {
       stop() {
@@ -162,6 +196,8 @@ export const story = {
     held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
+  /** Stops the choir, if it is singing: a boss fight paused, between songs, or over. */
+  choirStop() { singing?.stop(); singing = undefined; },
   /**
    * A choir singing a slow hymn in four parts, in a big hall: the school. Each part has two singers, each a little
    * out of tune and with their own vibrato, shaped into an "ah" or "oh" by the mouth, with breath and a long echo.
@@ -185,14 +221,15 @@ export const story = {
     // The singers.
     for (let part = 0; part < 4; part++) for (let s = 0; s < 2; s++) {
       const o = ctx.createOscillator(), g = ctx.createGain(), pan = ctx.createStereoPanner();
-      o.type = 'sawtooth';
-      o.detune.value = (Math.random() * 2 - 1) * 12;
+      o.setPeriodicWave(throatOf(ctx));
+      o.detune.value = (Math.random() * 2 - 1) * 6;
       o.frequency.value = hz(chords[0]!.notes[part]!);
       for (const { at, notes } of chords.slice(1)) o.frequency.setTargetAtTime(hz(notes[part]!), at - 0.05 + Math.random() * 0.12, 0.07);
       g.gain.value = part === 0 ? 0.17 : 0.12;
       pan.pan.value = Math.max(-1, Math.min(1, (part - 1.5) * 0.3 + (s - 0.5) * 0.4));
       o.connect(g).connect(pan).connect(voices);
-      sources.push(o, wobble(o.detune, 4.8 + Math.random() * 1.4, 14 + Math.random() * 8), wobble(o.detune, 0.1 + Math.random() * 0.25, 5));
+      // A gentle vibrato, and a slow drift: a real singer's, not a warble.
+      sources.push(o, wobble(o.detune, 5 + Math.random() * 0.8, 8 + Math.random() * 4), wobble(o.detune, 0.1 + Math.random() * 0.2, 3));
     }
     // Breath under the voices.
     const breath = looped(), air = filter('bandpass', 1500, 0.8), airGain = ctx.createGain();
@@ -201,7 +238,7 @@ export const story = {
     sources.push(breath);
 
     // The mouth: three vowel resonances and the warm body of the voice, gliding between "ah" and "oh".
-    const mouth = ctx.createGain(), [f1, f2, f3] = [filter('bandpass', 730, 6), filter('bandpass', 1090, 8), filter('bandpass', 2440, 12)];
+    const mouth = ctx.createGain(), [f1, f2, f3] = [filter('bandpass', 730, 3.5), filter('bandpass', 1090, 4.5), filter('bandpass', 2440, 6)];
     for (const [f, level] of [[f1, 1], [f2, 0.5], [f3, 0.18], [filter('lowpass', 500, 0.5), 0.4]] as const) {
       const g = ctx.createGain();
       g.gain.value = level;
@@ -217,7 +254,8 @@ export const story = {
     echo.buffer = hallOf(ctx);
     wet.gain.value = 0.8; dry.gain.value = 0.5;
     mouth.connect(soft);
-    held(seconds, VOLUME, sources, out => { soft.connect(dry).connect(out); soft.connect(echo).connect(wet).connect(out); });
+    singing?.stop();
+    singing = held(seconds, VOLUME, sources, out => { soft.connect(dry).connect(out); soft.connect(echo).connect(wet).connect(out); });
   },
 };
 
@@ -301,7 +339,7 @@ export const ambience = {
     const ctx = audio, t = ctx.currentTime, out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, t);
     out.gain.exponentialRampToValueAtTime(1, t + 3);
-    out.connect(ctx.destination);
+    out.connect(master(ctx));
 
     const d1 = ctx.createOscillator(), d2 = ctx.createOscillator(), low = filter('lowpass', 200), drone = ctx.createGain();
     d1.frequency.value = 55; d2.type = 'triangle'; d2.frequency.value = 55.6;

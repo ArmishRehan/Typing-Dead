@@ -25,6 +25,8 @@ export const CONFIG = {
   bossBreak: 5,
   bossDoor: 1.2,
   bossOutro: 2.8,
+  /** Seconds the start card counts down at the start of a level, or of a boss fight after its scene. */
+  getReady: 3,
 } as const;
 
 /** cross: seconds a walker takes to reach the fence. gap: seconds between spawns. */

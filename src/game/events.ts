@@ -5,17 +5,16 @@ import { useGame } from './store';
 
 /** Sound, vibration and HUD reactions shared by the 3D and flat versions. */
 export function connectEvents(engine: GameEngine): () => void {
-  // While a boss is up, its singing goes round once every ten seconds, so it soon stops when the game pauses or ends.
-  // Each round ends as the next begins: two never play over each other, which would clip.
-  let chant = 0;
-  const sing = () => {
-    clearTimeout(chant);
-    chant = window.setTimeout(sing, 10_000);
-    if (engine.boss && !engine.bossDown && !engine.over && useGame.getState().phase === 'playing') story.choir(10);
-  };
-  chant = window.setTimeout(sing, 10_000);
+  // While a boss is up and singing, its song goes on as one long hymn, never cut into pieces: it stops when the game
+  // pauses, between songs (the boss rests) and when the boss is beaten, and starts again after.
+  let chanting = false;
+  const chant = window.setInterval(() => {
+    const want = !!engine.boss && !engine.bossDown && !engine.over && !engine.bossResting && useGame.getState().phase === 'playing';
+    if (want && !chanting) story.choir(600);
+    if (!want && chanting) story.choirStop();
+    chanting = want;
+  }, 250);
   const stop = engine.on(e => {
-    if (e.type === 'boss' && e.first) sing();
     // At the boss's door the level's boss scene plays: always on the way from the waves, and coming back from a
     // checkpoint only if it has never been seen. The game waits at the door meanwhile.
     if (e.type === 'bossAhead') {
@@ -38,5 +37,5 @@ export function connectEvents(engine: GameEngine): () => void {
     if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
     if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossDown') useGame.getState().syncHud();
   });
-  return () => { clearTimeout(chant); stop(); };
+  return () => { clearInterval(chant); if (chanting) story.choirStop(); stop(); };
 }

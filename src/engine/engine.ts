@@ -72,6 +72,8 @@ export class GameEngine {
   bossLost = 0;
   /** The boss is beaten: the level is won once the moment has passed. */
   bossDown = false;
+  /** Seconds left before play begins, while the start card shows what comes next: nothing moves and typing waits. */
+  startIn = 0;
 
   private toSpawn = 0;
   /** Survivors still to run in this wave. */
@@ -150,7 +152,7 @@ export class GameEngine {
   /* ----- typing ----- */
 
   type(letter: string): void {
-    if (this.over) return;
+    if (this.over || this.startIn > 0) return;
     // Nothing to aim at (a boss between phases cannot be): no penalty.
     if (!this.zombies.some(z => !z.doomed && !(z.kind.boss && this.bossResting))) return;
     this.strokes++;
@@ -216,6 +218,12 @@ export class GameEngine {
 
   update(dt: number): void {
     if (this.over) return;
+    if (this.startIn > 0) {
+      this.startIn = Math.max(0, this.startIn - dt);
+      // A checkpoint in a boss fight comes back in the boss's room: the boss is already there while the card counts down.
+      if (this.bossFrom > 0 && !this.boss && this.finished()) this.atDoor(0);
+      return;
+    }
     this.clock += dt;
     if (this.threats()) this.activeTime += dt;
     this.updateWave(dt);
@@ -382,11 +390,19 @@ export class GameEngine {
       this.doorWait = CONFIG.bossDoor;
       this.typed = '';
       this.emit({ type: 'bossAhead', resumed: this.bossFrom > 0 });
+      // Back from a checkpoint in the fight: no walk to the door again, straight in.
+      if (this.bossFrom > 0 && !this.boss) this.startBoss();
       return;
     }
     this.doorWait -= dt;
     if (this.doorWait <= 0) this.startBoss();
   }
+
+  /** Holds play for a moment at the start of a part, so the player sees where they are and what to do before anything comes. */
+  getReady(seconds: number): void { this.startIn = seconds; }
+
+  /** Rook is at the boss's door and its scene has played: through at once, straight into the fight. */
+  enterBoss(): void { if (this.doorWait >= 0 && !this.boss) this.startBoss(); }
 
   /** The boss appears, at the phase a checkpoint saved or at the first. */
   private startBoss(): void {

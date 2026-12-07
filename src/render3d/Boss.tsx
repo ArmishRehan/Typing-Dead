@@ -27,10 +27,13 @@ export function Boss({ engine }: { engine: GameEngine }) {
 /** The woman's body. Ms Rowe wears a dark concert dress; the parents wear the choir's maroon robes. */
 const WOMAN = 2;
 const ROBE = '#5a1a22', DRESS = '#16141a';
-/** Ms Rowe in front, the parents in two rows behind: [x, z, body]. Their order is the order they fall in, a phase at a time. */
+/**
+ * Ms Rowe in front, the parents in two rows behind: [x, z, body]. Their order is the order they fall in, a phase at a time.
+ * Nobody stands right behind her: from the hall their arms would look like hers, beside her raised ones.
+ */
 const ROWE: [number, number, number] = [0, HALL.stageFront - 1.1, WOMAN];
 const PARENTS: [number, number, number][] = [
-  [-3.4, -22.6, 0], [3.4, -22.6, 3], [-1.1, -22.8, 1], [2.3, -21.6, 2], [-2.3, -21.6, 3], [1.1, -22.8, 0], [0, -21.7, 1],
+  [-3.8, -22.6, 0], [3.8, -22.6, 3], [-1.6, -22.8, 1], [2.6, -21.6, 2], [-2.6, -21.6, 3], [1.6, -22.8, 0],
 ];
 const FALL = 0.9;
 

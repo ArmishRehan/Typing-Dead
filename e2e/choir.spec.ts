@@ -64,6 +64,13 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await tap(page, hasTouch, 'Start hunting');
   await tap(page, hasTouch, 'Skip ›');
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
+  // Play does not start straight out of the scene: a card says where Rook is and what to do, and counts down.
+  const card = page.locator('#start-card');
+  await expect(card).toContainText('Part 1 of 2', { ignoreCase: true });
+  await expect(card).toContainText('The hallway');
+  await expect(card).toContainText('Get through 6 waves');
+  expect(await state(page, s => [s.engine.wave, s.engine.zombies.length])).toEqual([0, 0]);
+  await expect(card).toBeHidden({ timeout: 5000 });
 
   await toTheDoors(page);
   // At the hall doors the scene plays: Rook goes in, sees the Choir, and the red scarf in the front row.
@@ -71,9 +78,17 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await page.evaluate(() => (window as any).scenePlayer.seek(32));
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('hall-scene-scarf.png') });
-  await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
-  await expect.poll(() => state(page, s => s.phase)).toBe('playing');
-  await expect.poll(() => state(page, s => [s.engine.bossPhase, s.engine.wave]), { timeout: 5000 }).toEqual([1, 6]);
+  // Out of the scene straight into the fight, in the hall: the Choir is up at once, never the hallway again first.
+  expect(await page.evaluate(() => new Promise(done => {
+    (window as any).scenePlayer.seek(1e3);
+    const look = () => {
+      const s = (window as any).deadKeys.getState();
+      if (s.phase === 'playing') done([s.engine.bossPhase, s.engine.wave]); else requestAnimationFrame(look);
+    };
+    look();
+  }))).toEqual([1, 6]);
+  await expect(card).toContainText('Part 2 of 2', { ignoreCase: true });
+  await expect(card).toContainText('Stop the Choir: 3 songs');
   // The hall, the Choir's health in the HUD, and its phrase over the stage, lit by the beam.
   const meter = page.getByRole('meter', { name: /The Choir/ });
   await expect(meter).toBeVisible();
@@ -83,7 +98,7 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   const mom = await state(page, s => s.engine.zombies.find((z: any) => z.kind.name === 'mom'));
   expect(mom).toMatchObject({ lane: 0.42 });
   expect(mom.word).toBe('applause');
-  await page.waitForTimeout(1800);   // the fade into the hall
+  await expect(card).toBeHidden({ timeout: 5000 });
   await page.screenshot({ path: info.outputPath('choir-appears.png') });
 
   // A wrong key breaks the streak but not the phrase.
@@ -115,6 +130,8 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   // The scene at the doors was seen already: straight back into the fight.
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   await expect.poll(() => state(page, s => [s.engine.bossPhase, s.engine.bossWord, s.engine.boss?.word])).toEqual([2, 0, 'grow']);
+  await expect(card).toContainText('Part 2 of 2', { ignoreCase: true });
+  await expect(card).toBeHidden({ timeout: 5000 });
   await expect(page.locator('.word.boss')).toHaveText('grow little acorn grow');
   await expect(meter).toHaveAttribute('aria-valuenow', '73');
 

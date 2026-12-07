@@ -157,10 +157,19 @@ function useFallen(models: THREE.Object3D[]) {
   return useMemo(() => {
     const place = new THREE.Matrix4().makeTranslation(...FELL).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
     const baked = bake(models[2]!, 0.35, 0.97, lying, place);
-    const scarf = scarfShape.clone().applyMatrix4(baked.head);
-    return { parts: baked.parts, scarf };
+    const scarf = scarfShape.clone().applyMatrix4(baked.neck);
+    // Lit a little from within, as well as by the lamp the scene brings to her: on the dark floor between the rows she
+    // would otherwise be a grey shape, her clothes lost. Only a little, or her clothes would look flat.
+    const parts = baked.parts.map(({ geometry, material }) => {
+      const c = (material as THREE.MeshStandardMaterial).clone();
+      c.emissive.set('#ffe2c4'); c.emissiveMap = c.map; c.emissiveIntensity = 0.14;
+      return { geometry, material: c as THREE.Material };
+    });
+    return { parts, scarf };
   }, [models]);
 }
+/** Mom's red knitted scarf, as she wears it in the fight, a touch brighter: the thing Rook sees first. */
+const scarfMaterial = new THREE.MeshStandardMaterial({ color: '#b3201a', emissive: '#5a0a06', emissiveIntensity: 0.3, roughness: 0.95 });
 
 function People({ quality }: { quality: Quality }) {
   const files = useGLTF(PEOPLE_FILES, false, true);
@@ -178,7 +187,7 @@ function People({ quality }: { quality: Quality }) {
       {audience.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} />)}
       <group ref={mom} visible={false}>
         {fallen.parts.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} />)}
-        <mesh geometry={fallen.scarf}><meshStandardMaterial color="#c0281f" roughness={0.95} /></mesh>
+        <mesh geometry={fallen.scarf} material={scarfMaterial} />
       </group>
     </group>
   );

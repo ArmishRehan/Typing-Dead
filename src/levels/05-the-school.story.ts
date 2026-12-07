@@ -18,7 +18,8 @@ export default {
     shots: [
       {
         length: 6.6, screen: 'black',
-        sounds: [{ at: 0, play: 'choir', for: 40 }],
+        // One choir through the whole scene, heard from outside and then down the hallway.
+        sounds: [{ at: 0, play: 'choir', for: 35 }],
         lines: [{ at: 0.4, text: 'Through the open gates, across the yard. The front doors are unlocked.' }],
       },
       {
@@ -38,7 +39,6 @@ export default {
           { word: 'quiet', lane: -0.55, p: 0.22 }, { word: 'curtain', lane: 0.2, p: 0.1 },
           { word: 'seats', lane: 0.68, p: 0.14 },
         ],
-        sounds: [{ at: 0.5, play: 'choir', for: 20 }],
         lines: [
           { at: 0.4, text: 'Shapes at the far end of the hallway, swaying to the singing.' },
           { at: 6, who: 'Kai', text: 'Rook? What do you see?' },
@@ -134,10 +134,10 @@ export default {
       {
         length: 8.4, rook: 'hidden', room: 'boss', boss: 'fallen',
         // In the hall where the Choir sang: the still shapes in the seats, and Mom where she fell at the front row,
-        // on her side as if asleep, in her red scarf (Hall.tsx). Seen from a little way off, not lingering.
-        camera: { pos: [1.4, 1.6, -9.6], look: [3.9, 0.35, -15.7], fov: 34 },
-        moveTo: { pos: [2.1, 1.45, -11.4], look: [3.9, 0.3, -15.7], fov: 31 },
-        aim: [3.9, 0.3, -15.6],
+        // on her side as if asleep, in her red scarf (Hall.tsx). Close enough to know her, lit by Rook's lamp, not lingering.
+        camera: { pos: [2.3, 1.45, -12.1], look: [3.9, 0.3, -15.6], fov: 38 },
+        moveTo: { pos: [2.8, 1.25, -13.1], look: [3.95, 0.3, -15.6], fov: 36 },
+        aim: [3.9, 0.3, -15.6], lamp: [3.1, 1.3, -13.7],
         lines: [{ at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' }],
       },
       {
