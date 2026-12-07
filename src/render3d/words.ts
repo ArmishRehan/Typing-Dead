@@ -5,7 +5,7 @@ import { useGame } from '../game/store';
 import { BEAM } from '../engine/flashlight';
 import { damp, END_Z, stage, zombieX } from './shared';
 import { drawSplat } from './textures';
-import { waveBanner } from '../game/banner';
+import { bossBanner, waveBanner } from '../game/banner';
 import { barrels } from './Barrels';
 import { pages } from './Pages';
 import { live as story } from '../story/live';
@@ -61,10 +61,10 @@ export class WordLayer {
       if (e.type === 'miss') this.missTime = 0.25;
       else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
       else if (e.type === 'boss') {
-        const all = engine.plan.boss!.phases.length;
         if (e.first) this.fadeTime = 1.6;
-        this.say(e.first ? engine.plan.boss!.name : e.phase === all ? 'Last part' : `Part ${e.phase} of ${all}`);
+        this.say(bossBanner(engine, e));
       }
+      else if (e.type === 'bossHurt' && !engine.bossDown) this.say(bossBanner(engine, e));
       else if (e.type === 'checkpoint') { if (!engine.boss) this.say('Checkpoint'); }
       else if (e.type === 'bite') this.hit();
       else if (e.type === 'saved') {

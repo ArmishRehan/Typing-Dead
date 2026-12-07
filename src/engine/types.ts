@@ -77,6 +77,10 @@ export interface BossSpec {
   name: string;
   /** How it is drawn (src/render3d/Boss.tsx). */
   look: 'choir';
+  /** Where the fight is, the level's second part, as players see it named: "The hall". */
+  room: string;
+  /** What one phase is called, so players can count them: "song" (song 2 of 3). */
+  phaseName: string;
   /** Where it stands: lane -1 to 1, and 0 (the far end of the field) or less, further back. Default 0 and 0. */
   lane?: number;
   p?: number;
@@ -138,6 +142,8 @@ export type GameEvent =
   | { type: 'saved'; zombie: Zombie; points: number; mended: boolean }
   /** A survivor's word was typed: Rook fired on one of the living. */
   | { type: 'survivorShot'; zombie: Zombie }
+  /** The waves are done: Rook is at the boss's door, a moment before the fight. resumed: coming back from a boss checkpoint. */
+  | { type: 'bossAhead'; resumed: boolean }
   /** A phase of the boss fight starts. first: the boss has just appeared (also when resuming from a checkpoint). */
   | { type: 'boss'; phase: number; first: boolean }
   /** A phase of the boss fight was won: its whole phrase typed. */

@@ -40,7 +40,7 @@ export type Cue =
   | 'alert'     // the emergency broadcast's two tones
   | 'murmur'    // several infected groaning close by, for `for` seconds
   | 'hum'       // a generator starting and running, for `for` seconds
-  | 'choir'     // many voices singing one slow tune behind walls, for `for` seconds
+  | 'choir'     // a choir singing a slow hymn in four parts in a big hall, for `for` seconds
   | 'heartbeat';
 
 /** One camera shot. A scene is a list of these, played in order. */
@@ -58,8 +58,12 @@ export interface Shot {
   aim?: Point;
   /** The place's own lights come on (the gas station's canopy). */
   lights?: boolean;
+  /** A warm light close by, at this point: what lights a face in a dark place (Theo, in the booth's doorway). */
+  lamp?: Point;
   /** boss: the shot is set in the room where the level's boss is fought (the school hall), in the field's own coordinates. */
   room?: 'boss';
+  /** The level's boss is there, on its stage: as it is before the fight (the Choir singing), or after it, fallen. */
+  boss?: 'singing' | 'fallen';
   infected?: readonly Actor[];
   shoot?: readonly Shoot[];
   lines?: readonly Line[];
@@ -113,6 +117,8 @@ export interface LevelStory {
   before?: Scene;
   /** Played the first time the player moves on after clearing it. */
   after?: Scene;
+  /** A level with a boss: played when Rook reaches the boss's room, between the waves and the fight. It must use the level's scenery. */
+  boss?: Scene;
   radio?: readonly RadioLine[];
   journal?: readonly JournalPage[];
 }

@@ -2,7 +2,7 @@ import { CONFIG } from '../engine/config';
 import { useGame } from '../game/store';
 
 export function Hud() {
-  const { score, multiplier, wpm, goalLabel, goal, lives, streak, streakGoal, streakMet, boss, bossHealth, bossPhase, bossPhases } = useGame(s => s.hud);
+  const { score, multiplier, wpm, goalLabel, goal, lives, streak, streakGoal, streakMet, boss, bossHealth, bossPhase, bossPhases, bossPhaseName } = useGame(s => s.hud);
   const muted = useGame(s => s.muted);
   const phase = useGame(s => s.phase);
   const view = useGame(s => s.view);
@@ -24,7 +24,7 @@ export function Hud() {
         <div className="stat goal boss">
           <span><em>{boss}</em> <small>{bossPhase}/{bossPhases}</small></span>
           <b data-testid="boss" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bossHealth * 100)}
-            aria-label={`${boss}: ${Math.round(bossHealth * 100)}% left, part ${bossPhase} of ${bossPhases}`}>
+            aria-label={`${boss}: ${Math.round(bossHealth * 100)}% left, ${bossPhaseName} ${bossPhase} of ${bossPhases}`}>
             <i style={{ width: `${bossHealth * 100}%` }} />
           </b>
         </div>

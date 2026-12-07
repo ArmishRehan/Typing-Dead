@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGame, type Quality } from '../../game/store';
 import { box, Instances, signTexture, useSurface, worldUv } from '../kit';
+import { live } from '../../story/live';
 import { seeded, stage } from '../shared';
 
 /*
@@ -202,7 +203,9 @@ export function Hall({ quality }: { quality: Quality }) {
     // The battery stage light breathes a little, and dips now and then.
     const k = 0.85 + Math.sin(stage.time * 1.3) * 0.07 + (Math.sin(stage.time * 17) > 0.97 ? -0.25 : 0);
     light.color.setScalar(k);
-    seat.current!.visible = useGame.getState().phase === 'scene';
+    // After the fight, in the closing scene: the red scarf in the front row, among the still shapes.
+    // Not before it, when she is standing in that row.
+    seat.current!.visible = useGame.getState().phase === 'scene' && live.boss !== 'singing';
   });
   const { wall: W, doors: D, back: B } = HALL;
   return (

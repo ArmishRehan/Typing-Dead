@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameEngine } from '../engine/engine';
 import type { ModeName } from '../engine/types';
-import { checkpointName, earnedRules, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef, type StarRule } from '../levels';
+import { checkpointName, earnedRules, partsOf, phaseLabel, isUnlocked, LEVELS, levelById, nextLevel, starLabel, UPCOMING, type LevelDef, type StarRule } from '../levels';
 import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
 import { SaveScreen } from './SaveScreen';
 import { Journal } from './Journal';
@@ -139,7 +139,8 @@ function StoryRow({ level, cleared }: { level: LevelDef; cleared: boolean }) {
   const { playScene } = useGame.getState();
   // The opening scene of any open level can be watched. The closing one once the level is cleared, or once it has played.
   const after = story.after && (cleared || seen.includes(story.after.id)) ? story.after : undefined;
-  const scenes = [story.before, after].filter(s => s !== undefined);
+  const middle = story.boss && seen.includes(story.boss.id) ? story.boss : undefined;
+  const scenes = [story.before, middle, after].filter(s => s !== undefined);
   const pages = story.journal ?? [];
   return (
     <div className="story-row">
@@ -158,12 +159,24 @@ function Briefing({ level, best, got, cleared }: { level: LevelDef; best?: numbe
       <blockquote><span>Kai, on the radio</span>{level.brief}</blockquote>
       <StoryRow level={level} cleared={cleared} />
       <p className="goal"><b>Goal</b> {level.goal}</p>
+      <Parts level={level} />
       <ul className="rules" aria-label="Stars">
         {level.stars.map((r, i) => <li key={i} className={got[i] ? 'got' : ''}><i>★</i>{starLabel(r, level)}</li>)}
       </ul>
       {best ? <p className="hint">Best score: <b>{best.toLocaleString()}</b></p> : null}
       <div className="difficulty"><span>Difficulty</span><Modes /></div>
     </article>
+  );
+}
+
+/** A level in two parts (waves, then a boss), each named, with the one being played marked. */
+function Parts({ level, now }: { level: LevelDef; now?: number }) {
+  const parts = partsOf(level);
+  if (!parts.length) return null;
+  return (
+    <ol className="parts" aria-label="Parts of the level">
+      {parts.map((p, i) => <li key={p.name} className={now === i ? 'now' : ''}><b>Part {i + 1}: {p.name}</b> {p.goal}</li>)}
+    </ol>
   );
 }
 
@@ -186,13 +199,14 @@ function standing(rule: StarRule, e: GameEngine): [string, boolean] {
 function Missions({ level }: { level: LevelDef }) {
   const e = useGame(s => s.engine), found = useGame(s => s.pages);
   const o = level.objective;
-  const goal = e.boss && level.boss ? `${level.boss.name}: part ${e.bossPhase} of ${level.boss.phases.length}`
+  const goal = e.boss && level.boss ? `${level.boss.name}: ${phaseLabel(level, e.bossPhase)}`
     : o.type === 'hold' ? `${o.label}: ${clock(e.holdLeft)} left`
     : `Wave ${Math.max(1, e.wave)} of ${e.totalWaves}`;
   const pages = storyOf(level.id)?.journal ?? [];
   return (
     <div className="missions" aria-label="Missions">
       <p className="goal"><b>Goal</b> {level.goal} <span>{goal}</span></p>
+      <Parts level={level} now={e.boss ? 1 : 0} />
       <ul className="rules">
         {level.stars.map((rule, i) => {
           const [text, ok] = standing(rule, e);

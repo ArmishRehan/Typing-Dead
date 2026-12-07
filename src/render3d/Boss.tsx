@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { useGame } from '../game/store';
+import { levelById } from '../levels';
+import { levelOfScene } from '../story';
+import { live } from '../story/live';
 import { aimBone, findBones, turnAround, type Bones } from './bones';
 import { applyMaterials } from './cheap';
 import { HALL } from './scenery/Hall';
@@ -13,9 +16,13 @@ import { copyBody, slim } from './slim';
 /** Where the boss's words are pinned, by its zombie id: above its head, and where the word-bullets land. Read by the word tags. */
 export const bossSpots = new Map<number, { head: THREE.Vector3; chest: THREE.Vector3 }>();
 
-/** Draws the level's boss, by its look. Only the Choir so far; the Announcer (level 10) adds its own look here. */
+/**
+ * Draws the level's boss, by its look. Only the Choir so far; the Announcer (level 10) adds its own look here.
+ * In a story scene of a level with a boss, it is there too, shown when the shot asks for it (Shot.boss).
+ */
 export function Boss({ engine }: { engine: GameEngine }) {
-  return engine.plan.boss?.look === 'choir' ? <Choir engine={engine} /> : null;
+  const inScene = useGame(s => s.phase === 'scene' ? levelById(levelOfScene(s.scene?.id))?.boss?.look : undefined);
+  return (engine.plan.boss?.look ?? inScene) === 'choir' ? <Choir engine={engine} /> : null;
 }
 
 const FILES = [1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`);
@@ -71,10 +78,14 @@ function Choir({ engine }: { engine: GameEngine }) {
   }, [engine, singers]);
 
   useFrame((_, rawDt) => {
-    const g = group.current!, boss = engine.boss;
-    g.visible = !!boss;
-    if (!boss) { bossSpots.clear(); return; }
-    const dt = useGame.getState().phase === 'paused' ? 0 : Math.min(rawDt, 0.05), t = stage.time;
+    const g = group.current!, boss = engine.boss, phase = useGame.getState().phase;
+    // In a story scene, the Choir stands on the stage singing before the fight, or lies there after it.
+    const shown = phase === 'scene' ? !!live.boss : !!boss;
+    g.visible = shown;
+    if (!boss) bossSpots.clear();
+    if (!shown) return;
+    if (phase === 'scene') for (const s of singers) { s.falling = live.boss === 'fallen'; s.down = s.falling ? 1 : 0; }
+    const dt = phase === 'paused' ? 0 : Math.min(rawDt, 0.05), t = stage.time;
     flinch.current = Math.max(0, flinch.current - dt * 3);
     // Everyone sways together, to the same slow beat.
     const sway = Math.sin(t * 2.1) * 0.05, rest = engine.bossResting;
@@ -85,6 +96,7 @@ function Choir({ engine }: { engine: GameEngine }) {
       s.root.rotation.set(-k * 1.45 - (s.falling ? 0 : flinch.current * 0.1), s.root.rotation.y, s.falling ? k * (s.phase % 2 ? 0.12 : -0.12) : sway * (rest ? 0.3 : 1));
       if (s.lead && !s.falling) conduct(s, t, rest);
     }
+    if (!boss) return;
     let spot = bossSpots.get(boss.id);
     if (!spot) bossSpots.set(boss.id, spot = { head: new THREE.Vector3(), chest: new THREE.Vector3() });
     const lead = singers[0]!.root.position;

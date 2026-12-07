@@ -84,6 +84,8 @@ export class GameEngine {
   private bossFrom = 0;
   /** Seconds left of the pause between boss phases, or of the moment after the boss is beaten. */
   private bossWait = 0;
+  /** The waves are done and Rook is at the boss's door: a short wait before the fight, while a story scene can play. */
+  private doorWait = -1;
   private readonly random: () => number;
   private readonly words: Record<PoolName, readonly string[]>;
   private readonly listeners = new Set<(event: GameEvent) => void>();
@@ -127,7 +129,7 @@ export class GameEngine {
     const done = counts.slice(0, this.bossPhase - 1).reduce((a, b) => a + b, 0) + this.bossWord;
     return total ? 1 - done / total : 0;
   }
-  /** The boss is between phases: it cannot be typed at, and nobody new comes on. */
+  /** The boss is between phases: it cannot be typed at, nobody new comes on, and nobody moves. */
   get bossResting(): boolean { return this.bossWait > 0 && !this.bossDown; }
 
   /** What a checkpoint at the current wave (or boss phase) would restore. */
@@ -260,7 +262,7 @@ export class GameEngine {
       }
     } else if (!this.zombies.some(z => !z.kind.still)) {   // shot zombies still count until the bullet lands
       if (this.finished()) {
-        if (this.plan.boss) this.startBoss(); else this.win();
+        if (this.plan.boss) this.atDoor(dt); else this.win();
         return;
       }
       this.breakFor -= dt;
@@ -300,6 +302,8 @@ export class GameEngine {
     let arrived = false;
     for (const z of this.zombies) {
       if (z.doomed || z.kind.still) continue;
+      // While the singing stops between phases, everyone on the field stands still too.
+      if (this.bossResting) continue;
       if (z.wait) { z.wait = Math.max(0, z.wait - dt); continue; }
       z.p += z.speed * dt;
       if (z.p < 1) continue;
@@ -372,7 +376,19 @@ export class GameEngine {
 
   private get phase(): BossPhase { return this.plan.boss!.phases[this.bossPhase - 1]!; }
 
-  /** The waves are done: the boss appears, at the phase a checkpoint saved or at the first. */
+  /** The waves are done: Rook reaches the boss's room. A moment at the door, then the fight. */
+  private atDoor(dt: number): void {
+    if (this.doorWait < 0) {
+      this.doorWait = CONFIG.bossDoor;
+      this.typed = '';
+      this.emit({ type: 'bossAhead', resumed: this.bossFrom > 0 });
+      return;
+    }
+    this.doorWait -= dt;
+    if (this.doorWait <= 0) this.startBoss();
+  }
+
+  /** The boss appears, at the phase a checkpoint saved or at the first. */
   private startBoss(): void {
     const spec = this.plan.boss!;
     this.boss = { id: this.nextId++, kind: KINDS.boss, word: '', lane: spec.lane ?? 0, speed: 0, p: spec.p ?? 0, doomed: false };

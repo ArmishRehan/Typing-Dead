@@ -19,9 +19,11 @@ export const CONFIG = {
   survivorMends: 1,
   /** Points for each survivor who reaches the fence, before difficulty. */
   survivorPoints: 150,
-  /** Boss fights: seconds before the first infected joins a phase, the pause between phases, and from the last word to the win. */
+  /** Boss fights: seconds before the first infected joins a phase, the pause between phases (everyone stands still),
+   *  at the boss's door before the fight, and from the last word to the win. */
   bossFirstAdd: 3.5,
-  bossBreak: 2.6,
+  bossBreak: 5,
+  bossDoor: 1.2,
   bossOutro: 2.8,
 } as const;
 

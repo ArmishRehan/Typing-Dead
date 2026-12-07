@@ -31,6 +31,8 @@ export interface LevelDef extends Plan {
   brief: string;
   /** The goal in a few words, shown on the map and in the HUD. */
   goal: string;
+  /** A level with a boss is played in two parts: where its waves are ("The hallway"), then the boss's room. */
+  wavesRoom?: string;
   scenery: SceneryName;
   stars: readonly [StarRule, StarRule, StarRule];
 }

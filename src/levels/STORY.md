@@ -80,18 +80,25 @@ hallway). Rook's light finds strangers swaying far down the hallway. Kai: "Rook?
 During: **by flashlight** in the dark hallway to the hall. Pages: Ms Rowe's note from Sunday (choir on the microphones;
 *the county alert test will play through the new hall speakers at nine, keep singing over it*) and the cast list from the
 stage door (Theo to wait backstage in costume, *the projection booth is NOT a place to hide*, and Theo's pencil:
-THE SONGS ARE TOO LOUD). Then **the Choir**: after the last wave Rook goes through the far doors into the hall. Ms Rowe
+THE SONGS ARE TOO LOUD). The level is played in two parts, named on the map: **Part 1: The hallway** (the waves) and
+**Part 2: The hall** (the Choir, three songs).
+At the hall doors (scene *The hall*): the hallway goes quiet and Rook pushes the doors open. The parent choir is on the
+stage under one battery light, still singing; Kai: "That's Ms Rowe in front, the music teacher", and *type what they sing,
+word by word*. In the front row one of them stands up and turns around: a red scarf, in the light. Rook says nothing over
+the radio, so Kai does not know yet. Then **the Choir**. Ms Rowe
 and the parent choir stand on the stage before the curtain, between the two Halvorsen speakers, under the play's banner,
 singing one phrase together: *please stay seated*, then *grow little acorn grow*, then *stay indoors keep listening*.
 More of the audience keep getting up from the seats and coming at the fence. **Mom is in the front row**, in her red
 scarf, turned: she stands a few moments, then comes on like the others, saying *applause*. Nobody names her; only the
-flashlight finds the scarf. Kai on the radio: Ms Rowe and the parents are still singing; that's the song from Theo's play;
+flashlight finds the scarf. Between songs the singing stops for a few seconds
+and everyone stands still. Kai on the radio: type what they sing, watch the seats; that's the song from Theo's play;
 they're singing the broadcast now, make them stop. When the last word is typed the singing stops, and everyone left in the
 hall goes still.
-After: the singing stops. Theo in the projection booth's doorway in his tree costume: "Is it over? Are they going to sing
-again?" Kai reaches him on the radio; he held his ears shut and never heard the end. Kai asks for Mom: "She stayed in her
-seat. She listened to the end." Rook saw a red scarf in the front row. Kai: "Okay." Kai tells Theo to stay in the booth on
-channel 9; Rook walks out alone. Title card: The Hospital.
+After (scene *The booth*): the hall is quiet, the Choir fallen on the stage. Rook saw a red scarf in the front row, among
+the still shapes: the player knows before Kai does. Back in the hallway, the projection booth door opens: Theo in his tree
+costume, "Is it over? Are they going to sing again?" Kai reaches him on the radio; he held his ears shut and never heard
+the end. Kai asks for Mom: "She went to the front row when they started singing. She stayed there." Kai: "Okay." Kai
+tells Theo to stay in the booth on channel 9; Rook walks out alone. Title card: The Hospital.
 **Settled:** the broadcast reached the hall through the new Halvorsen speakers, during the play; the Choir is Ms Rowe and
 the parent choir, turned together at the microphones; Mom turned in the audience and died in the hall; Theo is alive,
 waiting in the booth on channel 9.
@@ -123,7 +130,7 @@ Never reuse an id. Avoid reusing a page word, so pages stay easy to spot.
 
 | Scene ids | Page ids (word) |
 |---|---|
-| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume) |
+| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume) |
 
 Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain.
 

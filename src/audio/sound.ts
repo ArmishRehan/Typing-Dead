@@ -96,6 +96,29 @@ export function hush(): void {
   playing.clear();
 }
 
+/** The choir's hymn in A minor, four parts per chord (bass, tenor, alto, soprano) as MIDI notes. */
+const HYMN = [
+  [45, 52, 60, 64], [41, 53, 60, 65], [48, 55, 60, 64], [43, 55, 59, 62],
+  [45, 52, 60, 64], [50, 53, 57, 62], [40, 52, 56, 59], [45, 52, 57, 60],
+] as const;
+const CHORD = 2.5, VOLUME = 0.7;
+const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
+let choirTurn = 0;
+
+/** The echo of a big hall, made once: three seconds of fading noise, different in each ear. */
+let hallEcho: AudioBuffer | null = null;
+function hallOf(ctx: AudioContext): AudioBuffer {
+  if (!hallEcho) {
+    const length = Math.floor(ctx.sampleRate * 3);
+    hallEcho = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const data = hallEcho.getChannelData(c);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3;
+    }
+  }
+  return hallEcho;
+}
+
 export const story = {
   /** A dead channel. */
   static(seconds: number) {
@@ -138,23 +161,62 @@ export const story = {
     held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
-  /** Many voices singing one slow tune together, muffled by walls: the hall at the school. */
+  /**
+   * A choir singing a slow hymn in four parts, in a big hall: the school. Each part has three singers, each a little
+   * out of tune and with their own vibrato, shaped into an "ah" or "oh" by the mouth, with breath and a long echo.
+   * Every call sings the next four chords of the hymn (ten seconds), so calls one after another carry the tune on.
+   */
   choir(seconds: number) {
     if (!audio || muted) return;
-    const t = audio.currentTime, NOTE = 1.25;
-    // A plain children's-song shape in A minor, sung over and over.
-    const TUNE = [220, 246.94, 261.63, 246.94, 220, 196, 220, 220];
-    const walls = filter('lowpass', 1300, 0.7), ah = filter('bandpass', 760, 1.6), ah2 = filter('bandpass', 1180, 2.2);
-    const sources: AudioScheduledSourceNode[] = [];
-    // Voices a little out of tune with each other: unison, a third below, an octave below.
-    for (const [k, detune] of [[1, -9], [1, 11], [0.8, 4], [0.5, -5], [0.5, 8]] as const) {
-      const o = audio.createOscillator();
-      o.type = 'sawtooth'; o.detune.value = detune;
-      for (let n = 0, at = t; at < t + seconds; n++, at += NOTE) o.frequency.setTargetAtTime(TUNE[n % TUNE.length]! * k, at, 0.08);
-      o.connect(ah); o.connect(ah2);
-      sources.push(o, wobble(o.frequency, 4.6 + detune / 20, 2.2));
+    const ctx = audio, t = ctx.currentTime, sources: AudioScheduledSourceNode[] = [];
+    const first = (choirTurn++ % 2) * 4;
+    const chords: { at: number; notes: readonly number[]; oh: boolean }[] = [];
+    for (let k = 0; t + k * CHORD < t + seconds; k++) chords.push({ at: t + k * CHORD, notes: HYMN[(first + k) % HYMN.length]!, oh: (first + k) % 4 >= 2 });
+
+    // Everyone breathes together: a swell into each chord and a small dip before the next.
+    const voices = ctx.createGain();
+    voices.gain.setValueAtTime(0.0001, t);
+    for (const { at } of chords) {
+      voices.gain.setTargetAtTime(1, at, 0.35);
+      voices.gain.setTargetAtTime(0.55, at + CHORD - 0.4, 0.12);
     }
-    held(seconds, 0.05, sources, out => { ah.connect(walls); ah2.connect(walls); walls.connect(out); });
+
+    // The singers.
+    for (let part = 0; part < 4; part++) for (let s = 0; s < 3; s++) {
+      const o = ctx.createOscillator(), g = ctx.createGain(), pan = ctx.createStereoPanner();
+      o.type = 'sawtooth';
+      o.detune.value = (Math.random() * 2 - 1) * 12;
+      o.frequency.value = hz(chords[0]!.notes[part]!);
+      for (const { at, notes } of chords.slice(1)) o.frequency.setTargetAtTime(hz(notes[part]!), at - 0.05 + Math.random() * 0.12, 0.07);
+      g.gain.value = part === 0 ? 0.14 : 0.1;
+      pan.pan.value = Math.max(-1, Math.min(1, (part - 1.5) * 0.3 + (s - 1) * 0.25));
+      o.connect(g).connect(pan).connect(voices);
+      sources.push(o, wobble(o.detune, 4.8 + Math.random() * 1.4, 14 + Math.random() * 8), wobble(o.detune, 0.1 + Math.random() * 0.25, 5));
+    }
+    // Breath under the voices.
+    const breath = looped(), air = filter('bandpass', 1500, 0.8), airGain = ctx.createGain();
+    airGain.gain.value = 0.05;
+    breath.connect(air).connect(airGain).connect(voices);
+    sources.push(breath);
+
+    // The mouth: three vowel resonances and the warm body of the voice, gliding between "ah" and "oh".
+    const mouth = ctx.createGain(), [f1, f2, f3] = [filter('bandpass', 730, 6), filter('bandpass', 1090, 8), filter('bandpass', 2440, 12)];
+    for (const [f, level] of [[f1, 1], [f2, 0.5], [f3, 0.18], [filter('lowpass', 500, 0.5), 0.4]] as const) {
+      const g = ctx.createGain();
+      g.gain.value = level;
+      voices.connect(f).connect(g).connect(mouth);
+    }
+    for (const { at, oh } of chords) {
+      f1.frequency.setTargetAtTime(oh ? 520 : 730, at, 0.5);
+      f2.frequency.setTargetAtTime(oh ? 860 : 1090, at, 0.5);
+    }
+
+    // The hall: a soft top end and a long echo.
+    const soft = filter('lowpass', 2600, 0.5), echo = ctx.createConvolver(), wet = ctx.createGain(), dry = ctx.createGain();
+    echo.buffer = hallOf(ctx);
+    wet.gain.value = 0.8; dry.gain.value = 0.5;
+    mouth.connect(soft);
+    held(seconds, VOLUME, sources, out => { soft.connect(dry).connect(out); soft.connect(echo).connect(wet).connect(out); });
   },
 };
 
@@ -291,6 +353,8 @@ export const sound = {
   /** Rook shot one of the living: a sour low chord under the gunshot. */
   survivorShot() { tone('sawtooth', 138, 130, 0.9, 0.09); tone('sawtooth', 146, 139, 0.9, 0.08); },
   /** A boss phase starts: a low swell under the singing. */
+  /** Rook pushes through the doors into the boss's room. */
+  bossAhead() { noise(0.7, 0.35, 380); tone('sine', 90, 70, 0.6, 0.08); },
   boss() { tone('sawtooth', 55, 58, 1.6, 0.08); tone('sine', 110, 110, 1.8, 0.12); },
   /** A whole phrase typed: the voices falter, sliding down out of tune. */
   bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06); tone('sawtooth', 220, 147, 1.1, 0.06); noise(0.3, 0.4, 1200); },

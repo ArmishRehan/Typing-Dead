@@ -10,6 +10,7 @@ import { SCENERY } from './scenery';
 import { BEAM } from '../engine/flashlight';
 import { FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
 import { softDot } from './textures';
+import { live } from '../story/live';
 
 /* ----- sky ----- */
 
@@ -89,8 +90,11 @@ function Lights({ shadow, low, menuLamp, dark, shade }: { shadow: number; low: b
     // One warm lamp does both jobs: the porch in the menu, the lantern in play. Adding and
     // removing lights would make every material rebuild.
     const { phase } = useGame.getState(), menu = inMenus(phase);
-    if (menu) lamp.current!.position.set(...menuLamp); else lamp.current!.position.set(-1.75, 1.45, FENCE_Z + 0.1);
-    lamp.current!.intensity = (menu ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
+    // A story scene can borrow it too, to light a face in the dark (Theo, in the booth's doorway).
+    const near = phase === 'scene' ? live.lamp : null;
+    if (near) lamp.current!.position.set(...near);
+    else if (menu) lamp.current!.position.set(...menuLamp); else lamp.current!.position.set(-1.75, 1.45, FENCE_Z + 0.1);
+    lamp.current!.intensity = (menu || near ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
     // An explosion borrows the lamp for a moment: it is the only light that can move for free.
     if (stage.boom > 0.02) {
       lamp.current!.position.copy(stage.boomAt);
