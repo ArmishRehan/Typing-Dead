@@ -95,7 +95,8 @@ and everyone stands still. Kai on the radio: type what they sing, watch the seat
 they're singing the broadcast now, make them stop. When the last word is typed the singing stops, and everyone left in the
 hall goes still.
 After (scene *The booth*): the hall is quiet, the Choir fallen on the stage. Rook saw a red scarf in the front row, among
-the still shapes: the player knows before Kai does. Back in the hallway, the projection booth door opens: Theo in his tree
+the still shapes: Mom lies where she fell, on her side, as if asleep (never back in a seat: she was shot in the
+fight). The player knows before Kai does. Back in the hallway, the projection booth door opens: Theo in his tree
 costume, "Is it over? Are they going to sing again?" Kai reaches him on the radio; he held his ears shut and never heard
 the end. Kai asks for Mom: "She went to the front row when they started singing. She stayed there." Kai: "Okay." Kai
 tells Theo to stay in the booth on channel 9; Rook walks out alone. Title card: The Hospital.

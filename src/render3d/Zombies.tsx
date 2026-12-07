@@ -42,7 +42,7 @@ function paint(g: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
  * Mom's knitted scarf: a thick loop wound round the neck, knotted at the front, with two flat ends of
  * different lengths hanging down her chest, fringed at the bottom. Origin at the head bone, facing +z.
  */
-const scarfShape = (() => {
+export const scarfShape = (() => {
   const parts: THREE.BufferGeometry[] = [];
   // The loop: slightly lower at the front, where it rests on the collarbones.
   const loop = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => {

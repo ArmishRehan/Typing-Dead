@@ -5,7 +5,7 @@ import { useGame } from '../game/store';
 import { BEAM } from '../engine/flashlight';
 import { damp, END_Z, stage, zombieX } from './shared';
 import { drawSplat } from './textures';
-import { bossBanner, waveBanner } from '../game/banner';
+import { waveBanner } from '../game/banner';
 import { barrels } from './Barrels';
 import { pages } from './Pages';
 import { live as story } from '../story/live';
@@ -60,11 +60,8 @@ export class WordLayer {
     this.stop = engine.on(e => {
       if (e.type === 'miss') this.missTime = 0.25;
       else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
-      else if (e.type === 'boss') {
-        if (e.first) this.fadeTime = 1.6;
-        this.say(bossBanner(engine, e));
-      }
-      else if (e.type === 'bossHurt' && !engine.bossDown) this.say(bossBanner(engine, e));
+      // A boss fight has no big banners: its health and song count are in the HUD, and nothing covers the stage.
+      else if (e.type === 'boss') { if (e.first) this.fadeTime = 1.6; }
       else if (e.type === 'checkpoint') { if (!engine.boss) this.say('Checkpoint'); }
       else if (e.type === 'bite') this.hit();
       else if (e.type === 'saved') {

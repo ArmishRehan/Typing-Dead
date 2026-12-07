@@ -68,7 +68,7 @@ export default {
       {
         length: 9, rook: 'hidden', fade: 0.8,
         camera: { pos: [0.6, 1.75, -10], look: [0, 1.6, -30], fov: 50 },
-        moveTo: { pos: [0.2, 1.7, -21], look: [0, 1.6, -30], fov: 46 },
+        moveTo: { pos: [0.25, 1.7, -17.5], look: [0, 1.6, -30], fov: 46 },
         aim: [0, 1.6, -24],
         sounds: [{ at: 0, play: 'choir', for: 34 }],
         lines: [
@@ -133,10 +133,11 @@ export default {
       },
       {
         length: 8.4, rook: 'hidden', room: 'boss', boss: 'fallen',
-        // In the hall where the Choir sang: the seats, the still shapes, a red scarf in the front row.
-        camera: { pos: [1.2, 1.7, -8], look: [3.6, 1, -16.5], fov: 34 },
-        moveTo: { pos: [2.2, 1.6, -10.5], look: [3.7, 1, -16.5], fov: 30 },
-        aim: [3.7, 1, -16.3],
+        // In the hall where the Choir sang: the still shapes in the seats, and Mom where she fell at the front row,
+        // on her side as if asleep, in her red scarf (Hall.tsx). Seen from a little way off, not lingering.
+        camera: { pos: [1.4, 1.6, -9.6], look: [3.9, 0.35, -15.7], fov: 34 },
+        moveTo: { pos: [2.1, 1.45, -11.4], look: [3.9, 0.3, -15.7], fov: 31 },
+        aim: [3.9, 0.3, -15.6],
         lines: [{ at: 0.5, text: 'Rook saw a red scarf in the front row, among the still shapes.' }],
       },
       {

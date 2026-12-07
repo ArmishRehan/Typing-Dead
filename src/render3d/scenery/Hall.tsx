@@ -1,18 +1,22 @@
-import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useGame, type Quality } from '../../game/store';
 import { box, Instances, signTexture, useSurface, worldUv } from '../kit';
 import { live } from '../../story/live';
-import { seeded, stage } from '../shared';
+import { applyMaterials } from '../cheap';
+import { bake, hipsOf, lying, PEOPLE_FILES, seated } from '../people';
+import { seeded, stage, warmUp } from '../shared';
+import { scarfShape } from '../Zombies';
 
 /*
  * Level 5's boss fight: the school hall, where the play was. Rook stands just inside its doors, the fence across the
  * aisle; the field runs down the hall to the audience's seats, and the stage is beyond them, where the Choir sings
  * (render3d/Boss.tsx). Built in the field's own coordinates, so the hallway is simply swapped for it (School.tsx).
- * The power is out here too: a stage light left on a battery glows on the curtain, so the Choir stand out against it
- * as dark shapes, and the flashlight does the rest. Boxes merged by material: a handful of draw calls.
+ * The power is out here too: a stage light left on a battery glows on the curtain and lights the Choir from the
+ * front, and the flashlight does the rest. Boxes merged by material: a handful of draw calls.
  */
 
 export const HALL = {
@@ -94,7 +98,7 @@ function useRoom() {
     for (const z of HALL.rows) for (let x = -9.4; x <= 9.4; x += 0.62) {
       if (Math.abs(x) < 0.8) continue;
       // The seats face the stage, away from Rook. A few fell when the audience stood up.
-      chair(x + (r() - 0.5) * 0.06, z + (r() - 0.5) * 0.1, (r() - 0.5) * 0.2, r() < 0.12);
+      chair(x + (r() - 0.5) * 0.06, z + (r() - 0.5) * 0.1, (r() - 0.5) * 0.2, r() < 0.12 && !taken(x, z));
     }
     // More chairs, stacked and scattered against the walls, out of the field.
     for (const [x, z, a, f] of [[-10.6, -3, 0.4, 1], [10.4, -6, 2.2, 0], [-11, -9.5, 1.2, 0], [10.8, -12, 0.9, 1], [-10.4, 1.5, 2.8, 0], [10.9, 2, 0.2, 0]] as const) chair(x, z, a, !!f);
@@ -112,47 +116,72 @@ function useRoom() {
   }, []);
 }
 
-/** People who never got up: dark shapes slumped in the back rows. They do not move, and they have no words. */
-function useStill() {
+/**
+ * People who never got up, still in their seats, slumped: real people, posed once and baked (render3d/people.ts).
+ * [model, x, row]. Never the woman's model, which is Mom's, and never in the front row, where she was.
+ */
+const AUDIENCE: [number, number, number][] = [
+  [0, -6.62, 1], [3, -3.52, 2], [1, 2.06, 1], [4, 5.16, 2], [0, 7.64, 1], [3, -8.48, 2],
+  [1, -4.76, 3], [0, 6.4, 3], [3, -1.66, 1], [4, 3.92, 3],
+];
+/** A seat taken: its chair stays standing. */
+const taken = (x: number, z: number) => AUDIENCE.some(([, sx, row]) => Math.abs(sx - x) < 0.35 && Math.abs(HALL.rows[row]! - z) < 0.3);
+
+function useAudience(models: THREE.Object3D[]) {
   return useMemo(() => {
-    const r = seeded(91), parts: THREE.BufferGeometry[] = [], at = new THREE.Matrix4();
-    for (const [x, row] of [[-6.6, 2], [-3.5, 3], [2.9, 2], [5.4, 3], [8, 2], [-8.3, 3]] as const) {
-      const z = HALL.rows[row], lean = (r() - 0.5) * 0.5;
-      box(parts, at, '#14100c', 0.42, 0.6, 0.28, x, 0.82, z - 0.02, -0.15, lean * 0.4);
-      const head = new THREE.SphereGeometry(0.12, 10, 8).translate(x + lean * 0.35, 1.24 - Math.abs(lean) * 0.2, z + 0.03);
-      const c = new Float32Array(head.attributes.position!.count * 3).fill(0.06);
-      head.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      parts.push(head.toNonIndexed());
+    const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const [type, x, row] of AUDIENCE) {
+      // Facing the stage, away from Rook; the hips on the seat (0.46 up), a little in front of the back.
+      const yaw = Math.PI, scale = 0.97, hips = hipsOf(models[type]!, yaw, scale, seated);
+      const place = new THREE.Matrix4().makeTranslation(x - hips.x, 0.6 - hips.y, HALL.rows[row]! + 0.02 - hips.z);
+      for (const { geometry, material } of bake(models[type]!, yaw, scale, seated, place).parts) {
+        const list = byMaterial.get(material) ?? [];
+        list.push(geometry);
+        byMaterial.set(material, list);
+      }
     }
-    const merged = mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))!;
-    for (const x of parts) x.dispose();
-    return merged;
-  }, []);
+    return [...byMaterial].map(([material, list]) => {
+      const geometry = mergeGeometries(list)!;
+      for (const g of list) g.dispose();
+      return { geometry, material };
+    });
+  }, [models]);
 }
 
 /**
- * After the fight, in the closing scene: a still shape in the front row, seated, in a red scarf. Mom stayed in her seat.
- * Shown only in story shots, never in the fight, where Mom is one of the infected coming from that row.
+ * After the fight, in the closing scene: Mom where she fell, at the front row, on her side as if asleep, in her red
+ * scarf. Shown only once the Choir is down (Shot.boss 'fallen'); in the fight she is one of the infected.
  */
-export const SCARF_SEAT: [number, number] = [3.75, HALL.rows[0]];
-function useScarf() {
+export const FELL: [number, number, number] = [3.1, 0.14, -15.55];
+function useFallen(models: THREE.Object3D[]) {
   return useMemo(() => {
-    const [x, z] = SCARF_SEAT, parts: THREE.BufferGeometry[] = [], at = new THREE.Matrix4();
-    const paint = (g: THREE.BufferGeometry, color: string) => {
-      const c = new Float32Array(g.attributes.position!.count * 3), k = new THREE.Color(color);
-      for (let i = 0; i < c.length; i += 3) k.toArray(c, i);
-      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      parts.push(g.index ? g.toNonIndexed() : g);
-    };
-    // Seated facing the stage, head bowed a little: from Rook's side, her back, and the scarf.
-    box(parts, at, '#14100c', 0.42, 0.6, 0.28, x, 0.82, z - 0.02, -0.12, 0.05);
-    paint(new THREE.SphereGeometry(0.12, 10, 8).translate(x + 0.02, 1.22, z - 0.04), '#100c0a');
-    paint(new THREE.TorusGeometry(0.11, 0.045, 6, 14).rotateX(Math.PI / 2).translate(x, 1.09, z - 0.01), '#b3261e');
-    box(parts, at, '#a8231b', 0.09, 0.4, 0.03, x + 0.05, 0.9, z + 0.13, 0.12, 0.06);
-    const merged = mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))!;
-    for (const g of parts) g.dispose();
-    return merged;
-  }, []);
+    const place = new THREE.Matrix4().makeTranslation(...FELL).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
+    const baked = bake(models[2]!, 0.35, 0.97, lying, place);
+    const scarf = scarfShape.clone().applyMatrix4(baked.head);
+    return { parts: baked.parts, scarf };
+  }, [models]);
+}
+
+function People({ quality }: { quality: Quality }) {
+  const files = useGLTF(PEOPLE_FILES, false, true);
+  // Baking is slow: only once, not on every render.
+  const models = useMemo(() => files.map(m => m.scene), files.map(m => m.scene));   // eslint-disable-line react-hooks/exhaustive-deps
+  const audience = useAudience(models), fallen = useFallen(models);
+  const mom = useRef<THREE.Group>(null), group = useRef<THREE.Group>(null);
+  useEffect(() => { applyMaterials(group.current!, quality === 'low'); }, [quality, audience, fallen]);
+  // Ready to draw before the hall is shown, once the level is under way with its own lights.
+  const { gl, camera, scene } = useThree(), playing = useGame(s => s.phase === 'playing');
+  useEffect(() => { if (playing) warmUp(gl, group.current!, camera, scene); }, [playing, quality, audience, fallen, gl, camera, scene]);
+  useFrame(() => { mom.current!.visible = useGame.getState().phase === 'scene' && live.boss === 'fallen'; });
+  return (
+    <group ref={group}>
+      {audience.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} />)}
+      <group ref={mom} visible={false}>
+        {fallen.parts.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} />)}
+        <mesh geometry={fallen.scarf}><meshStandardMaterial color="#c0281f" roughness={0.95} /></mesh>
+      </group>
+    </group>
+  );
 }
 
 /** Tall windows down both sides, with the night outside: just enough to show the shape of the room. */
@@ -195,17 +224,13 @@ function Programs({ count }: { count: number }) {
 }
 
 export function Hall({ quality }: { quality: Quality }) {
-  const room = useRoom(), still = useStill(), scarf = useScarf();
-  const seat = useRef<THREE.Mesh>(null);
+  const room = useRoom();
   const floor = useSurface('weathered_planks', 3, 5), plaster = useSurface('dirty_concrete', 0.35, 0.35);
   const light = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), []);
   useFrame(() => {
     // The battery stage light breathes a little, and dips now and then.
     const k = 0.85 + Math.sin(stage.time * 1.3) * 0.07 + (Math.sin(stage.time * 17) > 0.97 ? -0.25 : 0);
     light.color.setScalar(k);
-    // After the fight, in the closing scene: the red scarf in the front row, among the still shapes.
-    // Not before it, when she is standing in that row.
-    seat.current!.visible = useGame.getState().phase === 'scene' && live.boss !== 'singing';
   });
   const { wall: W, doors: D, back: B } = HALL;
   return (
@@ -219,8 +244,7 @@ export function Hall({ quality }: { quality: Quality }) {
       <mesh geometry={room.trim} receiveShadow><meshStandardMaterial vertexColors roughness={0.85} /></mesh>
       <mesh geometry={room.metal} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.7} metalness={0.15} /></mesh>
       <mesh geometry={room.glow} material={light} />
-      <mesh geometry={still}><meshStandardMaterial vertexColors roughness={1} /></mesh>
-      <mesh ref={seat} geometry={scarf}><meshStandardMaterial vertexColors roughness={1} /></mesh>
+      <People quality={quality} />
       <Windows />
       <Banner />
       <Programs count={quality === 'low' ? 30 : 70} />

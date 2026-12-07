@@ -70,7 +70,6 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await page.evaluate(() => (window as any).scenePlayer.seek(1e3));
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   await expect.poll(() => state(page, s => [s.engine.bossPhase, s.engine.wave]), { timeout: 5000 }).toEqual([1, 6]);
-  await expect(page.locator('#banner')).toHaveText('The hall: song 1 of 3');
   // The hall, the Choir's health in the HUD, and its phrase over the stage, lit by the beam.
   const meter = page.getByRole('meter', { name: /The Choir/ });
   await expect(meter).toBeVisible();
@@ -89,8 +88,9 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await expect(page.locator('.word.boss .said')).toHaveText('please');
   await sing(page, 'stay seated');
   await expect(meter).toHaveAttribute('aria-valuenow', '73', { timeout: 3000 });
-  // A clear pause before the next song: a banner, and nobody moves.
-  await expect(page.locator('#banner')).toHaveText('Song 1 of 3 stopped');
+  // A pause before the next song: the singing stops and nobody moves. No banner covers the stage.
+  await expect.poll(() => state(page, s => s.engine.bossResting)).toBe(true);
+  await expect(page.locator('#banner')).not.toHaveClass(/on/);
   // The next phase starts with a checkpoint.
   await expect.poll(() => state(page, s => s.engine.bossPhase), { timeout: 8000 }).toBe(2);
   await expect.poll(() => state(page, s => s.progress['the-school']?.checkpoint?.boss)).toBe(2);

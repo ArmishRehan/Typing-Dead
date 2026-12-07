@@ -101,7 +101,8 @@ const HYMN = [
   [45, 52, 60, 64], [41, 53, 60, 65], [48, 55, 60, 64], [43, 55, 59, 62],
   [45, 52, 60, 64], [50, 53, 57, 62], [40, 52, 56, 59], [45, 52, 57, 60],
 ] as const;
-const CHORD = 2.5, VOLUME = 0.7;
+// Kept well under full scale: twelve voices and a long echo add up, and must never clip under the game's own sounds.
+const CHORD = 2.5, VOLUME = 0.42;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 let choirTurn = 0;
 
@@ -162,7 +163,7 @@ export const story = {
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
   /**
-   * A choir singing a slow hymn in four parts, in a big hall: the school. Each part has three singers, each a little
+   * A choir singing a slow hymn in four parts, in a big hall: the school. Each part has two singers, each a little
    * out of tune and with their own vibrato, shaped into an "ah" or "oh" by the mouth, with breath and a long echo.
    * Every call sings the next four chords of the hymn (ten seconds), so calls one after another carry the tune on.
    */
@@ -182,14 +183,14 @@ export const story = {
     }
 
     // The singers.
-    for (let part = 0; part < 4; part++) for (let s = 0; s < 3; s++) {
+    for (let part = 0; part < 4; part++) for (let s = 0; s < 2; s++) {
       const o = ctx.createOscillator(), g = ctx.createGain(), pan = ctx.createStereoPanner();
       o.type = 'sawtooth';
       o.detune.value = (Math.random() * 2 - 1) * 12;
       o.frequency.value = hz(chords[0]!.notes[part]!);
       for (const { at, notes } of chords.slice(1)) o.frequency.setTargetAtTime(hz(notes[part]!), at - 0.05 + Math.random() * 0.12, 0.07);
-      g.gain.value = part === 0 ? 0.14 : 0.1;
-      pan.pan.value = Math.max(-1, Math.min(1, (part - 1.5) * 0.3 + (s - 1) * 0.25));
+      g.gain.value = part === 0 ? 0.17 : 0.12;
+      pan.pan.value = Math.max(-1, Math.min(1, (part - 1.5) * 0.3 + (s - 0.5) * 0.4));
       o.connect(g).connect(pan).connect(voices);
       sources.push(o, wobble(o.detune, 4.8 + Math.random() * 1.4, 14 + Math.random() * 8), wobble(o.detune, 0.1 + Math.random() * 0.25, 5));
     }

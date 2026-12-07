@@ -46,3 +46,19 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export function seeded(seed: number): () => number {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
+
+/**
+ * Gets the GPU ready to draw something that is hidden for now (a boss, a room shown later), so it does not stall the
+ * game the first time it appears. Its hidden parts are shown just long enough to be found, then hidden again.
+ */
+export function warmUp(gl: THREE.WebGLRenderer, object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): void {
+  const hidden: THREE.Object3D[] = [], before = gl.getRenderTarget();
+  object.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  // The game draws into the effects' render target, not straight to the screen, and shaders differ between the two.
+  gl.setRenderTarget(warmTarget ??= new THREE.WebGLRenderTarget(1, 1));
+  try { gl.compileAsync(object, camera, scene).catch(() => {}); } finally {
+    gl.setRenderTarget(before);
+    for (const o of hidden) o.visible = false;
+  }
+}
+let warmTarget: THREE.WebGLRenderTarget | null = null;

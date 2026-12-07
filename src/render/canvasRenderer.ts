@@ -2,7 +2,7 @@ import { CONFIG } from '../engine/config';
 import { BEAM } from '../engine/flashlight';
 import type { GameEngine } from '../engine/engine';
 import type { Bullet, GameEvent, KindName, Zombie } from '../engine/types';
-import { bossBanner, waveBanner } from '../game/banner';
+import { waveBanner } from '../game/banner';
 
 /** Flat canvas renderer. Milestone 2 replaces this file with the 3D one; the engine stays. */
 
@@ -123,8 +123,6 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       case 'bite': fx.hurt = 0.5; fx.shake = 12; break;
       case 'wave': fx.banner = waveBanner(engine, e.wave); fx.bannerTime = 1.8; break;
       case 'checkpoint': if (!engine.boss) { fx.banner = 'Checkpoint'; fx.bannerTime = 1.8; } break;
-      case 'boss': fx.banner = bossBanner(engine, e); fx.bannerTime = 2.2; break;
-      case 'bossHurt': if (!engine.bossDown) { fx.banner = bossBanner(engine, e); fx.bannerTime = 2.2; } break;
       case 'blast': {
         const v = ensureView(e.zombie), y = v.y - 25 * v.s;
         fx.shake = 16;

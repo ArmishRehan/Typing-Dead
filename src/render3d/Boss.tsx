@@ -1,5 +1,5 @@
 import { useGLTF } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
@@ -7,11 +7,10 @@ import { useGame } from '../game/store';
 import { levelById } from '../levels';
 import { levelOfScene } from '../story';
 import { live } from '../story/live';
-import { aimBone, findBones, turnAround, type Bones } from './bones';
 import { applyMaterials } from './cheap';
 import { HALL } from './scenery/Hall';
-import { stage } from './shared';
-import { copyBody, slim } from './slim';
+import { stage, warmUp } from './shared';
+import { bake, conducting, PEOPLE_FILES, singing } from './people';
 
 /** Where the boss's words are pinned, by its zombie id: above its head, and where the word-bullets land. Read by the word tags. */
 export const bossSpots = new Map<number, { head: THREE.Vector3; chest: THREE.Vector3 }>();
@@ -25,7 +24,6 @@ export function Boss({ engine }: { engine: GameEngine }) {
   return (engine.plan.boss?.look ?? inScene) === 'choir' ? <Choir engine={engine} /> : null;
 }
 
-const FILES = [1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`);
 /** The woman's body. Ms Rowe wears a dark concert dress; the parents wear the choir's maroon robes. */
 const WOMAN = 2;
 const ROBE = '#5a1a22', DRESS = '#16141a';
@@ -36,24 +34,30 @@ const PARENTS: [number, number, number][] = [
 ];
 const FALL = 0.9;
 
-interface Singer { root: THREE.Group; bones: Bones; base: [THREE.Object3D, THREE.Quaternion][]; down: number; falling: boolean; lead: boolean; phase: number }
+interface Singer { root: THREE.Group; down: number; falling: boolean; lead: boolean; phase: number }
 
 /**
  * The Choir (level 5): Ms Rowe and the parent choir on the stage, singing one phrase together, swaying as one.
  * Each phase won brings some of the parents down; the last word brings down the rest, and Ms Rowe.
- * They are posed once and only sway as a whole, so eight of them cost less than a few walking infected.
+ * They are the real models, posed once and baked (render3d/people.ts), and only sway as a whole: a pose can never warp,
+ * and eight of them cost less than a few walking infected. The stage light lights them from the front.
  */
 function Choir({ engine }: { engine: GameEngine }) {
-  const models = useGLTF(FILES, false, true);
+  const models = useGLTF(PEOPLE_FILES, false, true);
   const group = useRef<THREE.Group>(null);
   const flinch = useRef(0);
-  const singers = useMemo(() => [ROWE, ...PARENTS].map(([x, z, type], i) => make(models[type]!.scene, x, z, i === 0, i)), [models]);
+  // A new list comes back on every render: baking is slow, so it is done again only if a model itself changes.
+  const scenes = models.map(m => m.scene);
+  const singers = useMemo(() => [ROWE, ...PARENTS].map(([x, z, type], i) => make(scenes[type]!, x, z, i === 0, i)), scenes);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const g = group.current!;
     for (const s of singers) g.add(s.root);
     return () => { for (const s of singers) s.root.removeFromParent(); };
   }, [singers]);
+  // Ready to draw before the fight, not when it starts: once the level is under way, with its own lights.
+  const { gl, camera, scene } = useThree(), playing = useGame(s => s.phase === 'playing');
+  useEffect(() => { if (playing) warmUp(gl, group.current!, camera, scene); }, [playing, singers, gl, camera, scene]);
 
   useEffect(() => {
     /** How many are down once this many phases are won: a share of the parents each phase, then everyone. */
@@ -94,7 +98,6 @@ function Choir({ engine }: { engine: GameEngine }) {
       const k = s.down * s.down;
       // Falling: backwards, a little to one side, onto the stage. Standing: swaying, and flinching at each word that lands.
       s.root.rotation.set(-k * 1.45 - (s.falling ? 0 : flinch.current * 0.1), s.root.rotation.y, s.falling ? k * (s.phase % 2 ? 0.12 : -0.12) : sway * (rest ? 0.3 : 1));
-      if (s.lead && !s.falling) conduct(s, t, rest);
     }
     if (!boss) return;
     let spot = bossSpots.get(boss.id);
@@ -107,51 +110,33 @@ function Choir({ engine }: { engine: GameEngine }) {
   return <group ref={group} visible={false} />;
 }
 
-/** One singer, standing on the stage facing the hall, hands together in front, chin up. */
-function make(scene: THREE.Object3D, x: number, z: number, lead: boolean, i: number): Singer {
-  const inner = copyBody(slim(scene, false));
-  inner.scale.setScalar(0.01);
-  inner.traverse(o => {
-    const m = o as THREE.SkinnedMesh;
-    if (!m.isMesh) return;
-    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
-    if (!Array.isArray(m.material) && (m.material as THREE.Material).name === 'body') {
-      m.material = (m.material as THREE.MeshStandardMaterial).clone();
-      (m.material as THREE.MeshStandardMaterial).color.set(lead ? DRESS : ROBE);
-    }
-  });
-  applyMaterials(inner, useGame.getState().quality === 'low');
-  const root = new THREE.Group();
-  root.rotation.order = 'YXZ';
-  root.add(inner);
-  root.position.set(x, HALL.stageTop, z);
-  // Turned a little toward the middle of the hall, where Rook is.
-  root.rotation.y = Math.atan2(-x, 22) * 0.6;
-  root.scale.setScalar(lead ? 1 : 0.97 + (i % 3) * 0.03);
-  const bones = findBones(inner);
-  root.updateMatrixWorld(true);
-  const yaw = root.rotation.y;
-  for (const [s, k] of [['L', 1], ['R', -1]] as const) {
-    v.set(k * 0.18, -0.95, 0.25).normalize().applyAxisAngle(Y, yaw);
-    aimBone(bones[s + '_UpperArm']!, v);
-    v.set(-k * 0.55, 0.25, 0.8).normalize().applyAxisAngle(Y, yaw);
-    aimBone(bones[s + '_Forearm']!, v);
+/** Robes and the dress, lit a little from the front by the stage light: one copy of each material, shared. */
+const dressed = new Map<string, THREE.Material>();
+function dress(m: THREE.Material, lead: boolean): THREE.Material {
+  const key = m.uuid + (lead ? ':lead' : '');
+  let out = dressed.get(key);
+  if (!out) {
+    const c = (m as THREE.MeshStandardMaterial).clone();
+    if (m.name === 'body') c.color.set(lead ? DRESS : ROBE);
+    // The footlights: enough to see faces and clothes against the bright curtain, not a glow.
+    c.emissive.set('#ffe2c4'); c.emissiveMap = c.map; c.emissiveIntensity = m.name === 'body' ? 0.5 : 0.32;
+    dressed.set(key, out = c);
   }
-  turnAround(bones.Head!, X, -0.16);
-  const base = (['L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm'] as const).map(n => [bones[n]!, bones[n]!.quaternion.clone()] as [THREE.Object3D, THREE.Quaternion]);
-  return { root, bones, base, down: 0, falling: false, lead, phase: i };
+  return out;
 }
 
-const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3();
-
-/** Ms Rowe leads: both arms up, beating time. Between phases her arms sink. */
-function conduct(s: Singer, t: number, resting: boolean) {
-  for (const [bone, rot] of s.base) bone.quaternion.copy(rot);
-  const yaw = s.root.rotation.y, beat = Math.sin(t * 4.2) * 0.25, up = resting ? 0.2 : 1;
-  for (const [side, k] of [['L', 1], ['R', -1]] as const) {
-    v.set(k * 0.75, -0.1 + 0.55 * up + beat * 0.4 * up, 0.5).normalize().applyAxisAngle(Y, yaw);
-    aimBone(s.bones[side + '_UpperArm']!, v, 0.9);
-    v.set(k * 0.15, 0.2 + 0.7 * up + beat * up, 0.6).normalize().applyAxisAngle(Y, yaw);
-    aimBone(s.bones[side + '_Forearm']!, v, 0.9);
+/** One singer, standing on the stage facing the hall: Ms Rowe leading with her arms up, the parents with hands together. */
+function make(scene: THREE.Object3D, x: number, z: number, lead: boolean, i: number): Singer {
+  // Turned a little toward the middle of the hall, where Rook is.
+  const yaw = Math.atan2(-x, 22) * 0.6, scale = lead ? 1 : 0.97 + (i % 3) * 0.03;
+  const root = new THREE.Group();
+  root.rotation.order = 'YXZ';
+  for (const { geometry, material } of bake(scene, yaw, scale, lead ? conducting : singing).parts) {
+    const mesh = new THREE.Mesh(geometry, dress(material, lead));
+    mesh.castShadow = true;
+    root.add(mesh);
   }
+  applyMaterials(root, useGame.getState().quality === 'low');
+  root.position.set(x, HALL.stageTop, z);
+  return { root, down: 0, falling: false, lead, phase: i };
 }
