@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { ambience, hush, setMuted, wakeAudio } from '../audio/sound';
+import { CONFIG } from '../engine/config';
 import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
@@ -268,7 +269,15 @@ export const useGame = create<Store>((set, get) => ({
     if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
     set({ scene: null });
     if (scene.then === 'level') { launch(false); return; }
-    if (scene.then === 'resume' && scene.engine) { set({ phase: 'playing', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
+    if (scene.then === 'resume' && scene.engine) {
+      // The scene at the boss's door has played: straight into the fight, in its room, after the start card.
+      // Playing first, so the boss's song starts with it.
+      set({ phase: 'playing', engine: scene.engine });
+      scene.engine.enterBoss();
+      scene.engine.getReady(CONFIG.getReady);
+      set({ hud: hudOf(scene.engine) });
+      return;
+    }
     if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
     const engine = makeEngine(get().mode, levelById(get().levelId)!);
     set({ phase: 'map', engine, hud: hudOf(engine) });
@@ -393,6 +402,8 @@ function launch(fromCheckpoint: boolean) {
   // Starting over forgets the checkpoint; reaching one again saves it again.
   else if (saved) changeLevel(levelId, r => { const { checkpoint: _, ...rest } = r; return rest; });
   const engine = makeEngine(mode, level, resume, s.pages);
+  // A moment to see where Rook is and what to do before anything comes (the start card).
+  engine.getReady(CONFIG.getReady);
   useGame.setState({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null });
 }
 

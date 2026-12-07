@@ -16,8 +16,13 @@ export type Pose = (bones: Bones, side: (x: number, y: number, z: number) => THR
 export interface Baked {
   /** One mesh per material of the model, in the space the person was placed in. */
   parts: { geometry: THREE.BufferGeometry; material: THREE.Material }[];
-  /** Where the head is and how it is turned, for something worn there (Mom's scarf): scaled like the person. */
+  /** Where the head is and how it is turned, for something worn there: scaled like the person. */
   head: THREE.Matrix4;
+  /**
+   * For something worn round the neck (Mom's scarf), shaped like a hat with the head bone as its origin: it goes with
+   * the neck, not the head, so it stays round the neck however the head is turned.
+   */
+  neck: THREE.Matrix4;
 }
 
 const v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -36,6 +41,8 @@ export function bake(source: THREE.Object3D, yaw: number, scale: number, pose: P
   const bones = findBones(inner);
   // How the head sits when the model stands as made: whatever is worn there is shaped for that.
   const wornFix = bones.Head!.getWorldQuaternion(new THREE.Quaternion()).invert();
+  // Standing as made, upright and facing +z: something worn round the neck sits at the head bone, unturned.
+  const neckStand = bones.Neck!.matrixWorld.clone().invert().multiply(new THREE.Matrix4().makeTranslation(bones.Head!.getWorldPosition(new THREE.Vector3())));
   root.rotation.y = yaw;
   root.scale.setScalar(scale);
   root.updateMatrixWorld(true);
@@ -64,7 +71,8 @@ export function bake(source: THREE.Object3D, yaw: number, scale: number, pose: P
 
   const headQ = bones.Head!.getWorldQuaternion(new THREE.Quaternion()).multiply(wornFix);
   const head = new THREE.Matrix4().compose(bones.Head!.getWorldPosition(new THREE.Vector3()), headQ, new THREE.Vector3(scale, scale, scale)).premultiply(place);
-  return { parts, head };
+  const neck = bones.Neck!.matrixWorld.clone().multiply(neckStand).premultiply(place);
+  return { parts, head, neck };
 }
 
 /** Standing, hands together in front, chin up: singing. */

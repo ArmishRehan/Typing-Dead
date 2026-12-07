@@ -484,14 +484,62 @@ describe('bosses', () => {
     expect(back.of('bossAhead')).toEqual([{ type: 'bossAhead', resumed: true }]);
   });
 
-  it('starts the fight only after the wait at the door', () => {
-    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume: { ...new GameEngine({ mode: 'normal', plan }).snapshot(), wave: 1, boss: 1 } });
-    engine.update(0.05);
+  it('starts the fight only after the wait at the door, or at once when the scene there has played', () => {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5) });
+    let door = false;
+    engine.on(e => { if (e.type === 'bossAhead') door = true; });
+    for (let i = 0; i < 4000 && !door; i++) {
+      engine.update(0.05);
+      const z = engine.zombies.find(z => !z.doomed);
+      if (z) typeWord(engine, z.word);
+    }
+    expect(door).toBe(true);
     expect(engine.boss).toBeFalsy();
     run(engine, CONFIG.bossDoor - 0.2);
     expect(engine.boss).toBeFalsy();
     run(engine, 0.4);
     expect(engine.boss).toBeDefined();
+
+    const again = new GameEngine({ mode: 'normal', plan, random: seeded(5) });
+    door = false;
+    again.on(e => { if (e.type === 'bossAhead') door = true; });
+    for (let i = 0; i < 4000 && !door; i++) {
+      again.update(0.05);
+      const z = again.zombies.find(z => !z.doomed);
+      if (z) typeWord(again, z.word);
+    }
+    again.enterBoss();
+    expect(again.boss).toBeDefined();
+  });
+
+  it('comes back from a checkpoint in the fight straight into it, with no wait at the door', () => {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume: { ...new GameEngine({ mode: 'normal', plan }).snapshot(), wave: 1, boss: 1 } });
+    engine.update(0.05);
+    expect(engine.boss).toBeDefined();
+  });
+
+  it('holds still while the start card counts down: nothing moves, typing waits', () => {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5) });
+    engine.getReady(CONFIG.getReady);
+    run(engine, CONFIG.getReady - 0.2);
+    expect(engine.wave).toBe(0);
+    expect(engine.zombies).toHaveLength(0);
+    engine.type('a');
+    expect(engine.typed).toBe('');
+    run(engine, 0.4);
+    expect(engine.startIn).toBe(0);
+    expect(engine.wave).toBe(1);
+  });
+
+  it('comes back from a checkpoint in the fight with the boss there while the card counts down', () => {
+    const engine = new GameEngine({ mode: 'normal', plan, random: seeded(5), resume: { ...new GameEngine({ mode: 'normal', plan }).snapshot(), wave: 1, boss: 2 } });
+    engine.getReady(CONFIG.getReady);
+    engine.update(0.05);
+    expect(engine.boss).toBeDefined();
+    expect(engine.bossPhase).toBe(2);
+    const p = engine.zombies.map(z => z.p);
+    run(engine, 1);
+    expect(engine.zombies.map(z => z.p)).toEqual(p);
   });
 
   it('is typed one word of its phrase at a time, with the usual word and streak rules', () => {
@@ -612,7 +660,6 @@ describe('bosses', () => {
     const events: GameEvent[] = [];
     again.on(e => events.push(e));
     again.update(0.05);
-    run(again, CONFIG.bossDoor + 0.1);
     expect(again.bossPhase).toBe(2);
     expect(again.boss!.word).toBe('keep');
     expect(again.bossHealth).toBeCloseTo(3 / 5);
