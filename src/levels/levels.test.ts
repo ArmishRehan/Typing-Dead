@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameEngine } from '../engine/engine';
+import { BEAM } from '../engine/flashlight';
 import type { Plan, Zombie } from '../engine/types';
 import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned, UPCOMING } from './index';
 
@@ -16,10 +17,13 @@ function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
     while (budget >= 1) {
       budget--;
       // Zombies first, the way a player would. Barrels only when they are worth it. Never a survivor.
+      // In the dark only words the flashlight shows can be read: with none lit, swing toward the closest shape.
       if (!aim || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed)) {
         engine.drop();
-        aim = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor).sort((a, b) => b.p - a.p)[0]
-          ?? engine.zombies.find(z => !z.doomed && z.kind.blast);
+        const readable = (z: Zombie) => engine.seen(z) >= BEAM.readable;
+        const threats = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor).sort((a, b) => b.p - a.p);
+        aim = threats.find(readable) ?? engine.zombies.find(z => !z.doomed && z.kind.blast && readable(z));
+        if (!aim && threats[0]) { engine.sweep(threats[0].lane); break; }
       }
       if (aim) engine.type(aim.word[engine.typed.length]!);
     }

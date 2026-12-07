@@ -1,5 +1,6 @@
 export type ModeName = 'easy' | 'normal' | 'hard';
-export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor';
+/** mom and theo appear only in story scenes: Kai's mother among the infected, and Kai's little brother. */
+export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo';
 export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
 
 export interface Mode { cross: number; gap: number; score: number }
@@ -64,6 +65,8 @@ export interface Plan {
   checkpoints: readonly number[];
   /** Journal pages set out on the field when a wave starts. */
   pages?: readonly PagePlacement[];
+  /** The power is out: only Rook's flashlight shows the words (see flashlight.ts). */
+  dark?: boolean;
 }
 
 /** A journal page waiting on the field. word: written on it, if free; otherwise one from the page pool. */

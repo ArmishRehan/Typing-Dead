@@ -16,13 +16,26 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // The last file is a living person: the hunter's body, unturned, which survivors wear in their own colours.
 const FILES = [...[1, 2, 3, 4, 5].map(n => `/models/zombie${n}.glb`), '/models/hunter.glb'];
 const LIVING = 5;
+/** Story scenes only, made from the files above: Kai's mother (the woman's body, with her red scarf) and Theo. */
+const MOM = 6, THEO = 7;
+const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING };
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
 const STYLE: Record<Exclude<KindName, 'barrel' | 'page'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
   survivor: { bodies: [LIVING], walks: [{ clip: 'm_run_injured', pace: 1.9 }], scale: 0.96 },
+  mom: { bodies: [MOM], walks: [{ clip: 'f_walk_injured', pace: 1.15 }], scale: 0.97 },
+  theo: { bodies: [THEO], walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 0.6 },
 };
+/** A knitted scarf, wound once round the neck with one end hanging down the front. */
+const scarfShape = (() => {
+  const ring = new THREE.TorusGeometry(0.075, 0.032, 6, 14).rotateX(Math.PI / 2);
+  const end = new THREE.BoxGeometry(0.07, 0.24, 0.025).translate(0.035, -0.12, 0.085);
+  return mergeGeometries([ring.toNonIndexed(), end.toNonIndexed()])!;
+})();
+/** Leaves on top of Theo's costume: the Oak Tree. */
+const leavesShape = new THREE.IcosahedronGeometry(0.13, 0).scale(1.2, 0.55, 1.2);
 /** Survivors' rain coats, so they do not look like Rook and differ from each other. */
 const CLOTHES = ['#f0c63e', '#e0553c', '#4f86e0', '#5cb46c', '#e8843a'];
 /** Metres to the side where survivors reach the fence: past the edge of the first-person view. */
@@ -130,7 +143,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
   }, [walks]);
 
   function make(type: number): Body {
-    const inner = copyBody(slim(models[type]!.scene, false));
+    const inner = copyBody(slim(models[MODEL[type] ?? type]!.scene, false));
     inner.scale.setScalar(0.01);
     inner.traverse(o => {
       const m = o as THREE.SkinnedMesh;
@@ -160,6 +173,22 @@ export function Zombies({ engine }: { engine: GameEngine }) {
       halo.position.y = 0.12; halo.scale.setScalar(0.85); halo.name = 'halo';
       lantern.add(model, light, halo);
     }
+    let hoodAt = new THREE.Vector3(0, 0.1, -0.025);
+    if (type === THEO) {
+      // The costume: green all over, with a crown of leaves above the face.
+      inner.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || Array.isArray(m.material) || (m.material as THREE.Material).name !== 'body') return;
+        m.material = (m.material as THREE.MeshStandardMaterial).clone();
+        (m.material as THREE.MeshStandardMaterial).color.set('#4f7d3a');
+      });
+      hood = new THREE.Mesh(leavesShape, new THREE.MeshStandardMaterial({ color: '#3f7a32', roughness: 0.8, flatShading: true }));
+      hoodAt = new THREE.Vector3(0, 0.27, -0.01);
+    } else if (type === MOM) {
+      hood = new THREE.Mesh(scarfShape, new THREE.MeshStandardMaterial({ color: '#b3261e', roughness: 0.9 }));
+      hoodAt = new THREE.Vector3(0, -0.07, 0.01);
+    }
+    if (hood) hood.castShadow = true;
     applyMaterials(inner, useGame.getState().quality === 'low');
     const root = new THREE.Group();
     root.rotation.order = 'YXZ';
@@ -172,7 +201,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     // The model stands upright facing +z: how the head bone sits then is how the hood sits on it.
     root.updateMatrixWorld(true);
     const hoodFix = bones.Head!.getWorldQuaternion(new THREE.Quaternion()).invert();
-    const hoodAt = new THREE.Vector3(0, 0.1, -0.025).applyQuaternion(hoodFix);
+    hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
     return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt };
@@ -198,6 +227,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     b.wound?.removeFromParent(); b.wound = null;
     group.current!.add(b.root);
     if (b.lantern) light(b, true);
+    else if (b.hood) group.current!.add(b.hood);
     bodies.set(z.id, b);
     return b;
   }
@@ -311,7 +341,7 @@ export function Zombies({ engine }: { engine: GameEngine }) {
       if (cheap && z.p < 0.45 && (tick.current + z.id) % 2) continue;
       animate(b, b.owed);
       b.owed = 0;
-      if (b.lantern) hold(b); else pose(b, Math.min(1, Math.max(0, (z.p - 0.35) / 0.4)));
+      if (b.lantern) hold(b); else if (b.type === THEO) cover(b); else pose(b, Math.min(1, Math.max(0, (z.p - 0.35) / 0.4)));
       if (!z.doomed) carry(b);
       dress(b);
     }
@@ -363,6 +393,19 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     aimBone(b.bones.R_UpperArm!, v, 0.85);
     v.set(-0.1, 0.25 + wave, 1).normalize().applyAxisAngle(Y, yaw);
     aimBone(b.bones.R_Forearm!, v, 0.8);
+  }
+
+  /** Theo, hands pressed over his ears, so he never hears the end of anything. */
+  function cover(b: Body) {
+    const yaw = b.root.rotation.y;
+    for (const [s, k] of [['L', 1], ['R', -1]] as const) {
+      // Elbows out at shoulder height, forearms up and in, palms flat on the ears.
+      v.set(k * 0.7, -0.45, 0.45).normalize().applyAxisAngle(Y, yaw);
+      aimBone(b.bones[s + '_UpperArm']!, v, 1);
+      v.set(-k * 0.55, 0.75, 0.05).normalize().applyAxisAngle(Y, yaw);
+      aimBone(b.bones[s + '_Forearm']!, v, 1);
+    }
+    turnAround(b.bones.Head!, X, 0.18);
   }
 
   /** Runs along the outside of the fence to the nearer side, then is gone. True once out of sight. */

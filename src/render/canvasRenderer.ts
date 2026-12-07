@@ -1,4 +1,5 @@
 import { CONFIG } from '../engine/config';
+import { BEAM } from '../engine/flashlight';
 import type { GameEngine } from '../engine/engine';
 import type { Bullet, GameEvent, KindName, Zombie } from '../engine/types';
 import { waveBanner } from '../game/banner';
@@ -13,6 +14,8 @@ const LOOKS: Record<KindName, Look> = {
   barrel: { size: 0.9, skin: '#b3261e', cloth: '#f2c230' },
   page: { size: 0.8, skin: '#e9e1c8', cloth: '#5a4a36' },
   survivor: { size: 0.95, skin: '#e0b48e', cloth: '#3f7aa6' },
+  mom: { size: 0.95, skin: '#8fa864', cloth: '#b3261e' },
+  theo: { size: 0.6, skin: '#e0b48e', cloth: '#4f8a3c' },
 };
 
 interface View {
@@ -325,17 +328,22 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     }
     for (const z of list.reverse().sort((a, b) => Number(a === locked) - Number(b === locked))) {
       const { x, y, w } = z.tag, on = z === locked, living = !!z.z.kind.survivor;
+      // In the dark only the flashlight shows a word: outside it, an empty tag (engine/flashlight.ts).
+      const seen = engine.seen(z.z), unlit = seen < BEAM.readable;
+      ctx.globalAlpha = unlit ? 0.3 : seen;
       ctx.fillStyle = living ? (on ? '#f2b7a8' : 'rgba(196,236,206,.94)') : on ? '#efe6cf' : 'rgba(9,17,18,.86)';
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill();
       if (living) { ctx.strokeStyle = on ? '#b3261e' : '#3f9a63'; ctx.lineWidth = 2; ctx.stroke(); }
       else if (z.p > 0.72) { ctx.strokeStyle = '#e2483d'; ctx.lineWidth = 2; ctx.stroke(); }
       const done = on ? engine.typed : '', cy = y + h / 2 + 1;
       const dw = ctx.measureText(done).width;
+      if (unlit) continue;
       ctx.fillStyle = '#b5743f';
       ctx.fillText(done, x + 8, cy);
       ctx.fillStyle = on || living ? '#0e1a1c' : '#efe6cf';
       ctx.fillText(z.word.slice(done.length), x + 8 + dw, cy);
     }
+    ctx.globalAlpha = 1;
     if (locked) {   // crosshair on the target
       const cy = locked.y - 60 * locked.s, r = 34 * locked.s;
       ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2;

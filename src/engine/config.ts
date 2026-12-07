@@ -35,4 +35,7 @@ export const KINDS: Record<KindName, Kind> = {
   barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
   page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
   survivor: { name: 'survivor', pool: 'survivor', speed: 1.2, damage: 0, survivor: true },
+  // Story scenes only: no wave ever spawns these.
+  mom: { name: 'mom', pool: 'medium', speed: 1, damage: 1 },
+  theo: { name: 'theo', pool: 'survivor', speed: 0, damage: 0, survivor: true },
 };

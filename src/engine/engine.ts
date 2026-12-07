@@ -1,4 +1,5 @@
 import { CONFIG, KINDS, MODES } from './config';
+import { swing, visibility } from './flashlight';
 import { accuracy, multiplier, wordScore, wpm } from './scoring';
 import type { Bullet, Checkpoint, GameEvent, Kind, KindName, ModeName, Plan, PoolName, WaveSpec, Zombie } from './types';
 import { WORDS } from './words';
@@ -54,6 +55,9 @@ export class GameEngine {
   activeTime = 0;
   /** Seconds left on a hold objective. */
   holdLeft = Infinity;
+  /** Where the flashlight points, in lanes, and where the player wants it. Only used when the plan is dark. */
+  beam = 0;
+  beamGoal = 0;
   /** The game has ended, won or lost. */
   over = false;
   won = false;
@@ -126,9 +130,19 @@ export class GameEngine {
     }
     if (!this.typed) this.wordStart = this.clock;
     this.typed += letter;
+    this.beamGoal = found.lane;   // the light swings onto the word being typed, and stays after the shot
     this.hits++;
     if (this.typed === found.word) this.fire(found);
     else this.emit({ type: 'key' });
+  }
+
+  /** Points the flashlight at a lane (-1 left to 1 right). It swings there over the next moments. */
+  sweep(lane: number): void { this.beamGoal = Math.min(1, Math.max(-1, lane)); }
+
+  /** How visible a word is, from faint to 1. Always 1 with the lights on, and for the word being typed. */
+  seen(z: Zombie): number {
+    if (!this.plan.dark || z === this.target) return 1;
+    return visibility(z.lane, z.p, this.beam);
   }
 
   erase(): void { this.typed = this.typed.slice(0, -1); }
@@ -167,6 +181,7 @@ export class GameEngine {
     this.updateWave(dt);
     if (this.over) return;
     this.updateZombies(dt);
+    this.updateBeam(dt);
     this.updateBullets(dt);
     if (this.lives <= 0) {
       this.over = true;
@@ -255,6 +270,11 @@ export class GameEngine {
     if (arrived) this.zombies = this.zombies.filter(z => z.doomed || z.p < 1);
     // Letters that no longer match anything alive.
     if (this.typed && !this.target) this.typed = '';
+  }
+
+  private updateBeam(dt: number): void {
+    if (!this.plan.dark) return;
+    this.beam = swing(this.beam, this.beamGoal, dt);
   }
 
   /** A survivor made it over the fence, and helps patch it. */

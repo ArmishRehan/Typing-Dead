@@ -122,7 +122,13 @@ subtitles, not recorded speech.
 shops, the general store, wrecked cars, the school at the far end), survivors among the infected (green name tags,
 rain coats and lanterns; shooting one costs a fence section, one who reaches the fence mends a section), brutes as the
 main threat, and its story: a scene before and after, Kai's radio lines and two journal pages. Survivors share one
-living body for now (a man's), so they use men's names. Next: Level 5, The School, and the Choir.
+living body for now (a man's), so they use men's names.
+Part 2 (first half) built on 2026-12-06: **Level 5, The School**, without its boss. A new dark hallway scenery inside the
+school (lockers, classrooms, the projection booth, the hall doors at the far end), and **the flashlight**: words can be read
+only inside Rook's beam, which follows the word being typed and is swept with the mouse, a finger or the arrow keys; the
+lantern always shows the last stretch before the fence. Its story: a scene before and after (Theo alive in the booth, Mom
+gone), Kai's radio lines and two journal pages. Next: **the Choir**, the first boss, as a general boss system the
+Announcer can reuse in level 10, with boss health in the HUD and checkpoints during the fight.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

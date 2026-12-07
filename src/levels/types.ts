@@ -1,7 +1,7 @@
 import type { Plan } from '../engine/types';
 
 /** Each scenery is built in src/render3d/scenery. */
-export type SceneryName = 'cabin' | 'road' | 'station' | 'town';
+export type SceneryName = 'cabin' | 'road' | 'station' | 'town' | 'school';
 
 /** One star. Every star also needs the level to be cleared. */
 export type StarRule =

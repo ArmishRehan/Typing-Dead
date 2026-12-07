@@ -13,7 +13,7 @@ import { Blood } from './Blood';
 import { Hunter } from './Hunter';
 import { Pages } from './Pages';
 import { live } from '../story/live';
-import { damp, HUNTER_Z, rand, SETTINGS, stage } from './shared';
+import { damp, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
 import { WordLayer } from './words';
 import { World } from './World';
 import { Zombies } from './Zombies';
@@ -48,8 +48,11 @@ function Director({ engine }: { engine: GameEngine }) {
     stage.shake = Math.max(0, stage.shake - dt * 2.4);
     stage.boom = Math.max(0, stage.boom - dt * 2.2);
     if (!stage.hasAim && stage.recoil <= 0) {
-      if (phase === 'scene' && live.aim) look.fromArray(live.aim); else look.set(0, 1.25, -9);
-      stage.aim.lerp(look, damp(phase === 'scene' ? 6 : 2, dt));
+      const dark = engine.plan.dark && !inMenus(phase);
+      if (phase === 'scene' && live.aim) look.fromArray(live.aim);
+      else if (dark) look.set(zombieX(engine.beam, -9), 1.25, -9);   // where the player sweeps the flashlight
+      else look.set(0, 1.25, -9);
+      stage.aim.lerp(look, damp(phase === 'scene' ? 6 : dark ? 12 : 2, dt));
     }
 
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tall = aspect < 1;
