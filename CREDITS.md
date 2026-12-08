@@ -7,4 +7,5 @@
 | Courier Prime, Special Elite fonts | Fontsource packages | See each package's licence file |
 
 Trees, fence, cabin, gas station buildings, Harrow Creek's houses, shops, school and signs, survivors' hoods and coats,
-sky, rain, blood, explosions and sounds (the school choir too) are made in code.
+the St. Agnes ER (bays, curtains, gurneys, the switchboard and its tape deck, the floor tiles), the spitters' gowns and
+spit, sky, rain, blood, explosions and sounds (the school choir, the heart monitor and the tape too) are made in code.

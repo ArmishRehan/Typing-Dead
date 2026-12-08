@@ -75,7 +75,7 @@ const CONE = BEAM.half + BEAM.edge * 0.5;
  * dark: the place has no light of its own (the flashlight shows the way in play).
  * shade: it is dark right now. The menus keep a dim room light, so Rook can be seen on the title screen.
  */
-function Lights({ shadow, low, menuLamp, dark, shade }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean; shade: boolean }) {
+function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean; shade: boolean; sky: number }) {
   const torch = useRef<THREE.SpotLight>(null), lamp = useRef<THREE.PointLight>(null), flash = useRef<THREE.PointLight>(null);
   useFrame(() => {
     const t = torch.current!;
@@ -108,17 +108,18 @@ function Lights({ shadow, low, menuLamp, dark, shade }: { shadow: number; low: b
     }
   });
   // The menus in a dark place: about half the outdoor light, enough to see Rook and the room.
-  const sky = shade ? 0.04 : dark ? 0.6 : 1.15;
+  // Indoors (sky < 1) the place's own lamps do most of the lighting, so it has light and shade, not one flat wash.
+  const sky = (low ? (shade ? 0.45 : dark ? 3.5 : 6.5) : shade ? 0.04 : dark ? 0.6 : 1.15) * inside;
   return (
     <>
-      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={low ? (shade ? 0.45 : dark ? 3.5 : 6.5) : sky} />
-      <directionalLight key={shadow} position={[7, 11, -16]} intensity={shade ? 0.04 : dark ? 0.5 : 1.5} color="#a9c7e6" castShadow={shadow > 0 && !dark}
+      <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={sky} />
+      <directionalLight key={shadow} position={[7, 11, -16]} intensity={(shade ? 0.04 : dark ? 0.5 : 1.5) * inside} color="#a9c7e6" castShadow={shadow > 0 && !dark}
         shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={12} shadow-camera-bottom={-16}
         shadow-camera-near={1} shadow-camera-far={50} shadow-bias={-0.0006} shadow-normalBias={0.03} />
       <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={dark ? 0.55 : 0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
       <pointLight ref={lamp} position={[-1.75, 1.45, FENCE_Z + 0.1]} color="#ff9a4a" distance={12} decay={1.6} />
       {!low && <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />}
-      {!low && <directionalLight position={[-3, 6, 10]} intensity={shade ? 0.03 : dark ? 0.6 : 0.85} color="#b4c0c8" />}
+      {!low && <directionalLight position={[-3, 6, 10]} intensity={(shade ? 0.03 : dark ? 0.6 : 0.85) * inside} color="#b4c0c8" />}
       {dark && <Beam />}
     </>
   );
@@ -265,7 +266,7 @@ export function World() {
   return (
     <>
       <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} />
-      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} />
+      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} />
       <Fence />
       {!place.indoors && <Rain count={q.rain} />}
       {!place.indoors && <Mist count={q.mist} />}

@@ -2,8 +2,9 @@ export type ModeName = 'easy' | 'normal' | 'hard';
 /**
  * mom: Kai's mother, turned, in her red scarf: in story scenes, and in the Choir fight, where she joins from the front row.
  * theo: Kai's little brother, only in story scenes. boss: the boss of a level (see BossSpec).
+ * spitter: stops partway down the field and spits on the word of an infected near it, covering some of its letters.
  */
-export type KindName = 'walker' | 'runner' | 'brute' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
+export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
 export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
 
 export interface Mode { cross: number; gap: number; score: number }
@@ -19,6 +20,33 @@ export interface Kind {
   survivor?: boolean;
   /** The level's boss: never moves, says one word of its phrase at a time, and is never removed by a shot. */
   boss?: boolean;
+  /** Stops partway and spits on other infected's words (see CONFIG.spit). */
+  spits?: boolean;
+}
+
+/** Letters of a word covered by a spitter's spit. The word is still typed in full; letters already typed show through. */
+export interface Blots {
+  /** Which letters, by place in the word, from 1: the first letter is never covered. */
+  readonly at: readonly number[];
+  /** The spitter's id. The letters stay covered until the word itself is shot, even if the spitter dies first. */
+  readonly by: number;
+}
+
+/**
+ * What a spitter is doing. walk: coming on, to `stop`. wait: standing, before its next spit. aim: about to spit at
+ * `target` (a warning the player can see). fly: the spit is on its way to `target`. on: done spitting, coming on again.
+ */
+export interface Spit {
+  stage: 'walk' | 'wait' | 'aim' | 'fly' | 'on';
+  /** How far down the field it stops, 0 to 1. */
+  readonly stop: number;
+  /** Seconds left in this stage. */
+  timer: number;
+  /** Spits that landed or were thrown. */
+  spat: number;
+  /** Seconds it has stood with nothing to spit on. */
+  idle?: number;
+  target?: Zombie;
 }
 
 export interface Zombie {
@@ -38,6 +66,12 @@ export interface Zombie {
   readonly tag?: string;
   /** Seconds it stands where it was put before it comes on (infected who join a boss fight). */
   wait?: number;
+  /** The engine's clock when it came on the field: a word is only spat on once the player has had time to read it. */
+  born?: number;
+  /** Letters covered by a spitter. */
+  blots?: Blots;
+  /** A spitter's state. */
+  spit?: Spit;
 }
 
 /** quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood. */
@@ -57,6 +91,8 @@ export interface WaveSpec {
   barrels?: number;
   /** Survivors who run for the fence among the infected during the wave. */
   survivors?: number;
+  /** How many of `count` are spitters: spread through the wave, never the first one out. */
+  spitters?: number;
 }
 
 export type Objective =
@@ -126,6 +162,8 @@ export interface Checkpoint {
   boss?: number;
   /** Fence sections lost since the boss fight started. */
   bossLost?: number;
+  /** Spitters killed before they spat. */
+  stopped?: number;
 }
 
 export type GameEvent =
@@ -140,6 +178,14 @@ export type GameEvent =
   | { type: 'page'; id: string }
   /** A survivor reached the fence. */
   | { type: 'saved'; zombie: Zombie; points: number; mended: boolean }
+  /** A spitter pulls its head back: it spits at `target` in a moment, unless it is shot first. */
+  | { type: 'spitAim'; zombie: Zombie; target: Zombie }
+  /** A spitter spat at `target`: the spit lands after CONFIG.spit.flight. */
+  | { type: 'spit'; zombie: Zombie; target: Zombie }
+  /** Spit landed: some letters of `zombie`'s word are covered. */
+  | { type: 'blot'; zombie: Zombie }
+  /** The letters are clear again: the spit wore off, or its spitter was killed. */
+  | { type: 'unblot'; zombie: Zombie }
   /** A survivor's word was typed: Rook fired on one of the living. */
   | { type: 'survivorShot'; zombie: Zombie }
   /** The waves are done: Rook is at the boss's door, a moment before the fight. resumed: coming back from a boss checkpoint. */

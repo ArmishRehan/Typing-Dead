@@ -6,13 +6,15 @@ import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { connectEvents } from '../game/events';
-import { inMenus, useGame, type Quality } from '../game/store';
+import { inMenus, sceneryOf, useGame, type Quality } from '../game/store';
+import { SCENERY } from './scenery';
 import { applyMaterials } from './cheap';
 import { Barrels } from './Barrels';
 import { Blood } from './Blood';
 import { Boss } from './Boss';
 import { Hunter } from './Hunter';
 import { Pages } from './Pages';
+import { Spit } from './Spit';
 import { live } from '../story/live';
 import { damp, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
 import { WordLayer } from './words';
@@ -197,6 +199,7 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
 
 export default function Game3D({ onFail }: { onFail(): void }) {
   const engine = useGame(s => s.engine), quality = useGame(s => s.quality);
+  const indoors = useGame(s => !!SCENERY[sceneryOf(s)].indoors);
   const host = useRef<HTMLDivElement>(null);
   return (
     <Guard onFail={onFail}>
@@ -212,9 +215,10 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Director engine={engine} />
             <World />
             <Hunter />
-            <Zombies engine={engine} />
+            <Zombies engine={engine} indoors={indoors} />
             <Barrels engine={engine} />
             <Pages engine={engine} />
+            <Spit engine={engine} />
             <Boss engine={engine} />
             <Blood />
             <Overlay engine={engine} host={host} />

@@ -51,6 +51,8 @@ export class GameEngine {
   /** Survivors Rook shot, and survivors who reached the fence. */
   survivorsShot = 0;
   saved = 0;
+  /** Spitters killed before any of their spit landed. */
+  spittersStopped = 0;
   hits = 0;
   strokes = 0;
   typed = '';
@@ -76,8 +78,9 @@ export class GameEngine {
   startIn = 0;
 
   private toSpawn = 0;
-  /** Survivors still to run in this wave. */
+  /** Survivors still to run in this wave, and how many of the zombies still to come are spitters. */
   private survivorsLeft = 0;
+  private spittersLeft = 0;
   private spawnIn = 0;
   private breakFor = 0;
   private wordStart = 0;
@@ -102,7 +105,7 @@ export class GameEngine {
     if (r) {
       Object.assign(this, { score: r.score, lives: r.lives, kills: r.kills, hits: r.hits, strokes: r.strokes,
         activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft,
-        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0, bossLost: r.bossLost ?? 0 });
+        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0, bossLost: r.bossLost ?? 0, spittersStopped: r.stopped ?? 0 });
       this.wave = r.wave - 1;   // the first update starts the saved wave
       if (this.plan.boss && r.boss) {
         // The waves are done: the first update brings the boss straight back, at the start of the saved phase.
@@ -136,8 +139,8 @@ export class GameEngine {
 
   /** What a checkpoint at the current wave (or boss phase) would restore. */
   snapshot(): Checkpoint {
-    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, bossPhase, bossLost } = this;
-    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, boss: bossPhase, bossLost };
+    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, bossPhase, bossLost, spittersStopped } = this;
+    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, boss: bossPhase, bossLost, stopped: spittersStopped };
   }
 
   /** The zombie (or barrel) closest to the fence whose word starts with this text. A resting boss cannot be aimed at. */
@@ -198,6 +201,7 @@ export class GameEngine {
     }
     if (zombie.kind.boss) zombie.doomed = false;   // a boss takes one word of its phrase at a time
     else if (!zombie.kind.still) this.kills++;
+    if (zombie.kind.spits) this.spitterGone(zombie, true);
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, MODES[this.modeName].score);
@@ -229,6 +233,7 @@ export class GameEngine {
     this.updateWave(dt);
     if (this.over) return;
     this.updateZombies(dt);
+    this.updateBlots();
     this.updateBeam(dt);
     this.updateBullets(dt);
     if (this.lives <= 0) {
@@ -296,6 +301,7 @@ export class GameEngine {
     const spec = this.spec(n);
     this.toSpawn = spec.count;
     this.survivorsLeft = spec.survivors ?? 0;
+    this.spittersLeft = Math.min(spec.spitters ?? 0, spec.count);
     this.spawnIn = 1;
     this.breakFor = 1.2;
     let barrels = this.zombies.filter(z => z.kind.blast && !z.doomed).length;
@@ -313,11 +319,13 @@ export class GameEngine {
       // While the singing stops between phases, everyone on the field stands still too.
       if (this.bossResting) continue;
       if (z.wait) { z.wait = Math.max(0, z.wait - dt); continue; }
+      if (z.spit && this.spitting(z, dt)) continue;
       z.p += z.speed * dt;
       if (z.p < 1) continue;
       arrived = true;
       if (z === locked) this.typed = '';
       if (z.kind.survivor) { this.reachSafety(z); continue; }
+      if (z.kind.spits) this.spitterGone(z, false);
       this.loseFence(z.kind.damage);
       this.streak = 0;
       this.emit({ type: 'bite', zombie: z });
@@ -366,6 +374,7 @@ export class GameEngine {
     this.emit({ type: 'blast', zombie: barrel, victims: caught.filter(z => !z.kind.still).length });
     for (const z of caught) {
       z.doomed = true;
+      if (z.kind.spits) this.spitterGone(z, true);
       if (z.kind.blast) {
         this.emit({ type: 'kill', bullet: { zombie: z, points: 0, t: 1 } });
         this.explode(z);
@@ -378,6 +387,116 @@ export class GameEngine {
       this.score += points;
       this.emit({ type: 'kill', bullet: { zombie: z, points, t: 1 } });
     }
+  }
+
+  /* ----- spitters ----- */
+
+  /**
+   * One step of a spitter that has reached its stop: it stands, picks a word near it, warns, spits, and after its last
+   * spit comes on again. True while it stands still.
+   */
+  private spitting(z: Zombie, dt: number): boolean {
+    const s = z.spit!, c = CONFIG.spit;
+    switch (s.stage) {
+      case 'on': return false;
+      case 'walk':
+        if (z.p < s.stop) return false;
+        s.stage = 'wait';
+        s.timer = 0.25;
+        return true;
+      case 'wait': {
+        s.timer -= dt;
+        if (s.idle !== undefined) s.idle += dt;
+        if (s.timer > 0) return true;
+        const target = this.spitTarget(z);
+        if (!target) {
+          // Nothing in reach: after a while it stops waiting and comes on, so a stand-off never lasts.
+          s.idle ??= 0;
+          if (s.idle >= c.idle) { s.stage = 'on'; return false; }
+          s.timer = 0.25;
+          return true;
+        }
+        s.idle = undefined;
+        s.stage = 'aim'; s.timer = c.aim; s.target = target;
+        this.emit({ type: 'spitAim', zombie: z, target });
+        return true;
+      }
+      case 'aim':
+        s.timer -= dt;
+        if (s.timer > 0) return true;
+        // The player turned on that word meanwhile, or it died: look again.
+        if (!this.canSpitOn(s.target)) { s.stage = 'wait'; s.timer = 0.25; s.target = undefined; return true; }
+        s.stage = 'fly'; s.timer = c.flight;
+        this.emit({ type: 'spit', zombie: z, target: s.target! });
+        return true;
+      case 'fly': {
+        s.timer -= dt;
+        if (s.timer > 0) return true;
+        const target = s.target!;
+        s.target = undefined;
+        s.spat++;
+        // A word the player started typing while the spit flew is left alone: it lands on nothing.
+        if (this.canSpitOn(target)) {
+          target.blots = { at: this.blotLetters(target.word), by: z.id };
+          this.emit({ type: 'blot', zombie: target });
+        }
+        if (s.spat >= c.times) { s.stage = 'on'; return false; }
+        s.stage = 'wait';
+        s.timer = c.every - c.aim - c.flight;
+        return true;
+      }
+    }
+  }
+
+  /** A word a spitter may cover: an infected's, read for long enough, not covered already and not being typed. */
+  private canSpitOn(t: Zombie | undefined): t is Zombie {
+    return !!t && !t.doomed && !t.blots && t !== this.target && this.zombies.includes(t)
+      && !t.kind.still && !t.kind.survivor && !t.kind.boss && !t.kind.spits;
+  }
+
+  /** The closest word in reach that a spitter may cover, or none. */
+  private spitTarget(z: Zombie): Zombie | undefined {
+    const c = CONFIG.spit;
+    let best: Zombie | undefined, bestD: number = c.reach;
+    for (const t of this.zombies) {
+      if (t === z || !this.canSpitOn(t) || t.p > 0.85 || this.clock - (t.born ?? -1e9) < c.readFor) continue;
+      // Another spitter has it in its sights already.
+      if (this.zombies.some(o => o !== z && o.spit?.target === t)) continue;
+      const d = distance(z, t);
+      if (d <= bestD) { best = t; bestD = d; }
+    }
+    return best;
+  }
+
+  /** Which letters a spit covers: 3 of a long word, 2 of most, 1 of a three-letter word. Never the first. */
+  private blotLetters(word: string): number[] {
+    const n = word.length, k = Math.min(n - 1, n >= CONFIG.spit.longFrom ? 3 : n >= 4 ? 2 : 1);
+    const places = Array.from({ length: n - 1 }, (_, i) => i + 1);
+    for (let i = places.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [places[i], places[j]] = [places[j]!, places[i]!];
+    }
+    return places.slice(0, k).sort((a, b) => a - b);
+  }
+
+  /** A covered word that has been shot shows its letters again as it falls. */
+  private updateBlots(): void {
+    for (const z of this.zombies) if (z.blots && z.doomed) this.unblot(z);
+  }
+
+  private unblot(z: Zombie): void {
+    if (!z.blots) return;
+    z.blots = undefined;
+    this.emit({ type: 'unblot', zombie: z });
+  }
+
+  /** A spitter is dead or gone: its spit in the air goes with it. Words it already covered stay covered. */
+  private spitterGone(z: Zombie, shot: boolean): void {
+    const s = z.spit;
+    if (!s) return;
+    if (shot && s.spat === 0) this.spittersStopped++;
+    s.stage = 'on';
+    s.target = undefined;
   }
 
   /* ----- the boss ----- */
@@ -425,7 +544,7 @@ export class GameEngine {
       const word = j.word && !this.clashes(j.word) ? j.word : this.chooseWord(KINDS[j.kind].pool);
       if (!word) continue;
       const speed = (KINDS[j.kind].speed / MODES[this.modeName].cross) * (this.phase.adds.speed ?? 1);
-      this.zombies.push({ id: this.nextId++, kind: KINDS[j.kind], word, lane: j.lane, speed, p: j.p ?? 0, doomed: false, wait: j.wait ?? 0 });
+      this.zombies.push({ id: this.nextId++, kind: KINDS[j.kind], word, lane: j.lane, speed, p: j.p ?? 0, doomed: false, wait: j.wait ?? 0, born: this.clock });
     }
     this.emit({ type: 'boss', phase: n, first });
     // Every phase is a checkpoint: quitting mid-fight comes back to the start of this phase.
@@ -446,6 +565,7 @@ export class GameEngine {
     for (const z of this.zombies) {
       if (z.doomed || z === boss || z.kind.still || z.kind.survivor) continue;
       z.doomed = true;
+      if (z.kind.spits) this.spitterGone(z, false);
       this.bullets.push({ zombie: z, points: 0, t: 1, quiet: true });
     }
     this.emit({ type: 'bossDown' });
@@ -466,7 +586,7 @@ export class GameEngine {
     const word = this.chooseWord(kind.pool);
     if (!word) return;
     const speed = ((kind.speed * (adds.speed ?? 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
-    this.zombies.push({ id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false });
+    this.zombies.push({ id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false, born: this.clock });
     this.spawnIn = MODES[this.modeName].gap * (adds.gap ?? 1) * this.between(0.8, 1.2);
   }
 
@@ -476,12 +596,22 @@ export class GameEngine {
     const spec = this.spec(this.wave);
     // Survivors are spread through the wave, never the first one out.
     const survivor = this.survivorsLeft > 0 && (this.toSpawn === 0 || (this.toSpawn < spec.count && this.random() < this.survivorsLeft / (this.toSpawn + this.survivorsLeft)));
-    const kind = survivor ? KINDS.survivor : this.chooseKind(spec);
+    // Spitters too, among the wave's count: all of them once only spitters are left to come, at most a few at once.
+    const mustSpit = !survivor && this.spittersLeft > 0 && this.toSpawn <= this.spittersLeft;
+    let spitter = mustSpit || (!survivor && this.spittersLeft > 0 && this.toSpawn < spec.count && this.random() < this.spittersLeft / this.toSpawn);
+    if (spitter && this.zombies.filter(z => z.kind.spits && !z.doomed).length >= CONFIG.spit.most) {
+      if (mustSpit) return false;   // wait for one to go
+      spitter = false;
+    }
+    const kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : this.chooseKind(spec);
     const word = this.chooseWord(kind.pool);
     if (!word) return false;
     const speed = ((kind.speed * (spec.speed ?? 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
-    this.zombies.push({ id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false });
-    if (survivor) this.survivorsLeft--; else this.toSpawn--;
+    const z: Zombie = { id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false, born: this.clock };
+    if (spitter) z.spit = { stage: 'walk', stop: this.between(CONFIG.spit.stopFrom, CONFIG.spit.stopTo), timer: 0, spat: 0 };
+    this.zombies.push(z);
+    if (survivor) this.survivorsLeft--;
+    else { this.toSpawn--; if (spitter) this.spittersLeft--; }
     return true;
   }
 
@@ -519,14 +649,22 @@ export class GameEngine {
 
   /** Puts a zombie (or anything else) on the field where a story scene wants it. The scene moves it itself. */
   place(kind: KindName, word: string, lane: number, p: number, speed = 0): Zombie {
-    const z: Zombie = { id: this.nextId++, kind: KINDS[kind], word, lane, speed, p, doomed: false };
+    const z: Zombie = { id: this.nextId++, kind: KINDS[kind], word, lane, speed, p, doomed: false, born: this.clock };
     this.zombies.push(z);
     return z;
   }
 
-  /** Moves bullets only: story scenes run without waves and move their zombies themselves. */
+  /** A story scene has a spitter spit on another's word: the warning, the spit and the covered letters, as in play. */
+  spitAt(from: Zombie, to: Zombie): void {
+    from.spit = { stage: 'aim', stop: from.p, timer: CONFIG.spit.aim, spat: 0, target: to };
+    this.emit({ type: 'spitAim', zombie: from, target: to });
+  }
+
+  /** Moves bullets and spit only: story scenes run without waves and move their zombies themselves. */
   advance(dt: number): void {
     this.clock += dt;
+    for (const z of this.zombies) if (z.spit && (z.spit.stage === 'aim' || z.spit.stage === 'fly') && !z.doomed) this.spitting(z, dt);
+    this.updateBlots();
     this.updateBullets(dt);
   }
 

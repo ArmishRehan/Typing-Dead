@@ -45,6 +45,16 @@ export function drawSplat(c: CanvasRenderingContext2D, s: number, seed: number, 
 }
 export const splat = (seed: number) => canvas(256, (c, s) => drawSplat(c, s, seed, true));
 
+/** What a spitter leaves: a splat in sick green, darker at the edges. */
+export const greenSplat = (seed: number) => canvas(256, (c, s) => {
+  drawSplat(c, s, seed, false);
+  c.globalCompositeOperation = 'source-in';
+  const g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, 'rgba(150,190,40,.92)'); g.addColorStop(0.6, 'rgba(96,128,22,.85)'); g.addColorStop(1, 'rgba(48,66,12,.8)');
+  c.fillStyle = g; c.fillRect(0, 0, s, s);
+  c.globalCompositeOperation = 'source-over';
+});
+
 /** A pool: one smooth dark shape with a slightly ragged edge. */
 export const pool = () => canvas(256, (c, s) => {
   const r = seeded(91);
