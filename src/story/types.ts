@@ -20,9 +20,9 @@ export interface Actor {
   /**
    * survivor: one of the living, who never heard the broadcast. Shown with a green tag and a lantern.
    * mom: Kai's mother, turned: a walker in her red scarf. theo: Kai's little brother in his tree costume, hands over his ears.
-   * Mom is only ever seen in the hall at the school (level 5), in the front row.
+   * Mom is only ever seen in the hall at the school (level 5), in the front row. spitter: in a hospital gown (level 6).
    */
-  kind?: 'walker' | 'runner' | 'brute' | 'survivor' | 'mom' | 'theo';
+  kind?: 'walker' | 'runner' | 'brute' | 'spitter' | 'survivor' | 'mom' | 'theo';
   /** -1 is the left edge of the field, 1 the right. */
   lane: number;
   /** 0 is the far end of the field, 1 the fence. */
@@ -30,6 +30,9 @@ export interface Actor {
   /** How fast it comes on, in field per second (about 0.06 is a walk). Leave out to stand and sway. */
   walk?: number;
 }
+
+/** A spitter (from: its place in the shot's list) spits on another actor's word (to), covering some of its letters. */
+export interface SpitCue { at: number; from: number; to: number }
 
 /** Rook types an actor's word and fires. target: the actor's place in the shot's list, from 0. speed: letters a second. */
 export interface Shoot { at: number; target: number; speed?: number }
@@ -41,6 +44,8 @@ export type Cue =
   | 'murmur'    // several infected groaning close by, for `for` seconds
   | 'hum'       // a generator starting and running, for `for` seconds
   | 'choir'     // a choir singing a slow hymn in four parts in a big hall, for `for` seconds
+  | 'monitor'   // a heart monitor beeping slowly in a hospital ward, for `for` seconds
+  | 'tape'      // an old reel tape playing: a click and hiss, for `for` seconds
   | 'heartbeat';
 
 /** One camera shot. A scene is a list of these, played in order. */
@@ -66,6 +71,10 @@ export interface Shot {
   boss?: 'singing' | 'fallen';
   infected?: readonly Actor[];
   shoot?: readonly Shoot[];
+  /** Spitters spitting: a warning, the spit, then letters covered, as in play. */
+  spit?: readonly SpitCue[];
+  /** The hospital's reel tape recorder plays: its reels turn (level 6, at the switchboard). */
+  tape?: boolean;
   lines?: readonly Line[];
   sounds?: readonly { at: number; play: Cue; for?: number }[];
   /** Large text in the middle of the screen, from `at` seconds. */
@@ -89,9 +98,9 @@ export interface Scene {
  * last-wave: the final wave of a wave level. wave: the start of that wave. secondsLeft: a hold level's clock passes it.
  * page: that journal page has just been put out on the field.
  * boss: the level's boss appears (also when the game comes back to it from a checkpoint). bossPhase: that phase of the
- * fight starts. last-phase: the boss's last phase starts.
+ * fight starts. last-phase: the boss's last phase starts. spit: a spitter's spit first covers a word's letters.
  */
-export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase'
+export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase' | 'spit'
   | { wave: number } | { secondsLeft: number } | { page: string } | { bossPhase: number };
 export interface RadioLine { when: RadioWhen; text: string; /** Default Kai. */ who?: string }
 

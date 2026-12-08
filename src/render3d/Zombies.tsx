@@ -1,15 +1,16 @@
 import { useGLTF } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import type { KindName, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
+import { CONFIG } from '../engine/config';
 import { applyMaterials } from './cheap';
 import { aimBone, aimHand, findBones, reachTo, turnAround, type Bones } from './bones';
 import { blood } from './Blood';
 import { copyBody, slim } from './slim';
-import { END_Z, rand, SETTINGS, stage, START_Z, zombieX } from './shared';
+import { END_Z, rand, SETTINGS, stage, START_Z, warmUp, zombieX } from './shared';
 import { softDot } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -21,12 +22,15 @@ const LIVING = 5;
  * Mom also joins the Choir fight from the front row. She is shown gently: no blood when she falls, and she is soon gone.
  */
 const MOM = 6, THEO = 7;
-const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING };
+/** Spitters (level 6): patients from the ER, in hospital gowns, made from two men's bodies and the woman's. */
+const SPITTERS = [8, 9, 10];
+const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING, 8: 0, 9: 2, 10: 3 };
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
 const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
+  spitter: { bodies: SPITTERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }, { clip: 'f_walk_injured', pace: 1.15 }], scale: 0.98 },
   survivor: { bodies: [LIVING], walks: [{ clip: 'm_run_injured', pace: 1.9 }], scale: 0.96 },
   mom: { bodies: [MOM], walks: [{ clip: 'f_walk_injured', pace: 1.15 }], scale: 0.97 },
   theo: { bodies: [THEO], walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 0.6 },
@@ -120,6 +124,49 @@ function bark(): THREE.CanvasTexture {
   barkTexture.wrapS = barkTexture.wrapT = THREE.RepeatWrapping;
   return barkTexture;
 }
+/** A hospital gown's print: small pale diamonds on washed-out blue. Painted once. */
+let gownTexture: THREE.CanvasTexture | null = null;
+function gownPrint(): THREE.CanvasTexture {
+  if (gownTexture) return gownTexture;
+  // Worn, washed-out cotton: a dull blue-grey with a small print, grimy and stained. Dark enough not to glow under
+  // the ward's ceiling lights.
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3d525a'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#5a7179';
+  for (let y = 0; y < 128; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < 128; x += 16) {
+    g.beginPath(); g.moveTo(x, y - 2.5); g.lineTo(x + 2.5, y); g.lineTo(x, y + 2.5); g.lineTo(x - 2.5, y); g.fill();
+  }
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * 128, y = rnd() * 128, r = 4 + rnd() * 14;
+    const tone = rnd() < 0.3 ? '74, 92, 30' : rnd() < 0.5 ? '70, 22, 16' : '38, 36, 30';
+    const blot = g.createRadialGradient(x, y, 0, x, y, r);
+    blot.addColorStop(0, `rgba(${tone}, ${0.35 + rnd() * 0.3})`);
+    blot.addColorStop(1, `rgba(${tone}, 0)`);
+    g.fillStyle = blot; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  gownTexture = new THREE.CanvasTexture(c);
+  gownTexture.colorSpace = THREE.SRGBColorSpace;
+  gownTexture.wrapS = gownTexture.wrapT = THREE.RepeatWrapping;
+  gownTexture.repeat.set(3, 3);
+  return gownTexture;
+}
+/** Spit hanging from a spitter's mouth and down its chin. Origin at the head bone, facing +z. */
+const droolShape = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [x, length] of [[-0.012, 0.1], [0.018, 0.16]] as const) {
+    const strand = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, -0.06, 0.1), new THREE.Vector3(x * 1.4, -0.06 - length * 0.5, 0.11), new THREE.Vector3(x * 1.6, -0.06 - length, 0.105),
+    ]);
+    parts.push(new THREE.TubeGeometry(strand, 6, 0.008, 5, false).toNonIndexed());
+    parts.push(new THREE.SphereGeometry(0.014, 6, 5).translate(x * 1.6, -0.06 - length, 0.105).toNonIndexed());
+  }
+  return mergeGeometries(parts)!;
+})();
+const droolMaterial = new THREE.MeshStandardMaterial({ color: '#7f9f2a', emissive: '#3c5210', emissiveIntensity: 0.2, roughness: 0.2 });
 /** Survivors' rain coats, so they do not look like Rook and differ from each other. */
 const CLOTHES = ['#f0c63e', '#e0553c', '#4f86e0', '#5cb46c', '#e8843a'];
 /** Metres to the side where survivors reach the fence: past the edge of the first-person view. */
@@ -139,8 +186,41 @@ const hoodShape = (() => {
   return mergeGeometries([crown.toNonIndexed(), band.toNonIndexed()])!;
 })();
 const FALL_TIME = 0.75;
-/** Seconds a body stays before it sinks into the mud. Mom's goes sooner. */
-const BODY_TIME = 4, GENTLE_TIME = 1.6;
+/** Seconds a body stays before it sinks into the mud. Mom's goes sooner. Indoors, on a hard floor, they stay longer. */
+const BODY_TIME = 4, GENTLE_TIME = 1.6, INDOOR_TIME = 9;
+/** Seconds a body takes to fade away indoors, where it cannot sink through the floor. */
+const FADE_TIME = 0.9;
+
+/** Gives a body see-through copies of its materials, to fade it out. Its own are kept to put back. */
+function seeThrough(root: THREE.Object3D): void {
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material) || m.userData.solid) return;
+    m.userData.solid = m.material;
+    const copy = (m.material as THREE.Material).clone();
+    copy.transparent = true;
+    copy.depthWrite = false;
+    m.material = copy;
+  });
+}
+function setOpacity(root: THREE.Object3D, opacity: number): void {
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.userData.solid) (m.material as THREE.Material).opacity = opacity;
+  });
+}
+/**
+ * Puts a faded body's own materials back. The copies are not disposed: that would drop the see-through shaders
+ * compiled ahead of time, and the next body to fade would stall the game while they were built again.
+ */
+function solid(root: THREE.Object3D): void {
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.userData.solid) return;
+    m.material = m.userData.solid as THREE.Material;
+    m.userData.solid = undefined;
+  });
+}
 /** Every bone the code below bends. */
 const POSED = ['L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Hand', 'R_Hand', 'Head', 'Spine1', 'L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'];
 
@@ -172,8 +252,8 @@ export interface Body {
   scale: number;
   phase: number;
   walkSpeed: number;
-  /** Walking, jumping at the fence, falling dead, lying still, sinking away. Survivors flee once safe. */
-  mode: 'walk' | 'lunge' | 'fall' | 'rest' | 'sink' | 'flee';
+  /** Walking, jumping at the fence, falling dead, lying still, sinking away (or fading, indoors). Survivors flee once safe. */
+  mode: 'walk' | 'lunge' | 'fall' | 'rest' | 'sink' | 'fade' | 'flee';
   t: number;
   forwardFall: boolean;
   side: number;
@@ -209,7 +289,7 @@ export function chestOf(b: Body, out: THREE.Vector3): THREE.Vector3 {
   return out.set(b.root.position.x, 1.3 * b.scale, b.root.position.z);
 }
 
-export function Zombies({ engine }: { engine: GameEngine }) {
+export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: boolean }) {
   const models = useGLTF(FILES, false, true), walks = useGLTF('/models/walks.glb', false, true);
   const lanternModel = useGLTF('/models/lantern.glb', false, true);
   const group = useRef<THREE.Group>(null);
@@ -275,6 +355,24 @@ export function Zombies({ engine }: { engine: GameEngine }) {
       hoodAt = new THREE.Vector3(0, 0, 0);
     } else if (type === MOM) {
       hood = new THREE.Mesh(scarfShape, new THREE.MeshStandardMaterial({ color: '#c0281f', roughness: 0.95 }));
+      hoodAt = new THREE.Vector3(0, 0, 0);
+    } else if (SPITTERS.includes(type)) {
+      // A patient in a worn gown: cotton print over the body (the model's own folds and shape kept), a sick face.
+      inner.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || Array.isArray(m.material)) return;
+        const name = (m.material as THREE.Material).name;
+        if (name === 'body') {
+          const cloth = (m.material as THREE.MeshStandardMaterial).clone();
+          cloth.map = gownPrint(); cloth.color.set('#ffffff'); cloth.roughness = 1; cloth.metalness = 0;
+          m.material = cloth;
+        } else if (name === 'head') {
+          const face = (m.material as THREE.MeshStandardMaterial).clone();
+          face.color.set('#b4c294');
+          m.material = face;
+        }
+      });
+      hood = new THREE.Mesh(droolShape, droolMaterial);
       hoodAt = new THREE.Vector3(0, 0, 0);
     }
     if (hood) hood.castShadow = true;
@@ -362,6 +460,8 @@ export function Zombies({ engine }: { engine: GameEngine }) {
   }
   function release(b: Body) {
     freeze(b, false);
+    solid(b.root);
+    if (b.hood) solid(b.hood);
     b.lantern?.removeFromParent();
     b.hood?.removeFromParent();
     b.root.removeFromParent();
@@ -420,6 +520,44 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     return () => { for (const b of pool.current) { b.root.removeFromParent(); b.lantern?.removeFromParent(); b.hood?.removeFromParent(); } pool.current.length = 0; };
   }, [models, clips]);
 
+  const { gl, camera, scene } = useThree();
+  // Shaders are built for the lights in the room and the quality's shadows, so these wait until the place is in, with
+  // its own lamps, and are done again when the quality changes.
+  const placed = useGame(s => s.sceneryReady), quality = useGame(s => s.quality);
+  // Indoors the dead fade away: get the GPU ready for every body seen through, so the first to fade does not stall.
+  const readyToFade = (b: Body) => {
+    seeThrough(b.root); if (b.hood) seeThrough(b.hood);
+    const look = new THREE.Group(), parent = b.root.parent, hoodParent = b.hood?.parent;
+    look.add(b.root); if (b.hood) look.add(b.hood);
+    look.position.set(0, 0, -6);
+    warmUp(gl, look, camera, scene);
+    look.remove(b.root); if (b.hood) look.remove(b.hood);
+    parent?.add(b.root); if (b.hood) hoodParent?.add(b.hood);
+    solid(b.root); if (b.hood) solid(b.hood);
+  };
+  useEffect(() => {
+    if (!indoors || !placed) return;
+    for (const b of pool.current) readyToFade(b);
+  }, [indoors, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A level with spitters: their gowns and faces are new materials, so build them and get the GPU ready for them
+  // before the first one walks on, or it would stall the game for a moment.
+  const spits = engine.plan.waves.some(w => w.spitters);
+  useEffect(() => {
+    if (!spits || !placed) return;
+    for (const type of SPITTERS) {
+      if (pool.current.some(b => b.type === type)) continue;
+      const b = make(type);
+      pool.current.push(b);
+      const look = new THREE.Group();
+      look.add(b.root, b.hood!);
+      look.position.set(0, 0, -6);
+      warmUp(gl, look, camera, scene);
+      look.remove(b.root, b.hood!);
+      if (indoors) readyToFade(b);
+    }
+  }, [spits, indoors, placed, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   useFrame((_, rawDt) => {
     const playing = useGame.getState().phase !== 'paused';
     const dt = playing ? Math.min(rawDt, 0.05) : 0;
@@ -444,12 +582,15 @@ export function Zombies({ engine }: { engine: GameEngine }) {
       b.root.position.set(x, 0, pz);
       b.root.rotation.y = Math.atan2(-x, 1 - pz) + turn;
       if (z === target) { chestOf(b, stage.aim); stage.hasAim = true; }
+      // A spitter standing to spit barely moves its feet: it sways where it stands.
+      const standing = !!z.spit && z.spit.stage !== 'walk' && z.spit.stage !== 'on' && !z.doomed;
       // On "low", far zombies move their limbs every second frame. Nobody can see the difference.
-      b.owed += z.doomed ? dt * 0.2 : dt * b.walkSpeed;
+      b.owed += z.doomed ? dt * 0.2 : standing ? dt * 0.12 : dt * b.walkSpeed;
       if (cheap && z.p < 0.45 && (tick.current + z.id) % 2) continue;
       animate(b, b.owed);
       b.owed = 0;
       if (b.lantern) hold(b); else if (b.type === THEO) cover(b); else pose(b, Math.min(1, Math.max(0, (z.p - 0.35) / 0.4)));
+      if (standing) spitPose(b, z);
       if (!z.doomed) carry(b);
       dress(b);
     }
@@ -469,7 +610,18 @@ export function Zombies({ engine }: { engine: GameEngine }) {
         continue;
       }
       const tooMany = dead.current.length - i > keep;
-      if (b.mode === 'rest' && (b.t > (b.gentle ? GENTLE_TIME : BODY_TIME) || tooMany)) { b.mode = 'sink'; freeze(b, false); }
+      if (b.mode === 'rest' && (b.t > (b.gentle ? GENTLE_TIME : indoors ? INDOOR_TIME : BODY_TIME) || tooMany)) {
+        // Outdoors a body sinks into the mud. Indoors there is a floor: it stays where it fell and fades away.
+        if (indoors) { b.mode = 'fade'; b.t = 0; seeThrough(b.root); if (b.hood) seeThrough(b.hood); }
+        else { b.mode = 'sink'; freeze(b, false); }
+      }
+      if (b.mode === 'fade') {
+        const left = 1 - b.t / FADE_TIME;
+        setOpacity(b.root, Math.max(0, left));
+        if (b.hood) setOpacity(b.hood, Math.max(0, left));
+        if (left <= 0) { dead.current.splice(i, 1); release(b); }
+        continue;
+      }
       if (b.mode === 'sink') b.root.position.y -= dt * 0.8;
       if (b.root.position.y < -0.6) { dead.current.splice(i, 1); release(b); }
     }
@@ -492,6 +644,29 @@ export function Zombies({ engine }: { engine: GameEngine }) {
     }
     turnAround(bones.Head!, Z, b.side * (0.2 + Math.sin(t * 1.3 + b.phase) * 0.12));
     turnAround(bones.Head!, X, -0.12);
+  }
+
+  /**
+   * A spitter at its stop: arms hanging, and when it spits, the head and chest pull back (the warning), then snap
+   * forward as the spit leaves, and settle.
+   */
+  function spitPose(b: Body, z: Zombie) {
+    const s = z.spit!, { bones } = b, yaw = b.root.rotation.y, c = CONFIG.spit;
+    side.copy(X).applyAxisAngle(Y, yaw);
+    for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+      v.set(k * 0.12, -1, 0.15).normalize().applyAxisAngle(Y, yaw);
+      aimBone(bones[l + '_UpperArm']!, v, 0.8);
+      v.set(k * 0.05, -1, 0.35).normalize().applyAxisAngle(Y, yaw);
+      aimBone(bones[l + '_Forearm']!, v, 0.7);
+    }
+    let back = 0;
+    if (s.stage === 'aim') back = Math.min(1, (1 - s.timer / c.aim) * 1.4);
+    else if (s.stage === 'fly') {
+      const k = 1 - s.timer / c.flight;
+      back = k < 0.25 ? 1 - k / 0.25 * 1.8 : -0.8 * (1 - (k - 0.25) / 0.75);
+    }
+    turnAround(bones.Spine1!, side, -back * 0.28);
+    turnAround(bones.Head!, side, -back * 0.55);
   }
 
   /** A survivor runs upright, holding the lantern up so Rook can see they are alive. */

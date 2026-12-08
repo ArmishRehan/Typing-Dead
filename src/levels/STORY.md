@@ -30,10 +30,13 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 | Ines | On foot, walking south from the blue van. Heard Kai on channel 9. |
 | Ray | Hollis Fuel night shift. **Pete** turned up the TV, now stands by pump 2 saying "tuned". |
 | **Otis** | Harrow Creek, lives next door to the general store. Stayed home on Sunday, so never heard it. The first survivor Rook saves (level 4). Tells Rook the whole town went to the play. |
+| Dr Osei | ER doctor, St. Agnes County Hospital. Called Halvorsen at 21:04 on Sunday night and begged them to stop the test. Heard only on the switchboard tape (level 6). |
+| Halvorsen's night engineer | Answered Dr Osei on Halvorsen's night line: "We've been told to let it run. Not by us." Unnamed. |
 | Walt | Runs the Harrow Creek General Store. Closed it on Sunday night to go to the play, and did not come back. |
 
-Kai, Theo, Otis and the Broadcast speak in scenes so far. In scenes, `kind: 'mom'` is Mom (a walker in her red scarf)
-and `kind: 'theo'` is Theo (a child in a tree costume, hands over his ears). Neither is ever shot in a scene; Theo never at all.
+Kai, Theo, Otis, the Broadcast, Dr Osei and the Halvorsen engineer (on tape) speak in scenes so far. In scenes, `kind: 'mom'` is Mom (a walker in her red scarf)
+and `kind: 'theo'` is Theo (a child in a tree costume, hands over his ears). `kind: 'spitter'` is an infected patient
+in a gown (level 6 on). Neither is ever shot in a scene; Theo never at all.
 Other people appear in journal pages.
 
 **Survivors** (from level 4): people who never heard the broadcast, running for Rook's fence. They wear their first
@@ -104,8 +107,27 @@ tells Theo to stay in the booth on channel 9; Rook walks out alone. Title card: 
 the parent choir, turned together at the microphones; Mom turned in the audience and died in the hall; Theo is alive,
 waiting in the booth on channel 9.
 
-### 6. The Hospital (planned)
-Records show the broadcast was a test that someone chose not to stop.
+### 6. The Hospital (done)
+St. Agnes County Hospital, on the edge of the city: the ER, two days after Sunday night.
+Before (scene *St. Agnes*): black, a heart monitor still beeping. Rook comes in through the ambulance doors. Kai, one
+quiet line, the only one about Mom: *"Theo fell asleep on the radio last night. I didn't."* Then why they are here:
+on Sunday night the hospital was on the emergency band, saying they'd called Halvorsen. The patients nobody came for are
+still in their beds. At the far end, infected in hospital gowns, still on their feet; one spits, and where it lands the
+words are hard to read. Kai: *"Their records will be at the back. Find them, Rook."*
+During: the ER, toward the nurses' station. The new infected are **spitters** (patients in gowns): they stop partway,
+spit on words near them and cover some of their letters, which stay covered for good; the player types the word from
+memory. Shooting a spitter early stops it spitting again. Kai: shoot the spitters first. Pages: the **triage board** (21:01 the ER
+fills with people repeating *listen*, *stay*, *tuned*; no fever; 21:03 Dr Osei: turn the waiting room TV off) and the
+**switchboard log** (21:04 Dr Osei calls Halvorsen Signal Company's night line; the reply is on the line tape). Theo
+checks in once on channel 9 (*"Kai? I'm still in the booth. I saved you some crackers."*), and Kai: *"That's Theo.
+He's okay."*
+After (scene *The tape*): the ward is quiet. Behind the nurses' station, Rook plays the switchboard's tape. **Dr Osei**:
+*"Your test is doing something to people. Please. Stop the test."* **Halvorsen's night engineer**: *"We've been told
+to let it run. Not by us."* The line goes dead. Kai: *"Not by us."* and *"The army log said the same thing. Order from
+above."* (the convoy log from level 2). The city is overrun on top; the only way across is under it, through the door
+marked SUBWAY. Title card: The Subway.
+**Settled:** the broadcast was Halvorsen's test; the hospital begged them to stop it at 21:04; Halvorsen did not stop it
+because they were told to let it run, by someone else. Not said: who.
 
 ### 7. The Subway (planned)
 Rook crosses the city underground.
@@ -121,7 +143,9 @@ Rook ends the broadcast at Halvorsen's tower. Boss: the **Announcer**. Two endin
 
 ## Open threads (settle these in the level named)
 
-- Who gave the order not to interrupt the signal, and why (6, 8).
+- Who gave the order not to interrupt the signal, and why (8). Level 6 settled that there **was** an order: Halvorsen
+  was asked to stop the test and was told to let it run, "not by us". Level 2's convoy log already said "order from
+  above". Who gave it, and why, is for Camp Ardent; nothing so far names them.
 - How Kai becomes infected while staying off the broadcast (9).
 - What the Announcer is: the voice itself, or a person still reading it (10).
 
@@ -131,9 +155,9 @@ Never reuse an id. Avoid reusing a page word, so pages stay easy to spot.
 
 | Scene ids | Page ids (word) |
 |---|---|
-| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume) |
+| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after, hospital-before, hospital-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume), hospital-triage (triage), hospital-switchboard (operator) |
 
-Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain.
+Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain, waiting, visiting, calm, nurse.
 
 Boss phrases: the Choir (level 5): *please stay seated* / *grow little acorn grow* / *stay indoors keep listening*.
 Mom's word in the Choir fight: applause.

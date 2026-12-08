@@ -83,6 +83,7 @@ describe('radio and pages', () => {
         if (w === 'last-wave') expect(o.type, r.text).toBe('waves');
         if (w === 'checkpoint') expect(level.checkpoints.length, r.text).toBeGreaterThan(0);
         if (w === 'boss' || w === 'last-phase') expect(level.boss, r.text).toBeDefined();
+        if (w === 'spit') expect(level.waves.some(v => v.spitters), r.text).toBe(true);
         if (typeof w !== 'object') continue;
         if ('wave' in w) expect(w.wave, r.text).toBeLessThanOrEqual(level.waves.length);
         if ('page' in w) expect(pages, r.text).toContain(w.page);

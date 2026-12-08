@@ -123,6 +123,8 @@ const HYMN = [
 const CHORD = 2.5, VOLUME = 0.42;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 let choirTurn = 0;
+/** The heart monitor and the tape, while they play: never two of either at once. */
+let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined;
 /** The choir singing now: only one ever sings, since two a little out of tune with each other sound broken. */
 let singing: { stop(): void } | undefined;
 
@@ -194,6 +196,24 @@ export const story = {
     o2.frequency.setValueAtTime(36, t); o2.frequency.exponentialRampToValueAtTime(110, t + 1.4);
     const shake = wobble(o.frequency, 9, 2);
     held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
+  },
+  /** A heart monitor somewhere in the ward, beeping slowly. Only one ever plays: a second call takes over from the first. */
+  monitor(seconds: number) {
+    if (!audio || muted) return;
+    beeping?.stop();
+    const o = audio.createOscillator(), gate = audio.createGain(), t = audio.currentTime;
+    o.type = 'sine'; o.frequency.value = 988;
+    gate.gain.setValueAtTime(0, t);
+    for (let k = t + 0.3; k < t + seconds - 0.3; k += 1.15) { gate.gain.setValueAtTime(1, k); gate.gain.setValueAtTime(0, k + 0.11); }
+    beeping = held(seconds, 0.035, [o], out => o.connect(gate).connect(out));
+  },
+  /** An old reel tape playing: a click, then hiss under the voices. Only one ever plays. */
+  tape(seconds: number) {
+    if (!audio || muted) return;
+    reel?.stop();
+    noise(0.05, 0.5, 4000);
+    const s = looped(), band = filter('bandpass', 3200, 0.6), drift = wobble(band.frequency, 0.7, 300);
+    reel = held(seconds, 0.05, [s, drift], out => s.connect(band).connect(out));
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
   /** Stops the choir, if it is singing: a boss fight paused, between songs, or over. */
@@ -399,5 +419,12 @@ export const sound = {
   bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06); tone('sawtooth', 220, 147, 1.1, 0.06); noise(0.3, 0.4, 1200); },
   /** The boss is beaten: the voices fall away to nothing. */
   bossDown() { for (const f of [330, 262, 220, 165]) tone('sawtooth', f, f / 3, 2.4, 0.045); tone('sine', 82, 40, 2.6, 0.2); },
+  /** A spitter draws its head back: a wet gurgle in the throat. Quiet: a warning, not an alarm. */
+  spitAim() { tone('sawtooth', 70, 95, 0.5, 0.05); noise(0.45, 0.12, 420); },
+  /** The spit leaves its mouth. */
+  spit() { noise(0.16, 0.3, 1500); tone('sine', 320, 120, 0.14, 0.05); },
+  /** It lands on a word. */
+  blot() { noise(0.12, 0.28, 800); },
+  unblot() {},
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };

@@ -13,7 +13,7 @@ import { bodies, chestOf, headOf } from './Zombies';
 import { bossSpots } from './Boss';
 import { phraseWords } from '../engine/engine';
 
-interface Tag { el: HTMLDivElement; done: HTMLElement; rest: Text; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
+interface Tag { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
 interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
 interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
 
@@ -139,13 +139,32 @@ export class WordLayer {
       if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
       if (!t) {
-        const el = this.add('div', z.kind.blast ? 'word barrel' : z.kind.pickup ? 'word page' : z.kind.survivor ? 'word survivor' : 'word'), done = document.createElement('i'), rest = document.createTextNode(z.word);
+        const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : '';
+        const el = this.add('div', 'word' + kind), done = document.createElement('i'), rest = document.createElement('span');
+        rest.textContent = z.word;
         el.append(done, rest);
         t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);
       }
       const locked = z === target, done = locked ? typed : '';
-      if (t.shown !== done) { t.done.textContent = done; t.rest.data = z.word.slice(done.length); t.shown = done; }
+      // Letters a spitter covered: each a green blot one letter wide, so the tag keeps its size. Typed letters show.
+      // They stay covered until the word itself is shot.
+      const blots = z.blots;
+      const key = blots ? `${done}|${blots.at.join(',')}` : done;
+      if (t.shown !== key) {
+        t.done.textContent = done;
+        if (!blots) t.rest.textContent = z.word.slice(done.length);
+        else t.rest.replaceChildren(...[...z.word].slice(done.length).map((letter, k) => {
+          if (!blots.at.includes(done.length + k)) return document.createTextNode(letter);
+          const b = document.createElement('b');
+          b.className = 'blot';
+          b.textContent = letter;
+          return b;
+        }));
+        t.shown = key;
+      }
+      // A spitter about to spit: its tag pulses green, a warning there is still time to shoot it.
+      if (z.spit) t.el.classList.toggle('aiming', z.spit.stage === 'aim');
       t.el.classList.toggle('locked', locked);
       t.el.classList.toggle('close', z.p > 0.72);
       // In the dark, a word outside the flashlight is only a faint smudge (engine/flashlight.ts).
@@ -223,7 +242,7 @@ export class WordLayer {
     if (!t) {
       const el = this.add('div', 'word boss');
       el.setAttribute('aria-label', `${engine.plan.boss!.name} sings`);
-      t = { el, done: el, rest: document.createTextNode(''), word: '', w: 0, h: 0, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p, boss: true };
+      t = { el, done: el, rest: el, word: '', w: 0, h: 0, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p, boss: true };
       this.tags.set(z.id, t);
     }
     const key = `${engine.bossPhase}.${engine.bossWord}.${typed}`;

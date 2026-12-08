@@ -11,6 +11,7 @@ const LOOKS: Record<KindName, Look> = {
   walker: { size: 1, skin: '#8fa864', cloth: '#4b5a6e' },
   runner: { size: 0.82, skin: '#c2b56a', cloth: '#8a3b34' },
   brute: { size: 1.35, skin: '#6f9a80', cloth: '#3c3350' },
+  spitter: { size: 0.95, skin: '#9cb85a', cloth: '#9fb8c8' },
   barrel: { size: 0.9, skin: '#b3261e', cloth: '#f2c230' },
   page: { size: 0.8, skin: '#e9e1c8', cloth: '#5a4a36' },
   survivor: { size: 0.95, skin: '#e0b48e', cloth: '#3f7aa6' },

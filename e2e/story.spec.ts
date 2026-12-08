@@ -189,6 +189,7 @@ test('the pause screen shows the goal and the stars, with how far this game has 
 });
 
 test('every shot of every scene', async ({ page }, info) => {
+  test.setTimeout(300_000);   // a picture of each shot of each level's scenes: the list grows with every level
   await seed(page, ['cabin', 'dead-road', 'gas-station'], []);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Endless hunt' })).toBeEnabled({ timeout: 60_000 });

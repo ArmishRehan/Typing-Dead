@@ -138,7 +138,17 @@ Level 5 reads as one story in two named parts (the hallway, then the hall): a sc
 the Choir and the scarf; the songs are counted in the HUD ("1/3") with a still pause between them and no banners over
 the stage; the closing scene shows Mom where she fell first, then Theo, who tells Kai. The Choir, the audience and Mom
 are the real models, posed once and baked into plain meshes (render3d/people.ts), lit from the front by the stage light.
-Next: **Level 6, The Hospital**.
+Part 4 built on 2026-12-08: **Level 6, The Hospital**. A new scenery, the St. Agnes ER (curtained bays with patients
+still in their beds, the triage desk, the waiting chairs, the nurses' station and its switchboard, a clock stopped at
+9:04), all built in code. **Spitters**, a new infected in a hospital gown: one stops partway, spits on a word near it
+and covers a few of its letters (never the first, never its own word), three times, then comes on. The letters stay
+covered until that word is shot, even if the spitter dies first: the word is typed from memory.
+Indoors, the dead stay on the floor and fade away instead of sinking into the ground. Waves say how many
+spitters they bring. Its story: a scene before (Kai's one line about the night before, the patients, a spitter) and after
+(the switchboard's tape: Dr Osei begs Halvorsen to stop the test, and their night engineer answers *"We've been told to
+let it run. Not by us."*; who told them is left for Camp Ardent), Theo once on channel 9, and two journal pages from the
+hospital's records. The title card names the Subway.
+Next: **Level 7, The Subway**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

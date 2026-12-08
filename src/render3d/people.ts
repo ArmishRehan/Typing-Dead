@@ -117,6 +117,20 @@ export const lying: Pose = (b, side) => {
   turnAround(b.Head!, side(1, 0, 0), 0.25);
 };
 
+/**
+ * Lying on the back, arms at the sides, legs straight, head on a pillow: a patient on a bed. Posed standing, as made;
+ * `bake`'s `place` lays the person down (see the hospital's gurneys).
+ */
+export const resting: Pose = (b, side) => {
+  for (const [s, k] of [['L', 1], ['R', -1]] as const) {
+    aimBone(b[s + '_Thigh']!, side(k * 0.06, -1, 0.02));
+    aimBone(b[s + '_Calf']!, side(k * 0.04, -1, -0.02));
+    aimBone(b[s + '_UpperArm']!, side(k * 0.16, -1, 0.06));
+    aimBone(b[s + '_Forearm']!, side(-k * 0.05, -0.9, 0.35));
+  }
+  turnAround(b.Head!, side(1, 0, 0), 0.12);
+};
+
 /** Where a posed person's hips are, to sit them on a seat: bakes nothing, just measures. */
 export function hipsOf(source: THREE.Object3D, yaw: number, scale: number, pose: Pose): THREE.Vector3 {
   const inner = copyBody(slim(source, false));

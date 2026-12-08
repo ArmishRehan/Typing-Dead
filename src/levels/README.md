@@ -24,6 +24,12 @@ export default {
     // survivors: people who run for the fence among the infected. Shooting one costs a fence section;
     // one who reaches it is safe, mends a section and pays points.
     { count: 12, mix: { walker: 0.6, brute: 0.8 }, survivors: 3 },
+    // spitters: this many of the wave's infected are spitters (never the first one, at most 2 at once). A spitter stops
+    // partway, spits on a word near it and covers 1 to 3 of its letters (never the first), three times, a second or so
+    // apart, then comes on. The letters stay covered until that word is shot, even if the spitter dies first: the word
+    // has to be typed from memory. Shooting a spitter early stops it spitting again.
+    // The rules and timings are CONFIG.spit in src/engine/config.ts.
+    { count: 10, mix: { walker: 1, runner: 0.3 }, spitters: 2 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
   // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
@@ -104,6 +110,7 @@ export default {
   radio: [                      // Kai during the level, as subtitles at the top of the screen
     { when: 'start', text: 'Main Street. Stay off the porches.' },
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
+                                                 // 'spit' (the first word covered; only with spitter waves),
                                                  // and with a boss: 'boss', { bossPhase: 2 }, 'last-phase'
   ],
   journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
@@ -135,10 +142,12 @@ Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidd
 somewhere (`aim`), switch on the place's lights (`lights`), or be set in the level's boss room (`room: 'boss'`, the school hall),
 show the boss on its stage (`boss: 'singing'` before the fight, `'fallen'` after it), or put a warm light close to someone
 in a dark place (`lamp: [x, y, z]`, Theo in the booth's doorway). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
-level 5), `kind: 'theo'` is Theo in his tree costume (never shot).
+level 5), `kind: 'theo'` is Theo in his tree costume (never shot), `kind: 'spitter'` is an infected patient in a gown.
+A spitter actor can spit on another actor's word: `spit: [{ at: 5, from: 0, to: 1 }]` (actor numbers, as for `shoot`),
+and the letters stay covered as in play. `tape: true` turns the reels of the switchboard's tape deck (the hospital).
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
-(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`), so nothing is downloaded.
+(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`), so nothing is downloaded.
 Lines spoken by anyone but the Broadcast come over the radio.
 
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,

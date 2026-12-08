@@ -17,7 +17,7 @@ const SWAY = 0.012;
 function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number) => void }) {
   const total = sceneLength(scene);
   let t = 0, last = performance.now(), raf = 0, index = -1, ended = false;
-  let shot: Shot = scene.shots[0]!, actors: Zombie[] = [], typed: number[] = [], sounded = new Set<number>(), engine: GameEngine | null = null;
+  let shot: Shot = scene.shots[0]!, actors: Zombie[] = [], typed: number[] = [], sounded = new Set<number>(), spat = new Set<number>(), engine: GameEngine | null = null;
   let line: Line | null = null, title = '';
 
   function startShot(i: number) {
@@ -27,12 +27,14 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     actors = (shot.infected ?? []).map(a => engine!.place(a.kind ?? 'walker', a.word, a.lane, a.p, a.walk ?? SWAY));
     typed = (shot.shoot ?? []).map(() => 0);
     sounded = new Set();
+    spat = new Set();
     useGame.getState().setSceneEngine(engine);
     live.rook = shot.rook ?? 'aim';
     live.lights = !!shot.lights;
     live.lamp = shot.lamp ? [...shot.lamp] : null;
     live.room = shot.room ?? null;
     live.boss = shot.boss ?? null;
+    live.tape = !!shot.tape;
     live.aim = shot.aim ? [...shot.aim] : null;
     ui.screen.className = 'scene-screen' + (shot.screen ? ' ' + shot.screen : '');
   }
@@ -47,6 +49,11 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       if (!z) continue;
       const want = Math.min(z.word.length, Math.max(0, Math.floor((local - s.at) * (s.speed ?? 7))));
       while (typed[k]! < want) engine!.type(z.word[typed[k]!++]!);
+    }
+    for (const [k, s] of (shot.spit ?? []).entries()) {
+      if (spat.has(k) || local < s.at) continue;
+      spat.add(k);
+      engine!.spitAt(actors[s.from]!, actors[s.to]!);
     }
     engine!.advance(dt);
     for (const [k, c] of (shot.sounds ?? []).entries()) {
@@ -136,7 +143,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null, tape: false });
     };
   }, [scene]);   // the refs never change
 

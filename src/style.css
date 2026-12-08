@@ -85,6 +85,21 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .word.survivor.locked::before { content: "✕ "; color: #b3261e; }
 .word.survivor i { color: #8a2a1a; }
 .word i { font-style: normal; color: #a65a1f; }
+/* Spitters (level 6) wear a green mark, so they can be picked out and shot first. Their own word is never covered. */
+.word.spitter { box-shadow: inset 0 0 0 2px #7f9f2a; }
+.word.spitter::before { content: "◆ "; color: #9cc23a; font-size: .75em; }
+/* About to spit: the tag pulses green. */
+.word.spitter.aiming { animation: spitting .18s ease-in-out infinite alternate; }
+@keyframes spitting { from { background: rgb(5 9 11 / .78); } to { background: rgb(70 96 18 / .92); } }
+/* A covered letter: a green blot exactly one letter wide over it, so the word keeps its shape. Typed letters show. */
+.word .blot { position: relative; color: transparent; font-weight: inherit; transition: color .5s; }
+.word .blot::after {
+  content: ""; position: absolute; inset: 0.08em -0.06em 0.02em; border-radius: 48% 52% 44% 56% / 55% 45% 58% 42%;
+  background: radial-gradient(circle at 38% 35%, #cde45c 0 18%, #8fb12c 45%, #56701a 100%);
+  transition: opacity .5s;
+}
+.word .blot:nth-child(2n)::after { border-radius: 56% 44% 52% 48% / 42% 58% 44% 56%; inset: 0.12em -0.04em 0; }
+.word.unlit .blot::after { opacity: .3; }
 .shot { position: absolute; left: 0; top: 0; color: #ffd9a0; font-size: 26px; text-shadow: 0 0 10px #ff8a3d, 0 0 3px #000; z-index: 3; will-change: transform; }
 .points { position: absolute; left: 0; top: 0; font-size: 22px; text-shadow: 0 1px 4px #000; z-index: 3; }
 .points.safe { color: #9fe0b0; white-space: nowrap; }
