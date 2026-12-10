@@ -21,14 +21,20 @@ export interface Actor {
    * survivor: one of the living, who never heard the broadcast. Shown with a green tag and a lantern.
    * mom: Kai's mother, turned: a walker in her red scarf. theo: Kai's little brother in his tree costume, hands over his ears.
    * Mom is only ever seen in the hall at the school (level 5), in the front row. spitter: in a hospital gown (level 6).
+   * crawler: low along the ground (level 7); with `walk` it comes on in rushes, still between them, as in play.
    */
-  kind?: 'walker' | 'runner' | 'brute' | 'spitter' | 'survivor' | 'mom' | 'theo';
+  kind?: 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'survivor' | 'mom' | 'theo';
   /** -1 is the left edge of the field, 1 the right. */
   lane: number;
   /** 0 is the far end of the field, 1 the fence. */
   p: number;
   /** How fast it comes on, in field per second (about 0.06 is a walk). Leave out to stand and sway. */
   walk?: number;
+  /**
+   * Behind Rook, in the tunnel Rook came down (level 7): p 0 is deep in the tunnel, 1 at Rook's back. Its word shows
+   * over it like any other in a scene; a camera looking back down the tunnel sees it.
+   */
+  behind?: boolean;
 }
 
 /** A spitter (from: its place in the shot's list) spits on another actor's word (to), covering some of its letters. */
@@ -46,6 +52,7 @@ export type Cue =
   | 'choir'     // a choir singing a slow hymn in four parts in a big hall, for `for` seconds
   | 'monitor'   // a heart monitor beeping slowly in a hospital ward, for `for` seconds
   | 'tape'      // an old reel tape playing: a click and hiss, for `for` seconds
+  | 'tunnel'    // wind down a subway tunnel, and water dripping, for `for` seconds
   | 'heartbeat';
 
 /** One camera shot. A scene is a list of these, played in order. */
@@ -99,8 +106,9 @@ export interface Scene {
  * page: that journal page has just been put out on the field.
  * boss: the level's boss appears (also when the game comes back to it from a checkpoint). bossPhase: that phase of the
  * fight starts. last-phase: the boss's last phase starts. spit: a spitter's spit first covers a word's letters.
+ * behind: the first infected comes out of the tunnel behind Rook (level 7).
  */
-export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase' | 'spit'
+export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase' | 'spit' | 'behind'
   | { wave: number } | { secondsLeft: number } | { page: string } | { bossPhase: number };
 export interface RadioLine { when: RadioWhen; text: string; /** Default Kai. */ who?: string }
 

@@ -10,7 +10,7 @@ import { applyMaterials } from './cheap';
 import { aimBone, aimHand, findBones, reachTo, turnAround, type Bones } from './bones';
 import { blood } from './Blood';
 import { copyBody, slim } from './slim';
-import { END_Z, rand, SETTINGS, stage, START_Z, warmUp, zombieX } from './shared';
+import { BACK_END_Z, BACK_START_Z, BACK_WIDE, END_Z, HUNTER_Z, rand, SETTINGS, stage, START_Z, warmUp, zombieX } from './shared';
 import { softDot } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -24,12 +24,16 @@ const LIVING = 5;
 const MOM = 6, THEO = 7;
 /** Spitters (level 6): patients from the ER, in hospital gowns, made from two men's bodies and the woman's. */
 const SPITTERS = [8, 9, 10];
-const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING, 8: 0, 9: 2, 10: 3 };
+/** Crawlers (level 7): long dead, skin gone grey-white, so they show against the dark floor they drag along. */
+const CRAWLERS = [11, 12, 13];
+const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING, 8: 0, 9: 2, 10: 3, 11: 0, 12: 2, 13: 3 };
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
 const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
+  // Crawlers are posed low over the ground in code (crawlPose); the walk only keeps their bodies breathing.
+  crawler: { bodies: CRAWLERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   spitter: { bodies: SPITTERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }, { clip: 'f_walk_injured', pace: 1.15 }], scale: 0.98 },
   survivor: { bodies: [LIVING], walks: [{ clip: 'm_run_injured', pace: 1.9 }], scale: 0.96 },
   mom: { bodies: [MOM], walks: [{ clip: 'f_walk_injured', pace: 1.15 }], scale: 0.97 },
@@ -186,6 +190,11 @@ const hoodShape = (() => {
   return mergeGeometries([crown.toNonIndexed(), band.toNonIndexed()])!;
 })();
 const FALL_TIME = 0.75;
+/**
+ * A crawler lies tipped forward this far (radians: nearly flat), raised a little, its feet this far behind where it is on the field:
+ * so its head and hands, not its feet, are at its place, and it never reaches through the barricade.
+ */
+const CRAWL_TILT = 1.5, CRAWL_LIFT = 0.1, CRAWL_BACK = 1.35;
 /** Seconds a body stays before it sinks into the mud. Mom's goes sooner. Indoors, on a hard floor, they stay longer. */
 const BODY_TIME = 4, GENTLE_TIME = 1.6, INDOOR_TIME = 9;
 /** Seconds a body takes to fade away indoors, where it cannot sink through the floor. */
@@ -273,6 +282,12 @@ export interface Body {
   hoodAt: THREE.Vector3;
   /** Falls without blood: Mom, and the infected who go still when a boss is beaten. */
   gentle: boolean;
+  /** A crawler: low along the ground. crawlT is how far through its arm-over-arm pull it is; top, where its head is. */
+  crawling: boolean;
+  crawlT: number;
+  top: THREE.Vector3;
+  /** Came from behind Rook, out of the tunnel (level 7). */
+  behind: boolean;
 }
 
 /** Read by the word tags. */
@@ -283,9 +298,12 @@ const v = new THREE.Vector3(), hand = new THREE.Vector3(), headTurn = new THREE.
 const up = new THREE.Vector3(), side = new THREE.Vector3(), head = new THREE.Vector3(), ear = new THREE.Vector3(), elbowOut = new THREE.Vector3();
 
 export function headOf(b: Body, out: THREE.Vector3): THREE.Vector3 {
+  // A crawler's word sits just over its head, low near the ground.
+  if (b.crawling) return out.copy(b.top).setY(b.top.y + 0.32);
   return out.set(b.root.position.x, b.root.position.y + 1.93 * b.scale, b.root.position.z);
 }
 export function chestOf(b: Body, out: THREE.Vector3): THREE.Vector3 {
+  if (b.crawling) return out.copy(b.top).setY(Math.max(0.25, b.top.y - 0.12));
   return out.set(b.root.position.x, 1.3 * b.scale, b.root.position.z);
 }
 
@@ -374,6 +392,18 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       });
       hood = new THREE.Mesh(droolShape, droolMaterial);
       hoodAt = new THREE.Vector3(0, 0, 0);
+    } else if (CRAWLERS.includes(type)) {
+      // Grey-white skin and filthy pale clothes, a faint glow of their own so the shape reads low in the dark.
+      inner.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || Array.isArray(m.material)) return;
+        const name = (m.material as THREE.Material).name;
+        if (name !== 'body' && name !== 'head') return;
+        const pale = (m.material as THREE.MeshStandardMaterial).clone();
+        pale.color.multiply(new THREE.Color(name === 'head' ? '#e6ead8' : '#c9c4b4')).lerp(new THREE.Color('#bfc4b0'), name === 'head' ? 0.45 : 0.3);
+        pale.emissive.set('#5a6152'); pale.emissiveIntensity = 0.22;
+        m.material = pale;
+      });
     }
     if (hood) hood.castShadow = true;
     applyMaterials(inner, useGame.getState().quality === 'low');
@@ -404,7 +434,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
-    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false };
+    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false, crawling: false, crawlT: 0, top: new THREE.Vector3(), behind: false };
   }
   function take(z: Zombie): Body {
     const style = STYLE[z.kind.name as keyof typeof STYLE];
@@ -414,6 +444,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     if (at >= 0) applyMaterials(b.root, useGame.getState().quality === 'low');
     const walk = style.walks[z.id % style.walks.length]!;
     b.zombie = z; b.mode = 'walk'; b.t = 0; b.pooled = false; b.owed = 0; b.gentle = type === MOM;
+    b.crawling = !!z.kind.crawls; b.crawlT = rand(0, 6); b.behind = !!z.behind;
     b.scale = style.scale * rand(0.95, 1.05);
     b.phase = rand(0, 6); b.side = Math.random() < 0.5 ? -1 : 1; b.forwardFall = Math.random() < 0.35;
     b.walkSpeed = (z.speed * (END_Z - START_Z)) / walk.pace / b.scale;
@@ -524,39 +555,44 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
   // Shaders are built for the lights in the room and the quality's shadows, so these wait until the place is in, with
   // its own lamps, and are done again when the quality changes.
   const placed = useGame(s => s.sceneryReady), quality = useGame(s => s.quality);
-  // Indoors the dead fade away: get the GPU ready for every body seen through, so the first to fade does not stall.
-  const readyToFade = (b: Body) => {
-    seeThrough(b.root); if (b.hood) seeThrough(b.hood);
+  // Get the GPU ready for every body as it will be drawn in play, so the first to come on does not stall: in the
+  // materials of this quality (on "low" a body is given its cheap ones as it comes on, see take), and indoors, where the
+  // dead fade away, seen through as well.
+  const ready = (b: Body) => {
+    const low = useGame.getState().quality === 'low';
+    // Drawn for real only while the level loads (or in a scene or menu). In play, when automatic quality drops a step,
+    // drawing every body again would swamp the GPU with work just when it is already struggling: only compile then.
+    const draw = useGame.getState().phase !== 'playing';
+    applyMaterials(b.root, low); if (b.hood) applyMaterials(b.hood, low);
     const look = new THREE.Group(), parent = b.root.parent, hoodParent = b.hood?.parent;
     look.add(b.root); if (b.hood) look.add(b.hood);
     look.position.set(0, 0, -6);
-    warmUp(gl, look, camera, scene);
+    warmUp(gl, look, camera, scene, draw);
+    if (indoors) {
+      seeThrough(b.root); if (b.hood) seeThrough(b.hood);
+      warmUp(gl, look, camera, scene, draw);
+      solid(b.root); if (b.hood) solid(b.hood);
+    }
     look.remove(b.root); if (b.hood) look.remove(b.hood);
     parent?.add(b.root); if (b.hood) hoodParent?.add(b.hood);
-    solid(b.root); if (b.hood) solid(b.hood);
   };
   useEffect(() => {
-    if (!indoors || !placed) return;
-    for (const b of pool.current) readyToFade(b);
+    if (!placed) return;
+    for (const b of pool.current) ready(b);
   }, [indoors, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A level with spitters: their gowns and faces are new materials, so build them and get the GPU ready for them
-  // before the first one walks on, or it would stall the game for a moment.
-  const spits = engine.plan.waves.some(w => w.spitters);
+  // A level with spitters or crawlers: their gowns, skin and faces are new materials, so build them and get the GPU
+  // ready for them before the first one comes on, or it would stall the game for a moment.
+  const spits = engine.plan.waves.some(w => w.spitters), crawls = engine.plan.waves.some(w => w.crawlers);
   useEffect(() => {
-    if (!spits || !placed) return;
-    for (const type of SPITTERS) {
+    if ((!spits && !crawls) || !placed) return;
+    for (const type of [...(spits ? SPITTERS : []), ...(crawls ? CRAWLERS : [])]) {
       if (pool.current.some(b => b.type === type)) continue;
       const b = make(type);
       pool.current.push(b);
-      const look = new THREE.Group();
-      look.add(b.root, b.hood!);
-      look.position.set(0, 0, -6);
-      warmUp(gl, look, camera, scene);
-      look.remove(b.root, b.hood!);
-      if (indoors) readyToFade(b);
+      ready(b);
     }
-  }, [spits, indoors, placed, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spits, crawls, indoors, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame((_, rawDt) => {
     const playing = useGame.getState().phase !== 'paused';
@@ -571,8 +607,9 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     for (const z of engine.zombies) {
       if (z.kind.still || z.kind.boss) continue;   // drawn by Barrels, Pages and Boss
       const b = bodies.get(z.id) ?? take(z);
-      const pz = START_Z + (END_Z - START_Z) * z.p;
-      let x = zombieX(z.lane, pz), turn = 0;
+      // Behind Rook: out of the tunnel Rook came down, toward Rook's back.
+      const pz = z.behind ? BACK_START_Z + (BACK_END_Z - BACK_START_Z) * z.p : START_Z + (END_Z - START_Z) * z.p;
+      let x = z.behind ? z.lane * BACK_WIDE : zombieX(z.lane, pz), turn = 0;
       if (b.lantern) {
         // Survivors make for the end of the fence, so they never cross the line of fire once safe.
         const k = Math.min(1, Math.max(0, (z.p - 0.6) / 0.4)) ** 2, side = z.lane < 0 ? -1 : 1;
@@ -580,8 +617,27 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
         turn = side * Math.min(0.7, k * 2);
       }
       b.root.position.set(x, 0, pz);
-      b.root.rotation.y = Math.atan2(-x, 1 - pz) + turn;
-      if (z === target) { chestOf(b, stage.aim); stage.hasAim = true; }
+      b.root.rotation.y = z.behind ? Math.atan2(-x, HUNTER_Z - pz) : Math.atan2(-x, 1 - pz) + turn;
+      if (b.crawling) {
+        const yaw = b.root.rotation.y, back = CRAWL_BACK * b.scale;
+        b.root.position.x -= Math.sin(yaw) * back;
+        b.root.position.z -= Math.cos(yaw) * back;
+        b.root.position.y = CRAWL_LIFT;
+        b.root.rotation.x = CRAWL_TILT;
+        // Arm over arm while it rushes; still between rushes.
+        if (z.crawl?.moving) b.crawlT += dt * 15;
+        animate(b, 0);
+        crawlPose(b, 1);
+        b.root.updateMatrixWorld(true);
+        b.bones.Head!.getWorldPosition(b.top);
+        b.owed = 0;
+        if (!z.doomed) carry(b);
+        // While a crawler is typed at Rook aims low, at it. Something behind is not aimed at until Rook turns (see Director).
+        if (z === target) { chestOf(b, stage.aim); stage.hasAim = true; }
+        continue;
+      }
+      // Something behind is not aimed at while it is typed: Rook turns only on the cut to the view behind (Director).
+      if (z === target && (!z.behind || useGame.getState().phase === 'scene')) { chestOf(b, stage.aim); stage.hasAim = true; }
       // A spitter standing to spit barely moves its feet: it sways where it stands.
       const standing = !!z.spit && z.spit.stage !== 'walk' && z.spit.stage !== 'on' && !z.doomed;
       // On "low", far zombies move their limbs every second frame. Nobody can see the difference.
@@ -644,6 +700,42 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     }
     turnAround(bones.Head!, Z, b.side * (0.2 + Math.sin(t * 1.3 + b.phase) * 0.12));
     turnAround(bones.Head!, X, -0.12);
+  }
+
+  /**
+   * A crawler, lying flat on its belly (CRAWL_TILT): chest pushed up on its arms, head up to look ahead, legs dragging
+   * flat behind. Its hands reach out, plant on the floor and pull, one after the other, as crawlT turns; between rushes
+   * they stay where they are. A knee hitches out to the side as the other arm pulls. up: 1 crawling, 0 flat on the ground.
+   */
+  function crawlPose(b: Body, up: number) {
+    const { bones } = b, yaw = b.root.rotation.y, s = b.scale;
+    const ahead = ear.set(0, 0, 1).applyAxisAngle(Y, yaw);
+    side.copy(X).applyAxisAngle(Y, yaw);
+    b.root.updateMatrixWorld(true);
+    turnAround(bones.Spine1!, side, -0.42 * up); bones.Spine1!.updateMatrixWorld(true);
+    turnAround(bones.Head!, side, -0.62 * up + 0.25 * (1 - up));
+    for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+      // Where this hand is in its stroke: planted and pulling back for most of it, then lifted and swung forward.
+      const u = ((b.crawlT / (Math.PI * 2) + (k > 0 ? 0 : 0.5)) % 1 + 1) % 1;
+      let along: number, rise = 0;
+      if (u < 0.62) along = 0.6 - 0.62 * (u / 0.62);
+      else { const w = (u - 0.62) / 0.38; along = -0.02 + 0.62 * w; rise = Math.sin(w * Math.PI) * 0.15; }
+      const upper = bones[l + '_UpperArm']!, fore = bones[l + '_Forearm']!, palm = bones[l + '_Hand']!;
+      upper.getWorldPosition(hand);
+      hand.addScaledVector(ahead, (0.1 + along * up) * s).addScaledVector(side, k * (0.14 + 0.12 * (1 - up)) * s);
+      hand.y = (0.04 + rise * up) * s;
+      // Elbows out and up, like someone dragging themselves along on their forearms.
+      elbowOut.copy(side).multiplyScalar(k).addScaledVector(Y, 0.7).addScaledVector(ahead, -0.4);
+      reachTo(upper, fore, palm, hand, elbowOut);
+      // Legs flat behind on the floor; a knee draws up and out now and then, pushing.
+      const push = Math.max(0, Math.sin(b.crawlT + (k > 0 ? Math.PI : 0))) * up;
+      const thigh = bones[l + '_Thigh']!;
+      thigh.getWorldPosition(hand);
+      hand.addScaledVector(ahead, (-0.86 + 0.3 * push) * s).addScaledVector(side, k * (0.14 + 0.14 * push) * s);
+      hand.y = 0.08 * s;
+      head.copy(side).multiplyScalar(k * (0.35 + push)).addScaledVector(Y, -0.25).addScaledVector(ahead, 0.3);
+      reachTo(thigh, bones[l + '_Calf']!, bones[l + '_Foot']!, hand, head);
+    }
   }
 
   /**
@@ -721,10 +813,19 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
   }
 
   function lunge(b: Body, dt: number) {
+    if (b.crawling) {
+      // A crawler rears up off its hands at the barricade.
+      const k = Math.sin(Math.min(1, b.t / 0.45) * Math.PI);
+      b.root.rotation.x = CRAWL_TILT - k * 0.45;
+      animate(b, 0);
+      crawlPose(b, 1);
+      if (b.t > 0.45) { b.mode = 'fall'; b.t = 0; }
+      return;
+    }
     animate(b, dt * 1.4);
     pose(b, 1);
     const k = Math.sin(Math.min(1, b.t / 0.45) * Math.PI);
-    b.root.position.z = END_Z + k * 0.35;
+    b.root.position.z = b.behind ? BACK_END_Z - k * 0.35 : END_Z + k * 0.35;
     b.root.rotation.x = k * 0.22;
     if (b.t > 0.45) {
       chestOf(b, v);
@@ -736,13 +837,27 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
   /** Falls like a cut-down body: jerks from the hit, knees give, then drops with a small bounce. */
   function fall(b: Body, dt: number) {
     const k = Math.min(1, b.t / FALL_TIME);
+    if (b.crawling) {
+      // Already down: the arms give, the chest drops to the ground, and it lies still.
+      const drop = k * k;
+      b.root.rotation.x = CRAWL_TILT + drop * 0.12;
+      b.root.position.y = CRAWL_LIFT * (1 - drop);
+      animate(b, 0);
+      crawlPose(b, 1 - drop);
+      if (k >= 1 && !b.pooled) {
+        b.pooled = true;
+        if (!b.gentle) blood.pool(v.copy(b.top).setY(0));
+      }
+      return;
+    }
     animate(b, dt * Math.max(0, 0.5 - k));
     const drop = k < 0.82 ? (k / 0.82) ** 2 : 1 - Math.sin(((k - 0.82) / 0.18) * Math.PI) * 0.04;
     const dir = b.forwardFall ? 1 : -1;
     b.root.rotation.x = dir * drop * 1.5;
     b.root.rotation.z = b.side * drop * 0.16;
     b.root.position.y = drop * 0.12;
-    if (b.t < FALL_TIME) b.root.position.z -= dt * (b.forwardFall ? 0.1 : 1.1) * (1 - k);
+    // Knocked back, away from Rook: toward the far end, or into the tunnel behind.
+    if (b.t < FALL_TIME) b.root.position.z -= (b.behind ? -1 : 1) * dt * (b.forwardFall ? 0.1 : 1.1) * (1 - k);
     const jerk = Math.max(0, 1 - b.t / 0.3);
     turnAround(b.bones.Spine1!, X, -dir * 0.1 - jerk * 0.55);
     turnAround(b.bones.Head!, X, -jerk * 0.5 + dir * drop * 0.2);
@@ -761,7 +876,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     if (k >= 1 && !b.pooled) {
       b.pooled = true;
       if (b.gentle) return;
-      v.set(b.root.position.x, 0, b.root.position.z + dir * 1.25);
+      v.set(b.root.position.x, 0, b.root.position.z + (b.behind ? -dir : dir) * 1.25);
       blood.pool(v);
     }
   }

@@ -148,7 +148,23 @@ spitters they bring. Its story: a scene before (Kai's one line about the night b
 (the switchboard's tape: Dr Osei begs Halvorsen to stop the test, and their night engineer answers *"We've been told to
 let it run. Not by us."*; who told them is left for Camp Ardent), Theo once on channel 9, and two journal pages from the
 hospital's records. The title card names the Subway.
-Next: **Level 7, The Subway**.
+Part 5 built on 2026-12-09: **Level 7, The Subway**. A new scenery, Kessler Avenue station on the City Line (the
+platform and its columns, three tracks, the evacuation train for Camp Ardent with passengers still shut in car 3, the
+tunnels east to the yard and the camp on the hill), all built in code. **Crawlers**: infected on the ground that rush,
+lunge with a scrape, then lie still, their words marked ▼; pale, flat on their bellies, pulling themselves along
+hand over hand. **Attacks from behind**: some infected come out of the tunnel at Rook's back;
+they are never on the field but in a **Behind** bar at the bottom, which shows the word glowing and how close it is;
+the bottom of the screen glows red and Rook's heart beats, both stronger and faster as it nears. Shooting one swings
+the camera round Rook's shoulder to it for a moment and holds everything in front still. A new star,
+"Let nothing get you from behind", and waves say how many crawlers and how many from behind; only levels that ask for
+either have them (levels 1 to 6 play exactly as before). Its story: a scene before (the train for Camp Ardent, the
+crawlers, one from behind) and after (car 3; Kai has been taping the broadcast at night with the speaker off, which
+sets up level 9; Camp Ardent on the hill), Theo once on channel 9, and two journal pages: the train driver's log and a
+soldier's note. The title card names the Army Camp.
+After the first playtest: no more stalls in play (on Windows the bodies' shaders are now built by drawing each once while
+the level loads, and on "low" in the materials really used; journal pages too), the tunnel sound is wind only, and the
+look behind is a smooth swing instead of a cut to black.
+Next: **Level 8, Army Camp**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

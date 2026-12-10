@@ -40,6 +40,7 @@ export function Radio() {
         if (e.phase === engine.plan.boss?.phases.length) fire(w => w === 'last-phase');
       } else if (e.type === 'checkpoint') { if (!engine.boss) fire(w => w === 'checkpoint'); }
       else if (e.type === 'blot') fire(w => w === 'spit');
+      else if (e.type === 'behind') fire(w => w === 'behind');
       else if (e.type === 'page') {
         const page = PAGES.find(p => p.id === e.id);
         if (!page) return;

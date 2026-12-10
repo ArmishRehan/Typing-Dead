@@ -12,12 +12,18 @@ import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
 import { bossSpots } from './Boss';
 import { phraseWords } from '../engine/engine';
+import { CONFIG } from '../engine/config';
+import { backShot } from './lookBack';
 
 interface Tag { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
 interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
 interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
+/** One infected behind Rook, in the Behind bar: its word, and how close it is. */
+interface Chip { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; fill: HTMLElement; shown: string }
 
 const v = new THREE.Vector3();
+/** Reduced motion: warnings hold steady instead of beating. */
+const STILL = { matches: typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches };
 
 /** Where a zombie's (or barrel's, page's or boss's) head or chest is, or null if it is not drawn yet. */
 function anchor(id: number, part: 'head' | 'chest', out: THREE.Vector3): THREE.Vector3 | null {
@@ -46,6 +52,14 @@ export class WordLayer {
   private readonly banner: HTMLDivElement;
   private readonly hurt: HTMLDivElement;
   private readonly stop: () => void;
+  /** Levels with attacks from behind: the Behind bar across the bottom, its chips, and a red glow when one is close. */
+  private readonly bar: HTMLDivElement | null = null;
+  private readonly glow: HTMLDivElement | null = null;
+  /** Where the red edge glow is in its beat, in radians. */
+  private beatAt = 0;
+  private chips = new Map<number, Chip>();
+  /** Levels with crawlers keep words off the typed word at the bottom too, where a crawler's low word would go. */
+  private readonly low: boolean;
 
   private readonly host: HTMLElement;
   private readonly engine: GameEngine;
@@ -57,6 +71,18 @@ export class WordLayer {
     this.banner = this.add('div', '', 'banner');
     this.hurt = this.add('div', '', 'hurt');
     this.fade = this.add('div', '', 'fade');
+    this.low = engine.plan.waves.some(w => w.crawlers);
+    if (engine.plan.waves.some(w => w.behind)) {
+      // Across the bottom, above the typed word: what is coming from behind, placed left or right as it is behind Rook.
+      host.classList.add('with-behind');
+      this.glow = this.add('div', '', 'behind-glow');
+      this.bar = this.add('div', '', 'behind');
+      this.bar.setAttribute('role', 'status');
+      this.bar.setAttribute('aria-label', 'Behind you');
+      const label = document.createElement('b');
+      label.textContent = 'Behind';
+      this.bar.append(label);
+    }
     this.stop = engine.on(e => {
       if (e.type === 'miss') this.missTime = 0.25;
       else if (e.type === 'wave') this.say(waveBanner(engine, e.wave));
@@ -74,6 +100,8 @@ export class WordLayer {
         this.float('Fence −1', 'wrong', anchor(e.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8));
       }
       else if (e.type === 'shot') {
+        // A shot behind flies while the view swings round: no word crosses the picture in front.
+        if (e.bullet.zombie.behind) return;
         const to = anchor(e.bullet.zombie.id, 'chest', new THREE.Vector3());
         if (!to) return;
         const el = this.add('div', 'shot');
@@ -130,8 +158,13 @@ export class WordLayer {
   update(dt: number, camera: THREE.Camera, W: number, H: number): void {
     const { engine } = this, typed = engine.typed, target = engine.target;
     const live = new Set<number>();
+    // No word goes below the Behind bar, where there is one.
+    const floor = this.bar ? H - this.bar.offsetHeight : H;
     const list: Tag[] = [];
     for (const z of engine.zombies) {
+      // In play, what is behind Rook is shown in the Behind bar, not over the picture in front. (A scene has no bar:
+      // its camera looks back down the tunnel instead.)
+      if (z.behind && this.bar) continue;
       if (z.doomed || !anchor(z.id, 'head', v)) continue;
       // Between phases a boss says nothing that can be typed.
       if (z.kind.boss && engine.bossResting) continue;
@@ -139,7 +172,7 @@ export class WordLayer {
       if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
       if (!t) {
-        const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : '';
+        const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : z.kind.crawls ? ' crawler' : '';
         const el = this.add('div', 'word' + kind), done = document.createElement('i'), rest = document.createElement('span');
         rest.textContent = z.word;
         el.append(done, rest);
@@ -176,8 +209,9 @@ export class WordLayer {
       }
       this.project(v, camera, W, H);
       t.baseX = Math.min(Math.max(v.x - t.w / 2, 4), Math.max(4, W - t.w - 4));
-      t.baseY = Math.min(Math.max(v.y - t.h, 2), H - t.h - 2);
-      t.p = z.p;
+      t.baseY = Math.min(Math.max(v.y - t.h, 2), floor - t.h - 2);
+      // Crawlers choose their spot first among those as close: a low word keeps its place near its crawler.
+      t.p = z.p + (z.kind.crawls ? 0.15 : 0);
       list.push(t);
     }
     for (const [id, t] of this.tags) if (!live.has(id)) { t.el.remove(); this.tags.delete(id); }
@@ -186,8 +220,10 @@ export class WordLayer {
     list.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || b.p - a.p);
     // Kai's subtitles hold their own space: words move out from under them.
     const boxes: { x: number; y: number; w: number; h: number }[] = story.radio ? [story.radio] : [];
+    // Where crawlers come, the typed word at the bottom holds its space too: a low word never hides under it.
+    if (this.low) { const h = H < 500 ? 32 : 50; boxes.push({ x: W / 2 - 110, y: floor - h - 4, w: 220, h }); }
     for (const t of list) {
-      const free = (x: number, y: number) => x >= 2 && y >= 2 && x + t.w <= W - 2 && y + t.h <= H - 2 &&
+      const free = (x: number, y: number) => x >= 2 && y >= 2 && x + t.w <= W - 2 && y + t.h <= floor - 2 &&
         !boxes.some(b => x < b.x + b.w + 3 && x + t.w + 3 > b.x && y < b.y + b.h + 3 && y + t.h + 3 > b.y);
       let sx = t.baseX, sy = t.baseY, found = false;
       for (const dx of [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) for (const dy of [0, -0.5, -1, -1.5, -2, -3, 0.5, 1, 1.5, 2]) {
@@ -224,12 +260,57 @@ export class WordLayer {
     this.bannerTime = Math.max(0, this.bannerTime - dt);
     this.hurtTime = Math.max(0, this.hurtTime - dt * 0.6);
     this.fadeTime = Math.max(0, this.fadeTime - dt);
+    // Looking behind after a shot there: no words in front while the view is turned behind.
     this.fade.style.opacity = this.fadeTime > 0 ? String(Math.min(1, this.fadeTime / 0.9)) : '';
+    this.host.classList.toggle('looking-back', backShot(engine.lookBack));
+    if (this.bar) this.behind(typed, target, dt);
     const text = typed || (this.missTime > 0 ? '?' : '');
     if (this.loaded.textContent !== text) this.loaded.textContent = text;
     this.loaded.classList.toggle('miss', this.missTime > 0);
     this.banner.classList.toggle('on', this.bannerTime > 0 && useGame.getState().phase === 'playing');
     this.hurt.style.opacity = String(this.hurtTime);
+  }
+
+  /**
+   * The Behind bar: a chip for each infected behind Rook, placed left or right as it is, its word (with what has been
+   * typed of it) and a line under it filling up as it comes closer. Its word glows from the moment it appears; close
+   * ones turn red and pulse. The bottom edge of the screen glows red as soon as one is coming, stronger and beating
+   * faster the nearer it is (steady with reduced motion).
+   */
+  private behind(typed: string, target: Zombie | undefined, dt: number): void {
+    const live = new Set<number>();
+    let close = 0, nearest = 0;
+    for (const z of this.engine.zombies) {
+      if (!z.behind || z.doomed) continue;
+      live.add(z.id);
+      let c = this.chips.get(z.id);
+      if (!c) {
+        const el = document.createElement('div'), done = document.createElement('i'), rest = document.createElement('span');
+        const fill = document.createElement('u');
+        el.className = 'coming';
+        el.append(done, rest, fill);
+        this.bar!.append(el);
+        c = { el, done, rest, fill, shown: '-' };   // never a typed prefix: the first update writes the word
+        this.chips.set(z.id, c);
+      }
+      const done = z === target ? typed : '';
+      if (c.shown !== done) { c.done.textContent = done; c.rest.textContent = z.word.slice(done.length); c.shown = done; }
+      // Left or right as it is behind Rook, never past the label or the edge.
+      c.el.style.left = `${(58 + (z.lane / CONFIG.behind.lanes) * 28).toFixed(1)}%`;
+      c.fill.style.transform = `scaleX(${Math.min(1, z.p).toFixed(3)})`;
+      const near = z.p >= CONFIG.behind.close;
+      c.el.classList.toggle('close', near);
+      c.el.classList.toggle('locked', z === target);
+      if (near) close = Math.max(close, (z.p - CONFIG.behind.close) / (1 - CONFIG.behind.close));
+      nearest = Math.max(nearest, Math.min(1, z.p));
+    }
+    for (const [id, c] of this.chips) if (!live.has(id)) { c.el.remove(); this.chips.delete(id); }
+    this.bar!.classList.toggle('on', live.size > 0);
+    if (live.size === 0) { this.glow!.style.opacity = ''; return; }
+    // From a faint warmth when it appears to full red at the end; beating from once a second to four times.
+    const level = 0.18 + nearest * 0.5 + close * 0.32;
+    const beat = STILL.matches ? 1 : 0.7 + 0.3 * Math.sin((this.beatAt += (1 + nearest * 3) * dt * Math.PI * 2));
+    this.glow!.style.opacity = Math.min(1, level * beat).toFixed(2);
   }
 
   /**
@@ -278,6 +359,7 @@ export class WordLayer {
 
   destroy(): void {
     this.stop();
+    this.host.classList.remove('with-behind', 'looking-back');
     this.host.replaceChildren();
   }
 }

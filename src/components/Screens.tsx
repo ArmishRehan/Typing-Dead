@@ -191,6 +191,7 @@ function standing(rule: StarRule, e: GameEngine): [string, boolean] {
     case 'streak': return [`Best so far ${Math.min(e.bestStreak, rule.min)} of ${rule.min}`, e.bestStreak >= rule.min];
     case 'blasts': return [`${Math.min(e.blastKills, rule.min)} of ${rule.min} so far`, e.blastKills >= rule.min];
     case 'spared': return [e.survivorsShot ? `${e.survivorsShot} shot` : 'None shot so far', e.survivorsShot === 0];
+    case 'behind': return [e.behindBit ? `${e.behindBit} from behind` : 'None so far', e.behindBit === 0];
     case 'boss': return e.boss ? [e.bossLost ? `${e.bossLost} lost in the fight` : 'None lost so far', e.bossLost === 0] : ['Not reached yet', false];
   }
 }

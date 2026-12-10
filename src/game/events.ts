@@ -14,6 +14,17 @@ export function connectEvents(engine: GameEngine): () => void {
     if (!want && chanting) story.choirStop();
     chanting = want;
   }, 250);
+  // One coming from behind: Rook's heart beats, louder and faster the nearer it is, until it is shot.
+  let beatIn = 0;
+  const pulse = window.setInterval(() => {
+    let near = -1;
+    for (const z of engine.zombies) if (z.behind && !z.doomed) near = Math.max(near, Math.min(1, z.p));
+    if (near < 0 || engine.over || useGame.getState().phase !== 'playing') { beatIn = 0; return; }
+    beatIn -= 0.05;
+    if (beatIn > 0) return;
+    story.pulse(near);
+    beatIn = 1.15 - near * 0.7;
+  }, 50);
   const stop = engine.on(e => {
     // At the boss's door the level's boss scene plays: always on the way from the waves, and coming back from a
     // checkpoint only if it has never been seen. The game waits at the door meanwhile.
@@ -37,5 +48,5 @@ export function connectEvents(engine: GameEngine): () => void {
     if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
     if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossDown') useGame.getState().syncHud();
   });
-  return () => { clearInterval(chant); if (chanting) story.choirStop(); stop(); };
+  return () => { clearInterval(chant); clearInterval(pulse); if (chanting) story.choirStop(); stop(); };
 }

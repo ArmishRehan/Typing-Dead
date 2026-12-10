@@ -8,4 +8,5 @@
 
 Trees, fence, cabin, gas station buildings, Harrow Creek's houses, shops, school and signs, survivors' hoods and coats,
 the St. Agnes ER (bays, curtains, gurneys, the switchboard and its tape deck, the floor tiles), the spitters' gowns and
-spit, sky, rain, blood, explosions and sounds (the school choir, the heart monitor and the tape too) are made in code.
+spit, Kessler Avenue station (the platform, tracks, gravel, signs, the evacuation train, the tunnels, Ardent Yard and
+the camp), sky, rain, blood, explosions and sounds (the school choir, the heart monitor, the tape and the tunnel wind too) are made in code.

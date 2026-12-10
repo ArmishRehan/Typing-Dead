@@ -3,8 +3,9 @@ export type ModeName = 'easy' | 'normal' | 'hard';
  * mom: Kai's mother, turned, in her red scarf: in story scenes, and in the Choir fight, where she joins from the front row.
  * theo: Kai's little brother, only in story scenes. boss: the boss of a level (see BossSpec).
  * spitter: stops partway down the field and spits on the word of an infected near it, covering some of its letters.
+ * crawler: low along the ground, in quick bursts with still moments between (see CONFIG.crawl).
  */
-export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
+export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
 export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
 
 export interface Mode { cross: number; gap: number; score: number }
@@ -22,7 +23,12 @@ export interface Kind {
   boss?: boolean;
   /** Stops partway and spits on other infected's words (see CONFIG.spit). */
   spits?: boolean;
+  /** Crawls: comes on in quick bursts, still between them (see CONFIG.crawl). */
+  crawls?: boolean;
 }
+
+/** Where a crawler is in its rhythm: rushing forward, or lying still. timer: seconds left of that. */
+export interface Crawl { moving: boolean; timer: number }
 
 /** Letters of a word covered by a spitter's spit. The word is still typed in full; letters already typed show through. */
 export interface Blots {
@@ -72,6 +78,10 @@ export interface Zombie {
   blots?: Blots;
   /** A spitter's state. */
   spit?: Spit;
+  /** A crawler's rhythm. */
+  crawl?: Crawl;
+  /** Comes from behind Rook, out of the tunnel Rook came through (waves with `behind`). Shown in the Behind bar. */
+  behind?: boolean;
 }
 
 /** quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood. */
@@ -93,6 +103,13 @@ export interface WaveSpec {
   survivors?: number;
   /** How many of `count` are spitters: spread through the wave, never the first one out. */
   spitters?: number;
+  /** How many of `count` are crawlers: spread through the wave, never the first one out. */
+  crawlers?: number;
+  /**
+   * How many of `count` come from behind Rook: never the first one out, one at a time, walkers or runners only, and
+   * slower than from the front (CONFIG.behind). Only levels whose waves ask for them ever have any.
+   */
+  behind?: number;
 }
 
 export type Objective =
@@ -164,6 +181,8 @@ export interface Checkpoint {
   bossLost?: number;
   /** Spitters killed before they spat. */
   stopped?: number;
+  /** Bites from behind. */
+  behindBit?: number;
 }
 
 export type GameEvent =
@@ -186,6 +205,12 @@ export type GameEvent =
   | { type: 'blot'; zombie: Zombie }
   /** The letters are clear again: the spit wore off, or its spitter was killed. */
   | { type: 'unblot'; zombie: Zombie }
+  /** A crawler lunges forward (level 7): the start of one of its rushes. */
+  | { type: 'crawlRush'; zombie: Zombie }
+  /** An infected came out of the tunnel behind Rook. */
+  | { type: 'behind'; zombie: Zombie }
+  /** An infected behind Rook is close: CONFIG.behind.close of the way. */
+  | { type: 'behindClose'; zombie: Zombie }
   /** A survivor's word was typed: Rook fired on one of the living. */
   | { type: 'survivorShot'; zombie: Zombie }
   /** The waves are done: Rook is at the boss's door, a moment before the fight. resumed: coming back from a boss checkpoint. */

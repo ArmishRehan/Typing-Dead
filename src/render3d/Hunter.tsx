@@ -8,6 +8,7 @@ import { copyBody, slim } from './slim';
 import { damp, HUNTER_Z, rand, stage } from './shared';
 import { muzzleFlash } from './textures';
 import { live } from '../story/live';
+import { turned } from './lookBack';
 
 /* All points below are in the hunter's own space: he faces +Z, his right is -X. */
 const GRIP = new THREE.Vector3(-0.3, -0.035, 0), FOREND = new THREE.Vector3(0.05, -0.03, 0), MUZZLE = new THREE.Vector3(0.62, 0.02, 0);
@@ -89,7 +90,8 @@ export function Hunter() {
     turnAround(bones.Head!, UP, 0.28); turnAround(bones.Head!, right, -0.1);
     turnAround(bones.L_Clavicle!, UP, -0.25); bones.L_Clavicle!.updateMatrixWorld(true);
     turnAround(bones.L_Thigh!, right, 0.18); turnAround(bones.R_Thigh!, right, -0.1);
-    const hide = view === 'first' && !menu && phase !== 'over' && !scene;
+    // Seen over the shoulder after a shot behind (level 7), Rook keeps a head.
+    const hide = view === 'first' && !menu && phase !== 'over' && !scene && !turned(useGame.getState().engine.lookBack);
     bones.Head!.scale.setScalar(hide ? 0.001 : 1);
 
     const m = gunObj.matrixWorld;

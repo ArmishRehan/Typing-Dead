@@ -53,6 +53,10 @@ export class GameEngine {
   saved = 0;
   /** Spitters killed before any of their spit landed. */
   spittersStopped = 0;
+  /** Bites from behind. */
+  behindBit = 0;
+  /** Seconds left of Rook looking back, after a shot behind. Nobody in front moves meanwhile. */
+  lookBack = 0;
   hits = 0;
   strokes = 0;
   typed = '';
@@ -81,6 +85,8 @@ export class GameEngine {
   /** Survivors still to run in this wave, and how many of the zombies still to come are spitters. */
   private survivorsLeft = 0;
   private spittersLeft = 0;
+  private crawlersLeft = 0;
+  private behindLeft = 0;
   private spawnIn = 0;
   private breakFor = 0;
   private wordStart = 0;
@@ -105,7 +111,8 @@ export class GameEngine {
     if (r) {
       Object.assign(this, { score: r.score, lives: r.lives, kills: r.kills, hits: r.hits, strokes: r.strokes,
         activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft,
-        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0, bossLost: r.bossLost ?? 0, spittersStopped: r.stopped ?? 0 });
+        survivorsShot: r.survivorsShot ?? 0, saved: r.saved ?? 0, bossLost: r.bossLost ?? 0, spittersStopped: r.stopped ?? 0,
+        behindBit: r.behindBit ?? 0 });
       this.wave = r.wave - 1;   // the first update starts the saved wave
       if (this.plan.boss && r.boss) {
         // The waves are done: the first update brings the boss straight back, at the start of the saved phase.
@@ -139,8 +146,8 @@ export class GameEngine {
 
   /** What a checkpoint at the current wave (or boss phase) would restore. */
   snapshot(): Checkpoint {
-    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, bossPhase, bossLost, spittersStopped } = this;
-    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, boss: bossPhase, bossLost, stopped: spittersStopped };
+    const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, bossPhase, bossLost, spittersStopped, behindBit } = this;
+    return { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved, boss: bossPhase, bossLost, stopped: spittersStopped, behindBit };
   }
 
   /** The zombie (or barrel) closest to the fence whose word starts with this text. A resting boss cannot be aimed at. */
@@ -202,6 +209,8 @@ export class GameEngine {
     if (zombie.kind.boss) zombie.doomed = false;   // a boss takes one word of its phrase at a time
     else if (!zombie.kind.still) this.kills++;
     if (zombie.kind.spits) this.spitterGone(zombie, true);
+    // Rook turns to shoot behind, and looks back a moment: nobody in front moves meanwhile, so it costs nothing.
+    if (zombie.behind) this.lookBack = CONFIG.behind.look;
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, MODES[this.modeName].score);
@@ -229,6 +238,7 @@ export class GameEngine {
       return;
     }
     this.clock += dt;
+    this.lookBack = Math.max(0, this.lookBack - dt);
     if (this.threats()) this.activeTime += dt;
     this.updateWave(dt);
     if (this.over) return;
@@ -302,6 +312,8 @@ export class GameEngine {
     this.toSpawn = spec.count;
     this.survivorsLeft = spec.survivors ?? 0;
     this.spittersLeft = Math.min(spec.spitters ?? 0, spec.count);
+    this.crawlersLeft = Math.min(spec.crawlers ?? 0, spec.count - this.spittersLeft);
+    this.behindLeft = Math.min(spec.behind ?? 0, spec.count - this.spittersLeft - this.crawlersLeft);
     this.spawnIn = 1;
     this.breakFor = 1.2;
     let barrels = this.zombies.filter(z => z.kind.blast && !z.doomed).length;
@@ -319,13 +331,20 @@ export class GameEngine {
       // While the singing stops between phases, everyone on the field stands still too.
       if (this.bossResting) continue;
       if (z.wait) { z.wait = Math.max(0, z.wait - dt); continue; }
+      // While Rook looks back at a shot behind, everyone in front stands still.
+      if (this.lookBack > 0 && !z.behind) continue;
       if (z.spit && this.spitting(z, dt)) continue;
-      z.p += z.speed * dt;
+      const pace = z.crawl ? this.crawling(z, dt) : 1;
+      if (!pace) continue;
+      const before = z.p;
+      z.p += z.speed * pace * dt;
+      if (z.behind && before < CONFIG.behind.close && z.p >= CONFIG.behind.close) this.emit({ type: 'behindClose', zombie: z });
       if (z.p < 1) continue;
       arrived = true;
       if (z === locked) this.typed = '';
       if (z.kind.survivor) { this.reachSafety(z); continue; }
       if (z.kind.spits) this.spitterGone(z, false);
+      if (z.behind) this.behindBit++;
       this.loseFence(z.kind.damage);
       this.streak = 0;
       this.emit({ type: 'bite', zombie: z });
@@ -450,7 +469,7 @@ export class GameEngine {
 
   /** A word a spitter may cover: an infected's, read for long enough, not covered already and not being typed. */
   private canSpitOn(t: Zombie | undefined): t is Zombie {
-    return !!t && !t.doomed && !t.blots && t !== this.target && this.zombies.includes(t)
+    return !!t && !t.doomed && !t.blots && !t.behind && t !== this.target && this.zombies.includes(t)
       && !t.kind.still && !t.kind.survivor && !t.kind.boss && !t.kind.spits;
   }
 
@@ -497,6 +516,20 @@ export class GameEngine {
     if (shot && s.spat === 0) this.spittersStopped++;
     s.stage = 'on';
     s.target = undefined;
+  }
+
+  /* ----- crawlers ----- */
+
+  /** One step of a crawler's rhythm: how fast it moves right now, from 0 (lying still) to CONFIG.crawl.fast (a rush). */
+  private crawling(z: Zombie, dt: number): number {
+    const c = z.crawl!, k = CONFIG.crawl;
+    c.timer -= dt;
+    if (c.timer <= 0) {
+      c.moving = !c.moving;
+      c.timer = c.moving ? k.burst : this.between(k.restFrom, k.restTo);
+      if (c.moving && !z.doomed) this.emit({ type: 'crawlRush', zombie: z });
+    }
+    return c.moving ? k.fast : 0;
   }
 
   /* ----- the boss ----- */
@@ -603,15 +636,36 @@ export class GameEngine {
       if (mustSpit) return false;   // wait for one to go
       spitter = false;
     }
-    const kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : this.chooseKind(spec);
+    // Crawlers the same way: all of them once only they (and spitters) are left to come, at most a few at once.
+    const mustCrawl = !survivor && !spitter && this.crawlersLeft > 0 && this.toSpawn <= this.crawlersLeft + this.spittersLeft;
+    let crawler = mustCrawl || (!survivor && !spitter && this.crawlersLeft > 0 && this.toSpawn < spec.count && this.random() < this.crawlersLeft / this.toSpawn);
+    if (crawler && this.zombies.filter(z => z.kind.crawls && !z.doomed).length >= CONFIG.crawl.most) {
+      if (mustCrawl) return false;   // wait for one to go
+      crawler = false;
+    }
+    // And from behind: one at a time, all the rest once only they (and the others) are left to come.
+    const plain = !survivor && !spitter && !crawler && this.behindLeft > 0;
+    const mustBehind = plain && this.toSpawn <= this.behindLeft + this.crawlersLeft + this.spittersLeft;
+    let behind = mustBehind || (plain && this.toSpawn < spec.count && this.random() < this.behindLeft / this.toSpawn);
+    if (behind && this.zombies.filter(z => z.behind && !z.doomed).length >= CONFIG.behind.most) {
+      if (mustBehind) return false;   // wait for that one to go
+      behind = false;
+    }
+    let kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : crawler ? KINDS.crawler : this.chooseKind(spec);
+    // From behind: walkers and runners only. A brute in a narrow tunnel, unseen, would be unfair.
+    if (behind && kind.name === 'brute') kind = KINDS.walker;
     const word = this.chooseWord(kind.pool);
     if (!word) return false;
-    const speed = ((kind.speed * (spec.speed ?? 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
-    const z: Zombie = { id: this.nextId++, kind, word, lane: this.chooseLane(), speed, p: 0, doomed: false, born: this.clock };
+    const speed = ((kind.speed * (spec.speed ?? 1) * (behind ? CONFIG.behind.pace : 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
+    const lane = behind ? this.between(-CONFIG.behind.lanes, CONFIG.behind.lanes) : this.chooseLane();
+    const z: Zombie = { id: this.nextId++, kind, word, lane, speed, p: 0, doomed: false, born: this.clock };
+    if (behind) z.behind = true;
     if (spitter) z.spit = { stage: 'walk', stop: this.between(CONFIG.spit.stopFrom, CONFIG.spit.stopTo), timer: 0, spat: 0 };
+    if (crawler) z.crawl = { moving: false, timer: this.between(CONFIG.crawl.firstFrom, CONFIG.crawl.firstTo) };
     this.zombies.push(z);
     if (survivor) this.survivorsLeft--;
-    else { this.toSpawn--; if (spitter) this.spittersLeft--; }
+    else { this.toSpawn--; if (spitter) this.spittersLeft--; if (crawler) this.crawlersLeft--; if (behind) this.behindLeft--; }
+    if (behind) this.emit({ type: 'behind', zombie: z });
     return true;
   }
 
@@ -698,7 +752,7 @@ export class GameEngine {
 
   /** Of several random lanes, the one furthest from zombies still near the horizon. */
   private chooseLane(): number {
-    const near = this.zombies.filter(z => z.p < 0.5 && !z.kind.still);
+    const near = this.zombies.filter(z => z.p < 0.5 && !z.kind.still && !z.behind);
     let lane = 0, bestGap = -1;
     for (let i = 0; i < 8; i++) {
       const l = this.between(-0.92, 0.92);
