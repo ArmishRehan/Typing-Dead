@@ -86,14 +86,14 @@ describe('map', () => {
   });
   it('gives stars only for a cleared level', () => {
     const level = LEVELS[0]!;
-    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99, survivorsShot: 0, bossLost: 0 };
+    const great = { won: true, accuracy: 100, lives: 5, streak: 99, blastKills: 99, survivorsShot: 0, bossLost: 0, behindBit: 0 };
     expect(starsEarned(level, great)).toEqual([true, true, true]);
     expect(starsEarned(level, { ...great, won: false })).toEqual([false, false, false]);
     expect(starsEarned(level, { ...great, accuracy: 50 }).filter(Boolean).length).toBe(2);
   });
   it('gives the survivors star only when none was shot', () => {
     const level = { ...LEVELS[0]!, stars: [{ type: 'clear' }, { type: 'spared' }, { type: 'fence', min: 3 }] } as const;
-    const run = { won: true, accuracy: 90, lives: 4, streak: 5, blastKills: 0, survivorsShot: 0, bossLost: 0 };
+    const run = { won: true, accuracy: 90, lives: 4, streak: 5, blastKills: 0, survivorsShot: 0, bossLost: 0, behindBit: 0 };
     expect(starsEarned(level, run)).toEqual([true, true, true]);
     expect(starsEarned(level, { ...run, survivorsShot: 1 })).toEqual([true, false, true]);
   });

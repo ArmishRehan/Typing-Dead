@@ -48,7 +48,7 @@ export function currentLevel(progress: Progress): LevelDef {
 }
 
 /** bossLost: fence sections lost during the boss fight. */
-export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number; survivorsShot: number; bossLost: number }
+export interface RunStats { won: boolean; accuracy: number; lives: number; streak: number; blastKills: number; survivorsShot: number; bossLost: number; behindBit: number }
 
 /** A boss's name inside a sentence: "the Choir". */
 export const bossName = (level: Pick<LevelDef, 'boss'> | undefined) => (level?.boss?.name ?? 'the boss').replace(/^The /, 'the ');
@@ -82,6 +82,7 @@ export function starLabel(rule: StarRule, level?: LevelDef): string {
     case 'blasts': return `${rule.min} zombies caught in blasts`;
     case 'spared': return 'Shoot none of the survivors';
     case 'boss': return `Beat ${bossName(level)} without losing any fence`;
+    case 'behind': return 'Let nothing get you from behind';
   }
 }
 function met(rule: StarRule, s: RunStats): boolean {
@@ -93,6 +94,7 @@ function met(rule: StarRule, s: RunStats): boolean {
     case 'blasts': return s.blastKills >= rule.min;
     case 'spared': return s.survivorsShot === 0;
     case 'boss': return s.bossLost === 0;
+    case 'behind': return s.behindBit === 0;
   }
 }
 /** Which of the level's three stars this run earned. None unless the level was cleared. */

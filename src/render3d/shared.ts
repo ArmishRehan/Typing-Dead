@@ -6,6 +6,10 @@ export const HUNTER_Z = 0.3;
 export const FENCE_Z = -2.1;
 export const START_Z = -15.5;
 export const END_Z = -2.75;
+/** Behind Rook (level 7): infected walk out of the tunnel at BACK_START_Z toward Rook, up to BACK_END_Z. Lane 1 is BACK_WIDE metres over. */
+export const BACK_START_Z = 14, BACK_END_Z = HUNTER_Z + 1.5, BACK_WIDE = 2.2;
+export const behindSpot = (lane: number, p: number, out: THREE.Vector3, y = 0) =>
+  out.set(lane * BACK_WIDE, y, BACK_START_Z + (BACK_END_Z - BACK_START_Z) * p);
 
 export interface Settings {
   dpr: number; pixels: number; shadow: number; trees: number; ferns: number; grass: number; rain: number;
@@ -19,6 +23,8 @@ export const SETTINGS: Record<Quality, Settings> = {
 
 /** Values the parts of the scene share every frame, without going through React. */
 export const stage = {
+  /** The picture goes through the effects (bloom, tone mapping...): drawn into their render target, not to the screen. */
+  effects: true,
   /** Metres visible to each side, per metre away from the camera. */
   spread: 0.7,
   cameraZ: 3,
@@ -34,6 +40,10 @@ export const stage = {
   boom: 0,
   boomAt: new THREE.Vector3(),
   time: 0,
+  /** Counts the camera's cuts to and from the look behind Rook: Rook turns at once on a cut, unseen. */
+  cut: 0,
+  /** Where the infected behind Rook was, that Rook turned to shoot. */
+  back: new THREE.Vector3(0, 1, 8),
 };
 
 export function zombieX(lane: number, z: number): number {
@@ -51,12 +61,24 @@ export function seeded(seed: number): () => number {
  * Gets the GPU ready to draw something that is hidden for now (a boss, a room shown later), so it does not stall the
  * game the first time it appears. Its hidden parts are shown just long enough to be found, then hidden again.
  */
-export function warmUp(gl: THREE.WebGLRenderer, object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): void {
+export function warmUp(gl: THREE.WebGLRenderer, object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene, draw = false): void {
   const hidden: THREE.Object3D[] = [], before = gl.getRenderTarget();
   object.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-  // The game draws into the effects' render target, not straight to the screen, and shaders differ between the two.
-  gl.setRenderTarget(warmTarget ??= new THREE.WebGLRenderTarget(1, 1));
-  try { gl.compileAsync(object, camera, scene).catch(() => {}); } finally {
+  // With effects the game draws into their render target, without them (on "low") straight to the screen, and shaders
+  // differ between the two: warm up the ones it will really use.
+  gl.setRenderTarget(stage.effects ? (warmTarget ??= new THREE.WebGLRenderTarget(1, 1)) : null);
+  try {
+    gl.compileAsync(object, camera, scene).catch(() => {});
+    // Compiling is not always enough: on Windows the browser (ANGLE, over Direct3D) builds a body's skinned shaders
+    // again the first time one is really drawn, for a quarter of a second each. With `draw`, it is drawn once now, in
+    // the scene with its lights and shadows (skinned meshes are drawn even out of view), so that happens here.
+    if (draw) {
+      const parent = object.parent;
+      scene.add(object);
+      gl.render(scene, camera);
+      if (parent) parent.add(object); else scene.remove(object);
+    }
+  } finally {
     gl.setRenderTarget(before);
     for (const o of hidden) o.visible = false;
   }

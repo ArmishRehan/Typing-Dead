@@ -30,6 +30,15 @@ export default {
     // has to be typed from memory. Shooting a spitter early stops it spitting again.
     // The rules and timings are CONFIG.spit in src/engine/config.ts.
     { count: 10, mix: { walker: 1, runner: 0.3 }, spitters: 2 },
+    // crawlers: this many of the wave's infected crawl on the ground (never the first one, at most 3 at once): a
+    // lunge, then still, about as fast as a walker overall. Their words are marked ▼. Timings: CONFIG.crawl.
+    // behind: this many come out of a tunnel behind Rook instead (never the first one, one at a time; walkers or
+    // runners, never brutes, a little slower). They are not on the field: a "Behind" bar at the bottom shows each word
+    // and how close it is, a red glow and a heartbeat as it nears. Shooting one swings the view round to it for a moment
+    // and holds the front still.
+    // A bite from behind costs a fence section like any other. Timings: CONFIG.behind. The scenery needs a tunnel
+    // behind Rook (only 'subway' has one).
+    { count: 12, mix: { walker: 1, runner: 0.4 }, crawlers: 3, behind: 2 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
   // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
@@ -39,7 +48,8 @@ export default {
 ```
 
 Star rules: `clear`, `accuracy`, `fence` (sections left of 5), `streak`, `blasts` (zombies killed by barrels),
-`spared` (no survivor shot), `boss` (the boss beaten without losing a fence section during the fight).
+`spared` (no survivor shot), `boss` (the boss beaten without losing a fence section during the fight), `behind` (none
+of those from behind reached Rook).
 
 ## Bosses
 
@@ -111,6 +121,7 @@ export default {
     { when: 'start', text: 'Main Street. Stay off the porches.' },
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
                                                  // 'spit' (the first word covered; only with spitter waves),
+                                                 // 'behind' (the first one out of the tunnel behind; only with `behind` waves),
                                                  // and with a boss: 'boss', { bossPhase: 2 }, 'last-phase'
   ],
   journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
@@ -142,12 +153,14 @@ Shots can also lower Rook's rifle (`rook: 'rest'`), leave Rook out (`rook: 'hidd
 somewhere (`aim`), switch on the place's lights (`lights`), or be set in the level's boss room (`room: 'boss'`, the school hall),
 show the boss on its stage (`boss: 'singing'` before the fight, `'fallen'` after it), or put a warm light close to someone
 in a dark place (`lamp: [x, y, z]`, Theo in the booth's doorway). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
-level 5), `kind: 'theo'` is Theo in his tree costume (never shot), `kind: 'spitter'` is an infected patient in a gown.
+level 5), `kind: 'theo'` is Theo in his tree costume (never shot), `kind: 'spitter'` is an infected patient in a gown,
+`kind: 'crawler'` is an infected crawling on the ground (rush, then still, as in play). `behind: true` puts an actor in
+the tunnel behind Rook (the subway): point the camera back at it to show it.
 A spitter actor can spit on another actor's word: `spit: [{ at: 5, from: 0, to: 1 }]` (actor numbers, as for `shoot`),
 and the letters stay covered as in play. `tape: true` turns the reels of the switchboard's tape deck (the hospital).
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
-(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`), so nothing is downloaded.
+(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`, `tunnel`), so nothing is downloaded.
 Lines spoken by anyone but the Broadcast come over the radio.
 
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,

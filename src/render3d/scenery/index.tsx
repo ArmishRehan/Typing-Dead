@@ -5,6 +5,7 @@ import { Hospital } from './Hospital';
 import { Road } from './Road';
 import { School } from './School';
 import { Station } from './Station';
+import { Subway } from './Subway';
 import { Town } from './Town';
 
 export interface Scenery {
@@ -19,6 +20,8 @@ export interface Scenery {
   indoors?: boolean;
   /** The power is out: nearly black, lit only by Rook's flashlight and the lantern on the fence. */
   dark?: boolean;
+  /** The barricade is kept low, so nothing that crawls is hidden behind it (metres it is lowered by). */
+  lowFence?: number;
   /** How much of the night sky's light reaches in, 0 to 1 (1 outdoors). Lower indoors, where the place's own lamps light it. */
   sky?: number;
 }
@@ -31,4 +34,5 @@ export const SCENERY: Record<SceneryName, Scenery> = {
   town: { build: Town, fog: '#161e25', menuLamp: [3.2, 2.6, 4.6], files: ['car', 'barrier', 'tyre', 'streetlamp'] },
   school: { build: School, fog: '#05070a', menuLamp: [1.8, 2.4, 3.6], files: [], indoors: true, dark: true },
   hospital: { build: Hospital, fog: '#0b1013', menuLamp: [2.2, 2.4, 3.4], files: [], indoors: true, sky: 0.35 },
+  subway: { build: Subway, fog: '#0a0d0f', menuLamp: [1.6, 2.4, 3.2], files: [], indoors: true, sky: 0.3, lowFence: 0.38 },
 };

@@ -16,7 +16,8 @@ import { Hunter } from './Hunter';
 import { Pages } from './Pages';
 import { Spit } from './Spit';
 import { live } from '../story/live';
-import { damp, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
+import { behindSpot, damp, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
+import { turned } from './lookBack';
 import { WordLayer } from './words';
 import { World } from './World';
 import { Zombies } from './Zombies';
@@ -26,18 +27,24 @@ for (const n of ['hunter', 'rifle', 'walks', 'fern', 'rocks', 'stump', 'lantern'
 }
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const front = new THREE.Vector3(0, 1.25, -9);
 const look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
+const backPos = new THREE.Vector3(), backLook = new THREE.Vector3();
 
 /** Advances the game, the shared values and the camera. Runs before everything else. */
 function Director({ engine }: { engine: GameEngine }) {
   const { camera, size } = useThree();
   const first = useRef(true);
+  /** Rook is turned to the tunnel behind (level 7), after a shot behind. */
+  const back = useRef(false);
 
   useEffect(() => {
     const stopEvents = connectEvents(engine);
     const stopShots = engine.on(e => {
       if (e.type === 'shot') { stage.recoil = 1; stage.flash = 1; stage.shake = Math.max(stage.shake, 0.25); }
       if (e.type === 'bite') stage.shake = 1;
+      // A shot behind: where Rook turns to, on the cut to the view behind.
+      if (e.type === 'shot' && e.bullet.zombie.behind) behindSpot(e.bullet.zombie.lane, e.bullet.zombie.p, stage.back, 1.1);
     });
     return () => { stopEvents(); stopShots(); };
   }, [engine]);
@@ -45,12 +52,22 @@ function Director({ engine }: { engine: GameEngine }) {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05), { phase, view } = useGame.getState();
     if (phase === 'playing') engine.update(dt);
+    // After a shot behind, a moment looking back: Rook turns, and the camera swings round his right shoulder to look
+    // down the tunnel, then back. With reduced motion nothing turns.
+    const swing = phase === 'playing' || phase === 'paused' ? turned(engine.lookBack) : 0;
+    const behind = swing > 0;
+    if (behind !== back.current) {
+      back.current = behind;
+      stage.cut++;
+      stage.aim.copy(behind ? stage.back : front);
+    }
     if (phase !== 'paused') stage.time += dt;
     stage.recoil = Math.max(0, stage.recoil - dt * 5);
     stage.flash = Math.max(0, stage.flash - dt * 16);
     stage.shake = Math.max(0, stage.shake - dt * 2.4);
     stage.boom = Math.max(0, stage.boom - dt * 2.2);
-    if (!stage.hasAim && stage.recoil <= 0) {
+    if (back.current) stage.aim.copy(stage.back);
+    else if (!stage.hasAim && stage.recoil <= 0) {
       const dark = engine.plan.dark && !inMenus(phase);
       if (phase === 'scene' && live.aim) look.fromArray(live.aim);
       else if (dark) look.set(zombieX(engine.beam, -9), 1.25, -9);   // where the player sweeps the flashlight
@@ -80,8 +97,22 @@ function Director({ engine }: { engine: GameEngine }) {
       wantLook.set(0.15 + stage.aim.x * 0.08, 1.05, -8);
       fov = tall ? 58 : 44;
     }
-    // Scenes move their own camera smoothly and cut between shots, so they are followed exactly.
-    const k = first.current || scene ? 1 : damp(inMenus(phase) ? 3 : 7, dt);
+    if (swing > 0) {
+      // Over Rook's shoulder, looking down the tunnel behind at the one Rook shot; on the way, out round his right
+      // side so the camera never passes through him.
+      backPos.set(0.6, 1.95, HUNTER_Z - 1.75);
+      backLook.set(stage.back.x * 0.6, 1.05, stage.back.z + 2.5);
+      const out = Math.sin(swing * Math.PI);
+      wantPos.lerp(backPos, swing);
+      wantPos.x += out * 1.35;
+      wantPos.y += out * 0.2;
+      wantLook.lerp(backLook, swing);
+      wantLook.y += out * 0.55;   // mid-swing, at Rook's shoulders rather than his feet
+      fov += ((tall ? 64 : 50) - fov) * swing;
+    }
+    // Scenes move their own camera smoothly and cut between shots, so they are followed exactly; so is the swing
+    // behind, which is eased already.
+    const k = first.current || scene || back.current ? 1 : damp(inMenus(phase) ? 3 : 7, dt);
     first.current = false;
     cam.position.lerp(wantPos, k);
     look.copy(cam.userData.look ?? wantLook).lerp(wantLook, k);
@@ -104,7 +135,7 @@ function Director({ engine }: { engine: GameEngine }) {
 /** Keeps the HUD and words up to date and reports when the first frame is drawn. */
 function Overlay({ engine, host }: { engine: GameEngine; host: React.RefObject<HTMLDivElement | null> }) {
   const { camera, size, scene, gl } = useThree();
-  useEffect(() => { if (import.meta.env.MODE === 'e2e') Object.assign(window, { stage3d: { gl, scene } }); }, [gl, scene]);
+  useEffect(() => { if (import.meta.env.MODE === 'e2e') Object.assign(window, { stage3d: { gl, scene, camera } }); }, [gl, scene, camera]);
   const quality = useGame(s => s.quality);
   useEffect(() => { applyMaterials(scene, quality === 'low'); }, [scene, quality]);
   const frames = useRef(0);
@@ -172,6 +203,7 @@ function SpeedWatch() {
 
 function Effects() {
   const level = SETTINGS[useGame(s => s.quality)].effects;
+  stage.effects = level > 0;
   if (level === 0) return null;
   return level === 1 ? (
     <EffectComposer multisampling={0}>

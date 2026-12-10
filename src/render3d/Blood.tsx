@@ -1,8 +1,8 @@
-import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useGame } from '../game/store';
-import { rand, SETTINGS } from './shared';
+import { rand, SETTINGS, warmUp } from './shared';
 import { droplet, pool as poolTexture, softDot, splat } from './textures';
 
 const MAX_DROPS = 420, MAX_MIST = 36, SPLATS = 3, PER_SPLAT = 22, MAX_POOLS = 8;
@@ -144,8 +144,13 @@ export function Blood() {
 
   const wet = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 } as const;
   const spare = useMemo(makeWound, []);   // keeps the wound material prepared
+  // Shaders depend on the lights in the place: once it is in (and when the quality changes), get the blood ready for
+  // them, or the first kill there would stall the game while its mist is built.
+  const group = useRef<THREE.Group>(null), { gl, camera, scene } = useThree();
+  const placed = useGame(s => s.sceneryReady), quality = useGame(s => s.quality);
+  useEffect(() => { if (placed) warmUp(gl, group.current!, camera, scene); }, [placed, quality, gl, camera, scene]);
   return (
-    <>
+    <group ref={group}>
       <primitive object={spare} position={[0, -60, 0]} />
       <instancedMesh ref={dropRef} args={[undefined, undefined, MAX_DROPS]} frustumCulled={false}>
         <planeGeometry /><meshStandardMaterial map={maps.drop} alphaTest={0.5} color="#5c0604" roughness={0.45} side={THREE.DoubleSide} />
@@ -161,6 +166,6 @@ export function Blood() {
       <instancedMesh ref={poolRef} args={[undefined, undefined, MAX_POOLS]} count={0} frustumCulled={false} receiveShadow>
         <planeGeometry /><meshStandardMaterial {...wet} map={maps.pool} roughness={0.7} envMapIntensity={0.3} />
       </instancedMesh>
-    </>
+    </group>
   );
 }

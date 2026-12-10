@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { hush, story as storySound } from '../audio/sound';
 import { GameEngine } from '../engine/engine';
+import { CONFIG } from '../engine/config';
 import type { Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { cameraAt, lineAt, sceneById, sceneLength, shotAt, type Line, type Scene, type Shot } from '../story';
@@ -24,7 +25,12 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     index = i; shot = scene.shots[i]!;
     const mode = useGame.getState().mode;
     engine = new GameEngine({ mode });
-    actors = (shot.infected ?? []).map(a => engine!.place(a.kind ?? 'walker', a.word, a.lane, a.p, a.walk ?? SWAY));
+    actors = (shot.infected ?? []).map(a => {
+      const z = engine!.place(a.kind ?? 'walker', a.word, a.lane, a.p, a.walk ?? SWAY);
+      if (a.behind) z.behind = true;
+      if (z.kind.crawls) z.crawl = { moving: false, timer: 0 };
+      return z;
+    });
     typed = (shot.shoot ?? []).map(() => 0);
     sounded = new Set();
     spat = new Set();
@@ -42,7 +48,14 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
   function step(local: number, dt: number) {
     for (const [k, a] of (shot.infected ?? []).entries()) {
       const z = actors[k]!;
-      if (a.walk && !z.doomed) z.p = Math.min(0.97, a.p + a.walk * local);
+      if (!a.walk || z.doomed) continue;
+      if (!z.crawl) { z.p = Math.min(0.97, a.p + a.walk * local); continue; }
+      // A crawler rushes and lies still in turn, as in play, covering on average what a walk would.
+      const c = CONFIG.crawl, rest = (c.restFrom + c.restTo) / 2, cycle = rest + c.burst, at = local + k * 0.7;
+      const n = Math.floor(at / cycle), into = at - n * cycle;
+      z.crawl.moving = into >= rest;
+      const done = n + (z.crawl.moving ? (into - rest) / c.burst : 0) - (k * 0.7) / cycle;
+      z.p = Math.min(0.97, a.p + a.walk * cycle * Math.max(0, done));
     }
     for (const [k, s] of (shot.shoot ?? []).entries()) {
       const z = actors[s.target];

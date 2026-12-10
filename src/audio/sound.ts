@@ -124,7 +124,7 @@ const CHORD = 2.5, VOLUME = 0.42;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 let choirTurn = 0;
 /** The heart monitor and the tape, while they play: never two of either at once. */
-let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined;
+let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined, draft: { stop(): void } | undefined;
 /** The choir singing now: only one ever sings, since two a little out of tune with each other sound broken. */
 let singing: { stop(): void } | undefined;
 
@@ -215,7 +215,19 @@ export const story = {
     const s = looped(), band = filter('bandpass', 3200, 0.6), drift = wobble(band.frequency, 0.7, 300);
     reel = held(seconds, 0.05, [s, drift], out => s.connect(band).connect(out));
   },
+  /** Wind down a subway tunnel, low and slow. Only one ever plays: a second call takes over. */
+  tunnel(seconds: number) {
+    if (!audio || muted) return;
+    draft?.stop();
+    const wind = looped(), low = filter('lowpass', 260, 0.7), swell = wobble(low.frequency, 0.13, 90);
+    draft = held(seconds, 0.16, [wind, swell], out => { wind.connect(low).connect(out); });
+  },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
+  /** Rook's heart, as one behind him comes closer: `near` from 0 (just appeared) to 1 (at his back). */
+  pulse(near: number) {
+    const v = 0.08 + near * 0.32, gap = 0.26 - near * 0.08;
+    tone('sine', 66, 38, 0.16, v); setTimeout(() => tone('sine', 58, 34, 0.2, v * 0.8), gap * 1000);
+  },
   /** Stops the choir, if it is singing: a boss fight paused, between songs, or over. */
   choirStop() { singing?.stop(); singing = undefined; },
   /**
@@ -426,5 +438,11 @@ export const sound = {
   /** It lands on a word. */
   blot() { noise(0.12, 0.28, 800); },
   unblot() {},
+  /** A crawler lunges: a short hard scrape along the ground and a hiss of breath. */
+  crawlRush() { noise(0.22, 0.2, 520); tone('sawtooth', 120, 80, 0.25, 0.03); },
+  /** Something comes out of the tunnel behind Rook: gravel shifting under a foot, then a drag. Short and low. */
+  behind() { noise(0.18, 0.32, 700); setTimeout(() => noise(0.32, 0.26, 450), 230); },
+  /** It is close behind: two quick scrapes and a low groan. */
+  behindClose() { noise(0.14, 0.4, 900); setTimeout(() => noise(0.14, 0.4, 800), 160); tone('sawtooth', 92, 70, 0.5, 0.06); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { useGame } from '../game/store';
 import { END_Z, stage, START_Z, zombieX } from './shared';
+import { applyMaterials } from './cheap';
 
 /** Journal pages on the field by zombie id. Read by the word tags. */
 export const pages = new Map<number, THREE.Object3D>();
@@ -29,6 +30,8 @@ export function Pages({ engine }: { engine: GameEngine }) {
     sheet.position.set(0.02, 0.86, 0.04); sheet.name = 'sheet';
     stake.castShadow = sheet.castShadow = true;
     g.add(stake, sheet);
+    // In the quality's materials, like the spare warmed up below: otherwise on "low" the first page would build new shaders.
+    applyMaterials(g, useGame.getState().quality === 'low');
     return g;
   }
 

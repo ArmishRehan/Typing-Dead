@@ -135,7 +135,7 @@ describe('save codes', () => {
 });
 
 describe('star rules and checkpoints', () => {
-  const cp = (wave: number, score: number, boss = 0) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0, boss, bossLost: 0, stopped: 0 });
+  const cp = (wave: number, score: number, boss = 0) => ({ wave, score, lives: 4, kills: 9, hits: 40, strokes: 44, activeTime: 60, bestStreak: 7, blastKills: 0, holdLeft: 0, survivorsShot: 0, saved: 0, boss, bossLost: 0, stopped: 0, behindBit: 0 });
 
   it('adds up rules earned in different games, on different devices', () => {
     const a = sanitize({ progress: { cabin: { stars: 2, best: 100, got: 0b011 } } });
@@ -174,7 +174,7 @@ describe('checkpoints in a boss fight', () => {
   it('reads a checkpoint from before bosses as one in the waves', () => {
     const { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved } = cp(5, 700);
     const old = { wave, score, lives, kills, hits, strokes, activeTime, bestStreak, blastKills, holdLeft, survivorsShot, saved };
-    expect(at(old).progress['the-school']!.checkpoint).toEqual({ ...old, boss: 0, bossLost: 0, stopped: 0 });
+    expect(at(old).progress['the-school']!.checkpoint).toEqual({ ...old, boss: 0, bossLost: 0, stopped: 0, behindBit: 0 });
   });
 
   it('keeps the later phase of the fight when two devices merge, whatever the order', () => {

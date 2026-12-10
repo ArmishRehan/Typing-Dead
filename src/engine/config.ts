@@ -35,6 +35,18 @@ export const CONFIG = {
    * The letters stay covered until that word is shot, whatever becomes of the spitter. At most `most` on the field.
    */
   spit: { stopFrom: 0.2, stopTo: 0.32, times: 3, every: 3, aim: 0.6, flight: 0.45, reach: 10, readFor: 0.8, longFrom: 6, most: 2, idle: 3 },
+  /**
+   * Crawlers. Each lunges forward for `burst` seconds at `fast` times its usual pace, then lies still for `restFrom`
+   * to `restTo` seconds, over and over: on average about a walker's pace. It comes on the field lying still, so the
+   * first thing the player sees is where it is. At most `most` on the field.
+   */
+  crawl: { burst: 0.55, fast: 3.8, restFrom: 1.2, restTo: 1.9, firstFrom: 0.4, firstTo: 1, most: 3 },
+  /**
+   * Attacks from behind. Each comes on at `pace` times the usual speed, at most `most` at once, out of the tunnel
+   * behind Rook, in a lane between -`lanes` and `lanes`. It is shown from the moment it appears; at `close` of the way
+   * it warns again. Shooting one has Rook look back for `look` seconds, and nobody in front moves meanwhile.
+   */
+  behind: { pace: 0.72, most: 1, lanes: 0.8, close: 0.7, look: 1.45 },
   /** Seconds the start card counts down at the start of a level, or of a boss fight after its scene. */
   getReady: 3,
 } as const;
@@ -51,6 +63,8 @@ export const KINDS: Record<KindName, Kind> = {
   runner: { name: 'runner', pool: 'short', speed: 1.35, damage: 1 },
   brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
   spitter: { name: 'spitter', pool: 'medium', speed: 0.9, damage: 1, spits: true },
+  // Short words: its tag sits low, near the ground, and should stay small.
+  crawler: { name: 'crawler', pool: 'short', speed: 1, damage: 1, crawls: true },
   barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
   page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
   survivor: { name: 'survivor', pool: 'survivor', speed: 1.2, damage: 0, survivor: true },

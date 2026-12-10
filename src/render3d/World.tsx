@@ -77,10 +77,13 @@ const CONE = BEAM.half + BEAM.edge * 0.5;
  */
 function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean; shade: boolean; sky: number }) {
   const torch = useRef<THREE.SpotLight>(null), lamp = useRef<THREE.PointLight>(null), flash = useRef<THREE.PointLight>(null);
+  const cut = useRef(0);
   useFrame(() => {
     const t = torch.current!;
     t.position.copy(stage.muzzle); t.position.y += 0.1; t.position.z -= 0.15;
     t.target.position.lerp(stage.aim, dark ? 0.35 : 0.12);
+    // A cut to or from the view behind Rook (level 7): the light is already where Rook turned.
+    if (cut.current !== stage.cut) { cut.current = stage.cut; t.target.position.copy(stage.aim); }
     t.target.updateMatrixWorld();
     if (dark) {
       // The cone lights the same lanes the words can be read in (engine/flashlight.ts), whatever the screen.
@@ -157,7 +160,7 @@ function Beam() {
 /* ----- fence and lantern ----- */
 
 const PLANKS = 46, GAP = 0.36;
-function Fence() {
+function Fence({ sink }: { sink: number }) {
   const maps = useSurface('weathered_planks', 0.16, 1);
   const lantern = useGLTF('/models/lantern.glb', false, true);
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -195,9 +198,12 @@ function Fence() {
   const material = <meshStandardMaterial {...maps} color="#8a7a68" roughness={0.9} />;
   return (
     <>
-      <instancedMesh ref={ref} args={[geometry, undefined, PLANKS]} castShadow receiveShadow frustumCulled={false}>{material}</instancedMesh>
-      {[0.25, 0.62].map(y => <mesh key={y} position={[0, y, FENCE_Z - 0.03]} castShadow><boxGeometry args={[PLANKS * GAP, 0.07, 0.04]} />{material}</mesh>)}
-      {[-5.4, -1.75, 1.95, 5.4].map(x => <mesh key={x} position={[x, 0.5, FENCE_Z - 0.04]} castShadow><boxGeometry args={[0.13, 1.25, 0.13]} />{material}</mesh>)}
+      {/* Lowered where something crawls (the subway), so it never hides them. The lantern stays where it is. */}
+      <group position-y={-sink}>
+        <instancedMesh ref={ref} args={[geometry, undefined, PLANKS]} castShadow receiveShadow frustumCulled={false}>{material}</instancedMesh>
+        {[0.25, 0.62].map(y => <mesh key={y} position={[0, y, FENCE_Z - 0.03]} castShadow><boxGeometry args={[PLANKS * GAP, 0.07, 0.04]} />{material}</mesh>)}
+        {[-5.4, -1.75, 1.95, 5.4].map(x => <mesh key={x} position={[x, x === -1.75 ? 0.5 + sink / 2 : 0.5, FENCE_Z - 0.04]} castShadow scale-y={x === -1.75 ? 1 + sink / 1.25 : 1}><boxGeometry args={[0.13, 1.25, 0.13]} />{material}</mesh>)}
+      </group>
       <primitive object={lantern.scene} position={[-1.75, 1.12, FENCE_Z - 0.04]} scale={0.75} />
       <mesh position={[-1.75, 1.28, FENCE_Z - 0.04]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color={[6, 2.6, 0.8]} toneMapped={false} /></mesh>
     </>
@@ -267,7 +273,7 @@ export function World() {
     <>
       <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} />
       <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} />
-      <Fence />
+      <Fence sink={place.lowFence ?? 0} />
       {!place.indoors && <Rain count={q.rain} />}
       {!place.indoors && <Mist count={q.mist} />}
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
