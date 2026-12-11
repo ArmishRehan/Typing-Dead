@@ -166,3 +166,40 @@ Lines spoken by anyone but the Broadcast come over the radio.
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,
 Rook can type each target in time, and radio lines only point at waves, pages and times the level has.
 Ids of scenes and pages are kept in saves, so never change one after release.
+
+## Speed budget
+
+The game has to stay smooth on an older laptop (8th-gen i7, small graphics card) and a mid-range phone. On those
+the processor, not the graphics card, runs out first: every separate object drawn costs it time each frame. So a
+level is limited by how many things it draws, not by how detailed they are.
+
+Per scenery, with a full field of infected (12) on the highest quality:
+
+- **Draw calls:** at most 200 (`stage3d.gl.info.render.calls` in the e2e build). Today the busiest is Harrow Creek at
+  about 190.
+- **Lights:** at most 12, and only the sun (the one directional light) casts shadows. A lamp, candle or screen is a
+  point light without shadows, or just a bright (emissive) material when it does not need to light anything.
+- **Static parts are merged or instanced.** Anything repeated (posts, chairs, bottles, mist, lockers) is one
+  `instancedMesh`, or one mesh per material (`joinByMaterial` in `src/render3d/speed.ts`). A model with many
+  parts that only needs to cast a shadow gets one shadow proxy (`mergeRigidShadows`, `mergeShadows` for bodies).
+- **Nothing new in `useFrame`.** No `new Vector3()`, `new Color()`, arrays or objects per frame: keep scratch objects
+  at module level and reuse them. Do not set `material.needsUpdate` per frame.
+- **Shaders are built in advance.** Everything a level can show (every kind of infected, the boss, glass, blood)
+  must be in the scene, hidden if need be, when it loads: `World` builds and draws everything once (`drawAll` in
+  `src/render3d/shared.ts`) before the level starts, and each story shot does the same before its clock runs. Something
+  added later (a new effect, a boss model) that appears for the first time mid-play freezes the game for a moment on
+  Windows.
+- **Share what can be shared.** Textures come through `useSurface` (one copy per texture and repeat), materials
+  and geometries are made once at module level, not per object. A scenery's own geometries and canvas textures are
+  freed when it leaves (`Place` in `World.tsx`).
+
+Check it before merging a new scenery or effect:
+
+```
+E2E_PORT=4299 npx playwright test speed
+```
+
+This plays every level and the boss with a full field and fails below 55 fps on a laptop, or on any frame over
+100 ms; then it plays several levels in a row and fails if memory grows. It is skipped on CI, which has no graphics
+card. `SPEED_PHONE=1` also holds the phone sizes to 45 fps with the processor slowed 4×; that is only meaningful on a
+fast computer, since slowing the processor also makes every wait on the graphics card longer.

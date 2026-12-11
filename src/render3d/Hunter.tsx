@@ -2,6 +2,7 @@ import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { mergeRigidShadows, mergeShadows } from './speed';
 import { useGame } from '../game/store';
 import { aimHand, findBones, reachTo, turnAround } from './bones';
 import { copyBody, slim } from './slim';
@@ -33,12 +34,14 @@ export function Hunter() {
       const m = o as THREE.Mesh;
       if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; }
     });
+    mergeShadows(body.scene);
     gun.scene.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       m.castShadow = true;
       if (m.name.includes('bullet')) m.visible = false;
     });
+    mergeRigidShadows(gun.scene);
   }, [body, gun]);
 
   useEffect(() => {

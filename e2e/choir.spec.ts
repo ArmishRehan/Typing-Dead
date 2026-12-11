@@ -62,6 +62,8 @@ test('the Choir: reached after the hallway, resumed from its checkpoint after a 
   await tap(page, hasTouch, /the story/);
   await tap(page, hasTouch, /^Level 5, The School/);
   await tap(page, hasTouch, 'Start hunting');
+  await expect(page.getByRole('button', { name: 'Skip ›' })).toBeVisible();
+  await page.waitForTimeout(600);   // a held key from the button before must not skip it, so early presses are ignored
   await tap(page, hasTouch, 'Skip ›');
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   // Play does not start straight out of the scene: a card says where Rook is and what to do, and counts down.

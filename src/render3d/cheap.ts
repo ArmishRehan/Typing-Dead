@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prepare } from './speed';
 
 const copies = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshLambertMaterial>();
 
@@ -18,6 +19,7 @@ function cheapCopy(m: THREE.MeshStandardMaterial): THREE.MeshLambertMaterial {
 
 /** On "low", swaps realistic materials for ones that cost far less to draw. Swaps them back otherwise. */
 export function applyMaterials(root: THREE.Object3D, low: boolean): void {
+  prepare(root);   // first, so the glass it splits gets its cheap copies too, and swaps back right
   root.traverse(o => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;

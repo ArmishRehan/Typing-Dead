@@ -17,4 +17,10 @@ export const live = {
   tape: false,
   /** Kai's subtitle box, in pixels from the top left of the play area, while it is on screen. Words keep out of it. */
   radio: null as { x: number; y: number; w: number; h: number } | null,
+  /**
+   * A new shot is being got ready to draw: its people, lights and rooms may need shaders the graphics card has not built
+   * yet. The scene's clock waits on the shot's first picture meanwhile, so building them never freezes the scene mid-way.
+   * Set by the scene player, cleared by the 3D scene (render3d/Game3D.tsx) once it is ready.
+   */
+  preparing: false,
 };

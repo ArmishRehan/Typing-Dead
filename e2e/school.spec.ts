@@ -21,6 +21,7 @@ async function openSchool(page: Page, touch: boolean) {
   await go(/^Level 5, The School/);
   await go('Start hunting');
   await expect(page.getByRole('region', { name: 'Story: The hallway' })).toBeVisible();
+  await page.waitForTimeout(600);   // a held key from the button before must not skip it, so early presses are ignored
   await go('Skip ›');
   await expect.poll(() => state(page, s => s.phase)).toBe('playing');
   expect(await state(page, s => s.levelId)).toBe('the-school');

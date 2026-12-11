@@ -164,6 +164,14 @@ soldier's note. The title card names the Army Camp.
 After the first playtest: no more stalls in play (on Windows the bodies' shaders are now built by drawing each once while
 the level loads, and on "low" in the materials really used; journal pages too), the tunnel sound is wind only, and the
 look behind is a smooth swing instead of a cut to black.
+Speed pass on 2026-12-11, measured on an 8th-gen i7 laptop: the same look with 15–20% fewer draw calls per level
+(Harrow Creek 233 → 190), no shader switching inside a frame (bodies, guns and glass used to swap shaders up to 36 times
+a frame), bodies' and the rifle's shadows drawn as one shape each, mist and lanterns merged, textures loaded once per
+game instead of per scenery, a scenery's geometry freed when it leaves (memory now flat over levels in a row; about half
+the geometries held after playing all 7), and story scenes that no longer freeze for up to a second at each new shot.
+Every level, the boss, the menu and every scene runs at 58–60 fps on the highest quality. New tests: `speed` (every
+level and the boss with a full field, and memory over levels in a row) and a "Speed budget" for new sceneries in
+src/levels/README.md.
 Next: **Level 8, Army Camp**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings

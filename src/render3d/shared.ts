@@ -84,3 +84,25 @@ export function warmUp(gl: THREE.WebGLRenderer, object: THREE.Object3D, camera: 
   }
 }
 let warmTarget: THREE.WebGLRenderTarget | null = null;
+
+/**
+ * Draws all of a place once, hidden and out-of-view parts too, while it loads: on Windows the browser finishes building
+ * a shader only the first time it is really drawn, which otherwise stalls the first moments a place is shown (the start
+ * of a story scene set somewhere new, a room shown later). Drawn where the game will draw it: into the effects' picture,
+ * or straight to the screen without them.
+ */
+export function drawAll(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+  const hidden: THREE.Object3D[] = [], culled: THREE.Object3D[] = [], before = gl.getRenderTarget();
+  scene.traverse(o => {
+    if (!o.visible) { hidden.push(o); o.visible = true; }
+    if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+  });
+  gl.setRenderTarget(stage.effects ? (warmTarget ??= new THREE.WebGLRenderTarget(1, 1)) : null);
+  try {
+    gl.render(scene, camera);
+  } finally {
+    gl.setRenderTarget(before);
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+  }
+}
