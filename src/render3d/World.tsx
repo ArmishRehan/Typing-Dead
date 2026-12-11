@@ -1,6 +1,6 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CONFIG } from '../engine/config';
 import type { SceneryName } from '../levels';
@@ -8,7 +8,8 @@ import { inMenus, sceneryOf, useGame } from '../game/store';
 import { tmp, useSurface } from './kit';
 import { SCENERY } from './scenery';
 import { BEAM } from '../engine/flashlight';
-import { FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
+import { drawAll, FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
+import { joinByMaterial, releasePlace, SHADOW_ONLY } from './speed';
 import { softDot } from './textures';
 import { live } from '../story/live';
 
@@ -68,6 +69,9 @@ function Sky({ size, fog, dark }: { size: number; fog: string; dark: boolean }) 
 
 /* ----- lights ----- */
 
+/** The shadow camera sees what the player sees, and the shadow-only copies of bodies (render3d/speed.ts). */
+const SHADOW_CASTERS = 1 | (1 << SHADOW_ONLY);
+
 /** Lanes the visible cone reaches past the readable beam, into the soft edge. */
 const CONE = BEAM.half + BEAM.edge * 0.5;
 
@@ -118,7 +122,7 @@ function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: n
       <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={sky} />
       <directionalLight key={shadow} position={[7, 11, -16]} intensity={(shade ? 0.04 : dark ? 0.5 : 1.5) * inside} color="#a9c7e6" castShadow={shadow > 0 && !dark}
         shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={12} shadow-camera-bottom={-16}
-        shadow-camera-near={1} shadow-camera-far={50} shadow-bias={-0.0006} shadow-normalBias={0.03} />
+        shadow-camera-near={1} shadow-camera-far={50} shadow-camera-layers-mask={SHADOW_CASTERS} shadow-bias={-0.0006} shadow-normalBias={0.03} />
       <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={dark ? 0.55 : 0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
       <pointLight ref={lamp} position={[-1.75, 1.45, FENCE_Z + 0.1]} color="#ff9a4a" distance={12} decay={1.6} />
       {!low && <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />}
@@ -163,6 +167,7 @@ const PLANKS = 46, GAP = 0.36;
 function Fence({ sink }: { sink: number }) {
   const maps = useSurface('weathered_planks', 0.16, 1);
   const lantern = useGLTF('/models/lantern.glb', false, true);
+  const lanternModel = useMemo(() => joinByMaterial(lantern.scene).clone(), [lantern]);   // one draw per material
   const ref = useRef<THREE.InstancedMesh>(null);
   const placed = useRef(false);
   const tilt = useRef(new Float32Array(PLANKS));
@@ -204,7 +209,7 @@ function Fence({ sink }: { sink: number }) {
         {[0.25, 0.62].map(y => <mesh key={y} position={[0, y, FENCE_Z - 0.03]} castShadow><boxGeometry args={[PLANKS * GAP, 0.07, 0.04]} />{material}</mesh>)}
         {[-5.4, -1.75, 1.95, 5.4].map(x => <mesh key={x} position={[x, x === -1.75 ? 0.5 + sink / 2 : 0.5, FENCE_Z - 0.04]} castShadow scale-y={x === -1.75 ? 1 + sink / 1.25 : 1}><boxGeometry args={[0.13, 1.25, 0.13]} />{material}</mesh>)}
       </group>
-      <primitive object={lantern.scene} position={[-1.75, 1.12, FENCE_Z - 0.04]} scale={0.75} />
+      <primitive object={lanternModel} position={[-1.75, 1.12, FENCE_Z - 0.04]} scale={0.75} />
       <mesh position={[-1.75, 1.28, FENCE_Z - 0.04]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color={[6, 2.6, 0.8]} toneMapped={false} /></mesh>
     </>
   );
@@ -237,22 +242,44 @@ function Rain({ count }: { count: number }) {
   return <lineSegments geometry={geometry} material={material} frustumCulled={false} />;
 }
 
+/**
+ * Drifting mist: soft sheets across the field, one draw for all of them. Kept far to near, the order three.js would sort
+ * separate sheets into, so they blend the same.
+ */
 function Mist({ count }: { count: number }) {
   const map = useMemo(softDot, []);
-  const group = useRef<THREE.Group>(null);
+  const ref = useRef<THREE.InstancedMesh>(null);
   useFrame(() => {
-    group.current!.children.forEach((m, i) => { m.position.x = ((i * 5.3 + stage.time * (0.25 + (i % 3) * 0.12)) % 34) - 17; });
+    const m = ref.current!;
+    for (let k = 0; k < count; k++) {
+      const i = count - 1 - k;   // the farthest first
+      tmp.position.set(((i * 5.3 + stage.time * (0.25 + (i % 3) * 0.12)) % 34) - 17, 0.7, -5 - i * 2.4);
+      tmp.rotation.set(0, 0, 0);
+      tmp.scale.set(13, 2.6, 1);
+      tmp.updateMatrix();
+      m.setMatrixAt(k, tmp.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
   });
   return (
-    <group ref={group}>
-      {Array.from({ length: count }, (_, i) => (
-        <mesh key={i} position={[0, 0.7, -5 - i * 2.4]} scale={[13, 2.6, 1]}>
-          <planeGeometry />
-          <meshBasicMaterial map={map} transparent opacity={0.1} depthWrite={false} color="#8fa6b5" fog={false} />
-        </mesh>
-      ))}
-    </group>
+    <instancedMesh key={count} ref={ref} args={[undefined, undefined, count]} frustumCulled={false}>
+      <planeGeometry />
+      <meshBasicMaterial map={map} transparent opacity={0.1} depthWrite={false} color="#8fa6b5" fog={false} />
+    </instancedMesh>
   );
+}
+
+/** Holds one place's scenery, and frees what it built when the place is left (render3d/speed.ts). */
+function Place({ children }: { children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    const root = group.current!;
+    return () => {
+      const free = releasePlace(root);   // listed now, while the place is whole
+      setTimeout(free);                  // freed once it is out of the scene
+    };
+  }, []);
+  return <group ref={group}>{children}</group>;
 }
 
 /** Tells the menus the scenery can be shown, once every material in it is prepared. */
@@ -260,13 +287,18 @@ function Ready({ name }: { name: SceneryName }) {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     let live = true;
-    gl.compileAsync(scene, camera).catch(() => {}).finally(() => { if (live) useGame.getState().setSceneryReady(name); });
+    gl.compileAsync(scene, camera).catch(() => {}).finally(() => {
+      if (!live) return;
+      drawAll(gl, scene, camera);
+      useGame.getState().setSceneryReady(name);
+    });
     return () => { live = false; };
   }, [gl, scene, camera, name]);
   return null;
 }
 
-export function World() {
+/** Takes nothing from the game, so a new game (each shot of a story scene) does not build it again. */
+export const World = memo(function World() {
   const quality = useGame(s => s.quality), name = useGame(sceneryOf), menu = useGame(s => inMenus(s.phase));
   const q = SETTINGS[quality], place = SCENERY[name], shade = !!place.dark && !menu;
   return (
@@ -278,9 +310,9 @@ export function World() {
       {!place.indoors && <Mist count={q.mist} />}
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
       <Suspense key={name} fallback={null}>
-        <place.build quality={quality} />
+        <Place><place.build quality={quality} /></Place>
         <Ready name={name} />
       </Suspense>
     </>
   );
-}
+});

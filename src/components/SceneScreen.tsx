@@ -42,6 +42,8 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     live.boss = shot.boss ?? null;
     live.tape = !!shot.tape;
     live.aim = shot.aim ? [...shot.aim] : null;
+    // The flat backup has nothing to get ready.
+    live.preparing = !useGame.getState().flat;
     ui.screen.className = 'scene-screen' + (shot.screen ? ' ' + shot.screen : '');
   }
 
@@ -109,7 +111,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     last = now;
     const s = useGame.getState();
     const waiting = !s.ready || (!s.flat && s.sceneryReady !== scene.scenery);
-    if (!waiting && !document.hidden) t += dt;
+    if (!waiting && !live.preparing && !document.hidden) t += dt;
     const at = shotAt(scene, t);
     if (at.index !== index) startShot(at.index);
     step(at.local, waiting ? 0 : dt);
@@ -156,7 +158,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null, tape: false });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null, tape: false, preparing: false });
     };
   }, [scene]);   // the refs never change
 

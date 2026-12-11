@@ -7,6 +7,7 @@ import type { KindName, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { CONFIG } from '../engine/config';
 import { applyMaterials } from './cheap';
+import { joinByMaterial, mergeShadows, prepare } from './speed';
 import { aimBone, aimHand, findBones, reachTo, turnAround, type Bones } from './bones';
 import { blood } from './Blood';
 import { copyBody, slim } from './slim';
@@ -348,15 +349,16 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       hood = new THREE.Mesh(hoodShape, new THREE.MeshStandardMaterial({ color: clothes, roughness: 0.35, side: THREE.DoubleSide }));
       hood.castShadow = true;
       lantern = new THREE.Group();
-      // The fence shows the same file in place, so its copy comes with the fence's position: clear it.
-      const model = lanternModel.scene.clone();
-      model.position.set(0, 0, 0); model.rotation.set(0, 0, 0); model.scale.setScalar(0.55);
+      // The lantern's parts joined by material, so it is a few draws, not one per part.
+      const model = joinByMaterial(lanternModel.scene).clone();
+      model.scale.setScalar(0.55);
       const light = new THREE.Mesh(flameShape, flame);
       light.position.y = 0.12; light.name = 'flame';
       haloMaterial ??= new THREE.SpriteMaterial({ map: softDot(), color: '#ffb066', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const halo = new THREE.Sprite(haloMaterial);
       halo.position.y = 0.12; halo.scale.setScalar(0.85); halo.name = 'halo';
       lantern.add(model, light, halo);
+      prepare(lantern);
     }
     let hoodAt = new THREE.Vector3(0, 0.1, -0.025);
     if (type === THEO) {
@@ -406,6 +408,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       });
     }
     if (hood) hood.castShadow = true;
+    mergeShadows(inner);
     applyMaterials(inner, useGame.getState().quality === 'low');
     const root = new THREE.Group();
     root.rotation.order = 'YXZ';

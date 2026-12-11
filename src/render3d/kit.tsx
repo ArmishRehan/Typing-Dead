@@ -10,23 +10,37 @@ export const tmp = new THREE.Object3D();
 /** True where nothing may be placed: roads, buildings, the zombies' path. */
 export type KeepOut = (x: number, z: number) => boolean;
 
-export function useSurface(name: string, repeatX: number, repeatY: number) {
+type Surface = { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture };
+/** Each surface at each size, made once for the whole visit and shared by every place that uses it. */
+const surfaces = new Map<string, Surface>();
+
+/**
+ * A surface's pictures (colour, bumps, shine) repeating at the given size. The copies are kept for the whole visit, so
+ * building a place again (another level, a story scene, a new shot) never sends a picture to the graphics card twice.
+ */
+export function useSurface(name: string, repeatX: number, repeatY: number): Surface {
   const maps = useTexture({
     map: `/textures/${name}_diffuse.webp`, normalMap: `/textures/${name}_nor_gl.webp`, roughnessMap: `/textures/${name}_rough.webp`,
   });
-  return useMemo(() => {
+  const key = `${name}|${repeatX}|${repeatY}`;
+  let surface = surfaces.get(key);
+  if (!surface) {
     const out: Record<string, THREE.Texture> = {};
     for (const [k, t] of Object.entries(maps)) {
-      const copy = t.clone();
+      // A copy marks the picture itself changed, which would send it to the graphics card again for every place
+      // using it. It has not changed: copies with the same settings share one texture there, sent once.
+      const version = t.source.version, copy = t.clone();
+      copy.source.version = version;
       copy.wrapS = copy.wrapT = THREE.RepeatWrapping;
       copy.repeat.set(repeatX, repeatY);
       copy.anisotropy = 4;
       if (k === 'map') copy.colorSpace = THREE.SRGBColorSpace;
-      copy.needsUpdate = true;
       out[k] = copy;
     }
-    return out as { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture };
-  }, [maps, repeatX, repeatY]);
+    surface = out as Surface;
+    surfaces.set(key, surface);
+  }
+  return surface;
 }
 
 export function Instances({ geometry, matrices, shadow = false, material, children }: {

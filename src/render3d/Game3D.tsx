@@ -9,6 +9,7 @@ import { connectEvents } from '../game/events';
 import { inMenus, sceneryOf, useGame, type Quality } from '../game/store';
 import { SCENERY } from './scenery';
 import { applyMaterials } from './cheap';
+import { prepare } from './speed';
 import { Barrels } from './Barrels';
 import { Blood } from './Blood';
 import { Boss } from './Boss';
@@ -16,7 +17,7 @@ import { Hunter } from './Hunter';
 import { Pages } from './Pages';
 import { Spit } from './Spit';
 import { live } from '../story/live';
-import { behindSpot, damp, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
+import { behindSpot, damp, drawAll, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
 import { turned } from './lookBack';
 import { WordLayer } from './words';
 import { World } from './World';
@@ -136,9 +137,11 @@ function Director({ engine }: { engine: GameEngine }) {
 function Overlay({ engine, host }: { engine: GameEngine; host: React.RefObject<HTMLDivElement | null> }) {
   const { camera, size, scene, gl } = useThree();
   useEffect(() => { if (import.meta.env.MODE === 'e2e') Object.assign(window, { stage3d: { gl, scene, camera } }); }, [gl, scene, camera]);
-  const quality = useGame(s => s.quality);
+  const quality = useGame(s => s.quality), placed = useGame(s => s.sceneryReady);
   useEffect(() => { applyMaterials(scene, quality === 'low'); }, [scene, quality]);
-  const frames = useRef(0);
+  // Each place, once it is in: shadows and glass drawn without needless work (render3d/speed.ts).
+  useEffect(() => { prepare(scene); }, [scene, placed]);
+  const frames = useRef(0), prep = useRef({ frames: 0 });
   const layer = useRef<WordLayer | null>(null);
   const hudIn = useRef(0);
   useEffect(() => {
@@ -156,6 +159,22 @@ function Overlay({ engine, host }: { engine: GameEngine; host: React.RefObject<H
       if (n === 4 && o.userData.culled) o.frustumCulled = true;
     });
     if (n === 5) useGame.getState().setReady();
+    // A new shot of a story scene: once its people are on (a frame or two), its new shaders are built in the background
+    // and, only if it needed any, it is drawn once, all of it, before its clock runs (story/live.ts). Drawing everything
+    // costs a slow phone a long frame, so a shot made only of what was already shown skips it.
+    const p = prep.current;
+    if (!live.preparing) p.frames = 0;
+    else if (p.frames >= 0 && ++p.frames === 3) {
+      p.frames = -1;
+      const before = gl.info.programs?.length ?? 0;
+      const done = () => {
+        if (p.frames !== -1) return;
+        if ((gl.info.programs?.length ?? 0) !== before) drawAll(gl, scene, camera);
+        live.preparing = false; p.frames = 0;
+      };
+      gl.compileAsync(scene, camera).catch(() => {}).finally(done);
+      setTimeout(done, 3000);   // never hold a scene for long
+    }
     hudIn.current -= rawDt;
     if (phase === 'playing' && hudIn.current <= 0) { hudIn.current = 0.25; useGame.getState().syncHud(); }
   }, -1);
