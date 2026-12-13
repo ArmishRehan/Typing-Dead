@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { hush, story as storySound } from '../audio/sound';
-import { GameEngine } from '../engine/engine';
+import { GameEngine, wordsLeft } from '../engine/engine';
 import { CONFIG } from '../engine/config';
 import type { Zombie } from '../engine/types';
 import { useGame } from '../game/store';
-import { cameraAt, lineAt, sceneById, sceneLength, shotAt, type Line, type Scene, type Shot } from '../story';
+import { cameraAt, lineAt, sceneById, sceneLength, shotAt, type Choice, type Line, type Scene, type Shot } from '../story';
 import { live } from '../story/live';
 
 /** Seconds of black at the very end, before the game or the map comes back. */
@@ -12,13 +12,11 @@ const FADE_OUT = 0.6;
 /** How slowly a standing infected sways: a crawl, so its walk barely moves. */
 const SWAY = 0.012;
 
-/** A line comes over the radio unless it is narration or the broadcast itself. */
-
 /** Plays one story scene: camera, infected, captions, sounds. Updates the page directly, never through React each frame. */
 function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number) => void }) {
   const total = sceneLength(scene);
   let t = 0, last = performance.now(), raf = 0, index = -1, ended = false;
-  let shot: Shot = scene.shots[0]!, actors: Zombie[] = [], typed: number[] = [], sounded = new Set<number>(), spat = new Set<number>(), engine: GameEngine | null = null;
+  let shot: Shot = scene.shots[0]!, actors: Zombie[] = [], typed: number[] = [], texts: string[] = [], sounded = new Set<number>(), spat = new Set<number>(), engine: GameEngine | null = null;
   let line: Line | null = null, title = '';
 
   function startShot(i: number) {
@@ -32,6 +30,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       return z;
     });
     typed = (shot.shoot ?? []).map(() => 0);
+    texts = [];
     sounded = new Set();
     spat = new Set();
     useGame.getState().setSceneEngine(engine);
@@ -41,6 +40,8 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     live.room = shot.room ?? null;
     live.boss = shot.boss ?? null;
     live.tape = !!shot.tape;
+    live.open = !!shot.open;
+    live.kai = shot.kai ?? null;
     live.aim = shot.aim ? [...shot.aim] : null;
     // The flat backup has nothing to get ready.
     live.preparing = !useGame.getState().flat;
@@ -60,10 +61,11 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       z.p = Math.min(0.97, a.p + a.walk * cycle * Math.max(0, done));
     }
     for (const [k, s] of (shot.shoot ?? []).entries()) {
-      const z = actors[s.target];
-      if (!z) continue;
-      const want = Math.min(z.word.length, Math.max(0, Math.floor((local - s.at) * (s.speed ?? 7))));
-      while (typed[k]! < want) engine!.type(z.word[typed[k]!++]!);
+      const z = actors[s.target], due = Math.floor((local - s.at) * (s.speed ?? 7));
+      if (!z || due < 1) continue;
+      // Its word, or all of a phrase (which moves on to its next word as it is typed).
+      const text = texts[k] ??= wordsLeft(z).join('');
+      while (typed[k]! < Math.min(text.length, due)) engine!.type(text[typed[k]!++]!);
     }
     for (const [k, s] of (shot.spit ?? []).entries()) {
       if (spat.has(k) || local < s.at) continue;
@@ -79,7 +81,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     for (const [k, c] of (shot.sounds ?? []).entries()) {
       if (sounded.has(k) || local < c.at) continue;
       sounded.add(k);
-      if (c.play === 'heartbeat') storySound.heartbeat();
+      if (c.play === 'heartbeat' || c.play === 'click' || c.play === 'shot') storySound[c.play]();
       else storySound[c.play](c.for ?? 2);
     }
     const cam = cameraAt(shot, local);
@@ -87,7 +89,8 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
   }
 
   function draw(local: number, waiting: boolean) {
-    const now = waiting ? null : lineAt(shot, local);
+    const asking = useGame.getState().typed !== null;
+    const now = waiting || asking ? null : lineAt(shot, local);
     if (now !== line) {
       line = now;
       ui.caption.hidden = !now;
@@ -105,7 +108,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     }
     const fadeIn = shot.fade ?? 0.5;
     let black = waiting ? 1 : fadeIn > 0 && local < fadeIn ? 1 - local / fadeIn : 0;
-    black = Math.max(black, (t - (total - FADE_OUT)) / FADE_OUT);
+    if (!useGame.getState().scene?.asks) black = Math.max(black, (t - (total - FADE_OUT)) / FADE_OUT);
     ui.fade.style.opacity = String(Math.min(1, Math.max(0, black)).toFixed(3));
     ui.loading.hidden = !waiting;
   }
@@ -117,11 +120,13 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     const s = useGame.getState();
     const waiting = !s.ready || (!s.flat && s.sceneryReady !== scene.scenery);
     if (!waiting && !live.preparing && !document.hidden) t += dt;
+    // A scene that ends on a choice holds its last picture until it is made, however long that takes.
+    if (s.scene?.asks && (t >= total || s.typed !== null)) { t = total; s.askChoice(); }
     const at = shotAt(scene, t);
     if (at.index !== index) startShot(at.index);
     step(at.local, waiting ? 0 : dt);
     draw(at.local, waiting);
-    if (t >= total) { finish(); return; }
+    if (t >= total && !s.scene?.asks) { finish(); return; }
     raf = requestAnimationFrame(frame);
   }
   function finish() {
@@ -141,6 +146,33 @@ interface Ui {
   title: HTMLDivElement; titleText: HTMLHeadingElement; titleSub: HTMLParagraphElement; loading: HTMLParagraphElement;
 }
 
+/** A story choice: its words, filling in as one is typed, then a button (or Enter) to confirm it. */
+function ChoiceBox({ choice }: { choice: Choice }) {
+  const typed = useGame(s => s.typed) ?? '', touch = useGame(s => s.touch);
+  const done = choice.options.find(o => o.word === typed);
+  return (
+    <div className="choice" role="group" aria-label={choice.ask}>
+      <h3>{choice.ask}</h3>
+      <div className="options">
+        {choice.options.map(o => {
+          const n = typed && o.word.startsWith(typed) ? typed.length : 0;
+          return (
+            <div key={o.word} className={'option' + (n ? ' on' : typed ? ' off' : '')}>
+              <b aria-label={o.word}><i>{o.word.slice(0, n)}</i>{o.word.slice(n)}</b>
+              <span>{o.meaning}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="confirm" aria-live="polite">
+        {done
+          ? <><button className="primary" tabIndex={-1} onClick={() => useGame.getState().confirmChoice()}>Choose <b>{done.word}</b></button><span>{touch ? '⌫ takes it back' : 'Enter to choose. Backspace takes it back.'}</span></>
+          : <span>Type {choice.options.map(o => o.word.toUpperCase()).join(' or ')}. There is no hurry.</span>}
+      </p>
+    </div>
+  );
+}
+
 export function SceneScreen() {
   const id = useGame(s => s.scene?.id);
   const scene = sceneById(id);
@@ -149,6 +181,7 @@ export function SceneScreen() {
     who: useRef<HTMLElement>(null), text: useRef<HTMLSpanElement>(null), title: useRef<HTMLDivElement>(null),
     titleText: useRef<HTMLHeadingElement>(null), titleSub: useRef<HTMLParagraphElement>(null), loading: useRef<HTMLParagraphElement>(null),
   };
+  const asking = useGame(s => s.typed !== null);
   const skip = useRef<HTMLButtonElement>(null);
   const opened = useRef(performance.now());
 
@@ -159,17 +192,17 @@ export function SceneScreen() {
     const ui = Object.fromEntries(Object.entries(refs).map(([k, r]) => [k, r.current])) as unknown as Ui;
     const debug: { seek?: (t: number) => void } = {};
     if (import.meta.env.MODE === 'e2e') Object.assign(window, { scenePlayer: debug });
-    const stop = run(scene, ui, () => useGame.getState().endScene(), debug);
+    const stop = run(scene, ui, () => { if (useGame.getState().scene?.id === scene.id) useGame.getState().endScene(); }, debug);
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null, tape: false, preparing: false });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, lamp: null, tape: false, open: false, kai: null, preparing: false });
     };
   }, [scene]);   // the refs never change
 
   if (!scene) return null;
   // A held Enter key from the button that started the scene must not skip it at once.
-  const onSkip = () => { if (performance.now() - opened.current > 500) useGame.getState().endScene(); };
+  const onSkip = () => { if (performance.now() - opened.current > 500) useGame.getState().skipScene(); };
   return (
     <section className="scene" aria-label={`Story: ${scene.title}`}>
       <div className="scene-screen" ref={refs.screen} />
@@ -180,7 +213,7 @@ export function SceneScreen() {
       </div>
       <div className="scene-title" ref={refs.title} hidden><h2 ref={refs.titleText} /><p ref={refs.titleSub} /></div>
       <p className="scene-loading" ref={refs.loading} hidden>…</p>
-      <button ref={skip} className="skip" onClick={onSkip}>Skip ›</button>
+      {asking && scene.choice ? <ChoiceBox choice={scene.choice} /> : <button ref={skip} className="skip" onClick={onSkip}>Skip ›</button>}
     </section>
   );
 }

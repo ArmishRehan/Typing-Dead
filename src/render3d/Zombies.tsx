@@ -360,6 +360,8 @@ export interface Body {
   hoodAt: THREE.Vector3;
   /** Falls without blood: Mom, and the infected who go still when a boss is beaten. */
   gentle: boolean;
+  /** Just hit by a word of its phrase, 1 falling to 0: its chest jerks back. */
+  flinch: number;
   /** A crawler: low along the ground. crawlT is how far through its arm-over-arm pull it is; top, where its head is. */
   crawling: boolean;
   crawlT: number;
@@ -626,7 +628,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
     hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
-    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false, crawling: false, crawlT: 0, top: new THREE.Vector3(), behind: false, vest };
+    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false, flinch: 0, crawling: false, crawlT: 0, top: new THREE.Vector3(), behind: false, vest };
   }
   function take(z: Zombie): Body {
     const style = STYLE[z.kind.name as keyof typeof STYLE];
@@ -717,6 +719,10 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
           b.lantern.rotation.set(0, b.phase, Math.PI / 2.2);
         }
         kill(b);
+      } else if (e.type === 'phraseHit') {
+        // Hit, but it has more to say: it jerks back and comes on.
+        const b = bodies.get(e.bullet.zombie.id);
+        if (b) { b.flinch = 1; blood.burst(chestOf(b, v), 0.3); }
       } else if (e.type === 'armourOff') {
         // The armour breaks: off the body, and down onto the ground.
         const b = bodies.get(e.zombie.id);
@@ -845,13 +851,16 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
       if (z === target && (!z.behind || useGame.getState().phase === 'scene')) { chestOf(b, stage.aim); stage.hasAim = true; }
       // A spitter standing to spit barely moves its feet: it sways where it stands.
       const standing = !!z.spit && z.spit.stage !== 'walk' && z.spit.stage !== 'on' && !z.doomed;
+      const reeling = !!z.phrase && z.phrase.reel > 0;
+      b.flinch = Math.max(0, b.flinch - dt * 3);
       // On "low", far zombies move their limbs every second frame. Nobody can see the difference.
-      b.owed += z.doomed ? dt * 0.2 : standing ? dt * 0.12 : dt * b.walkSpeed;
+      b.owed += z.doomed ? dt * 0.2 : standing || reeling ? dt * 0.12 : dt * b.walkSpeed;
       if (cheap && z.p < 0.45 && (tick.current + z.id) % 2) continue;
       animate(b, b.owed);
       b.owed = 0;
       if (b.lantern) hold(b); else if (b.type === THEO) cover(b); else pose(b, Math.min(1, Math.max(0, (z.p - 0.35) / 0.4)));
       if (standing) spitPose(b, z);
+      if (b.flinch > 0) { const f = Math.sin(b.flinch * Math.PI * 0.9) * 0.5; b.bones.Spine2!.rotateZ(-f); b.bones.Head!.rotateZ(f * 0.7); }
       if (!z.doomed) carry(b);
       dress(b);
     }

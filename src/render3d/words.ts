@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
-import type { Bullet, Zombie } from '../engine/types';
+import type { Bullet, Phrase, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { BEAM } from '../engine/flashlight';
 import { damp, END_Z, stage, zombieX } from './shared';
@@ -17,7 +17,8 @@ import { backShot } from './lookBack';
 
 interface Tag { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
 interface Flying { el: HTMLDivElement; bullet: Bullet; from: THREE.Vector3; to: THREE.Vector3 }
-interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number }
+/** up: pixels higher than its spot, so the points for one word of a phrase rise above the tag, not over the next word. */
+interface Points { el: HTMLDivElement; at: THREE.Vector3; age: number; up: number }
 /** One infected behind Rook, in the Behind bar: its word, and how close it is. */
 interface Chip { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; fill: HTMLElement; shown: string }
 
@@ -35,6 +36,20 @@ function anchor(id: number, part: 'head' | 'chest', out: THREE.Vector3): THREE.V
   if (barrel) return out.copy(barrel.position).setY(part === 'head' ? 1.2 : 0.5);
   const page = pages.get(id);
   return page ? out.copy(page.position).setY(part === 'head' ? 1.25 : 0.85) : null;
+}
+
+/**
+ * A phrase's tag: all its words, each with a line under it that fills as it is typed. Words already typed are faded,
+ * their line full, and stay so; the one to type now is bright. The tag never changes size, so it keeps its place.
+ */
+function fillPhrase(el: HTMLElement, phrase: Phrase, typed: string) {
+  el.replaceChildren(...phrase.words.map((w, i) => {
+    const span = document.createElement('span'), now = i === phrase.said, done = document.createElement('i');
+    span.className = i < phrase.said ? 'said' : now ? 'now' : '';
+    if (now) { done.textContent = typed; span.append(done, w.slice(typed.length)); } else span.textContent = w;
+    span.style.setProperty('--k', String(i < phrase.said ? 1 : now ? typed.length / w.length : 0));
+    return span;
+  }));
 }
 
 /** Words, typed letters and messages, drawn as page text on top of the 3D picture so they stay sharp. */
@@ -107,18 +122,20 @@ export class WordLayer {
         const el = this.add('div', 'shot');
         el.textContent = e.bullet.zombie.word;
         this.flying.push({ el, bullet: e.bullet, from: stage.muzzle.clone(), to });
-      } else if (e.type === 'kill') {
+      } else if (e.type === 'kill' || e.type === 'phraseHit') {
         if (!e.bullet.points) return;
-        this.float('+' + e.bullet.points, '', anchor(e.bullet.zombie.id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8));
+        const id = e.bullet.zombie.id, tag = e.type === 'phraseHit' ? this.tags.get(id) : undefined;
+        // Over a phrase's tag, wherever it was moved to.
+        this.float('+' + e.bullet.points, '', anchor(id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8), tag ? tag.h + 14 - Math.min(0, tag.lift) : 0);
       }
     });
   }
 
   /** Text that rises from a spot on the field and fades: points, or what happened there. */
-  private float(text: string, kind: string, at: THREE.Vector3) {
+  private float(text: string, kind: string, at: THREE.Vector3, up = 0) {
     const el = this.add('div', 'points' + (kind ? ' ' + kind : ''));
     el.textContent = text;
-    this.points.push({ el, at, age: 0 });
+    this.points.push({ el, at, age: 0, up });
   }
 
   private say(text: string, kind = '') { this.banner.textContent = text; this.banner.dataset.kind = kind; this.bannerTime = 1.8; }
@@ -179,7 +196,7 @@ export class WordLayer {
       if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
       // Its word changed (a soldier's armour fell): the same tag, in the same place, with the new word and a plain look.
-      if (t && t.word !== z.word) {
+      if (t && t.word !== z.word && !z.phrase) {
         t.el.className = 'word soldier fresh';
         t.el.style.visibility = '';
         t.done.textContent = '';
@@ -190,10 +207,10 @@ export class WordLayer {
       if (!t) {
         const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : z.kind.crawls ? ' crawler'
           // A soldier: a steel tag marked 2 while its armour is on (two words to go), a plain one marked 1 after, popping in.
-          : z.armour ? (z.armour.stage === 'off' ? ' soldier fresh' : ' soldier armoured') : '';
+          : z.phrase ? ' phrase' : z.armour ? (z.armour.stage === 'off' ? ' soldier fresh' : ' soldier armoured') : '';
         const el = this.add('div', 'word' + kind), done = document.createElement('i'), rest = document.createElement('span');
-        rest.textContent = z.word;
-        el.append(done, rest);
+        if (z.phrase) fillPhrase(el, z.phrase, '');
+        else { rest.textContent = z.word; el.append(done, rest); }
         t = { el, done, rest, word: z.word, w: el.offsetWidth, h: el.offsetHeight, shown: '', seen: 1, x: 0, y: 0, lift: 0, slide: 0, baseX: 0, baseY: 0, p: z.p };
         this.tags.set(z.id, t);
       }
@@ -201,8 +218,10 @@ export class WordLayer {
       // Letters a spitter covered: each a green blot one letter wide, so the tag keeps its size. Typed letters show.
       // They stay covered until the word itself is shot.
       const blots = z.blots;
-      const key = blots ? `${done}|${blots.at.join(',')}` : done;
-      if (t.shown !== key) {
+      const key = z.phrase ? `${z.phrase.said}|${done}` : blots ? `${done}|${blots.at.join(',')}` : done;
+      if (z.phrase) {
+        if (t.shown !== key) { fillPhrase(t.el, z.phrase, done); t.shown = key; }
+      } else if (t.shown !== key) {
         t.done.textContent = done;
         if (!blots) t.rest.textContent = z.word.slice(done.length);
         else t.rest.replaceChildren(...[...z.word].slice(done.length).map((letter, k) => {
@@ -270,7 +289,7 @@ export class WordLayer {
       p.age += dt;
       if (p.age > 1) { p.el.remove(); this.points.splice(i, 1); continue; }
       this.project(v.copy(p.at), camera, W, H);
-      p.el.style.transform = `translate(${Math.min(Math.max(v.x, 40), W - 40)}px,${v.y - p.age * 40}px) translate(-50%,-50%)`;
+      p.el.style.transform = `translate(${Math.min(Math.max(v.x, 40), W - 40)}px,${p.up ? Math.max(14, v.y - p.up - p.age * 40) : v.y - p.age * 40}px) translate(-50%,-50%)`;
       p.el.style.opacity = String(Math.min(1, (1 - p.age) * 2));
     }
 

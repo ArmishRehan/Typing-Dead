@@ -185,7 +185,16 @@ late once, Theo once on channel 9, and two journal pages: the radio room's messa
 The title card names the Bridge. After playtesting: the infected are darker and stand against a lit haze by the gate,
 so they show against the floodlights; the dead and fallen armour fade away instead of sinking; the second word comes up
 in place; the bridge was rebuilt; and if the browser drops the 3D view, the game pauses and brings it back.
-Next: **Level 9, The Bridge**.
+Part 7 built on 2026-12-13: **Level 9, The Bridge**, the only level in daylight. A new scenery, the river bridge in the
+morning (the bridge and its towers, stranded cars, the river and its mist, the woods, Halvorsen's tower on the far bank
+and Kai's relay station with its one room), all built in code, and a `day` setting any scenery can use; levels 1 to 8 are
+lit exactly as before. **Phrases**: infected that kept two or three words of the message, shown whole on their own kind of
+tag and typed one word at a time; finished words stay done after a mistake. **Kai**, seen for the first time, already turned: a
+new model (684 KB), loaded only for this level. Its story: a scene before and after, Kai going wrong bit by bit on the
+radio, two journal pages, and **the choice**, SAVE or END, typed and confirmed, with no timer and no way past it. Each has
+its own closing scene. The answer is kept in saves and save codes (old saves still load, with it not yet made), asked
+again when the level is cleared again, and is there for level 10 to read. The title card names the Tower.
+Next: **Level 10, The Tower**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

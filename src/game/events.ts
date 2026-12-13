@@ -43,7 +43,7 @@ export function connectEvents(engine: GameEngine): () => void {
     }
     if (e.type === 'checkpoint') useGame.getState().saveCheckpoint();
     if (e.type === 'page') useGame.getState().findPage(e.id);
-    if (e.type !== 'kill') sound[e.type]();
+    if (e.type !== 'kill' && e.type !== 'phraseHit') sound[e.type]();
     if (e.type === 'blast') navigator.vibrate?.(200);
     if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
     if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossDown') useGame.getState().syncHud();

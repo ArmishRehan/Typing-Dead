@@ -3,6 +3,17 @@ import type { PoolName } from './types';
 /** Lowercase a-z only. */
 const list = (text: string): readonly string[] => text.trim().split(/\s+/);
 
+/**
+ * What the infected kept of the broadcast (level 9): two or three words each, at most 16 characters so a whole one fits
+ * on a phone. No word here starts a word of the lists below, or is started by one: whatever else is on the field, every
+ * word of every phrase can be typed. (They share words with each other; two that do are never out together.)
+ */
+export const PHRASES: readonly string[] = [
+  'help is coming', 'please stand by', 'await orders', 'stay off roads', 'leave it on', 'turn it up', 'this is normal',
+  'please hold on', 'shut the windows', 'remain seated', 'you are safe', 'this will pass', 'sit still', 'hold the line',
+  'all is well', 'keep it on',
+];
+
 export const WORDS: Record<PoolName, readonly string[]> = {
   short: list(`
     axe bat bite bone claw cold crow dark dawn dead door dusk fang fear fire fog gate gore

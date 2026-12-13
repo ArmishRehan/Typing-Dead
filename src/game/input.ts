@@ -1,9 +1,11 @@
 import { stage } from '../render3d/shared';
+import { sceneById } from '../story';
 import { useGame } from './store';
 
 /** Letters, erase and drop from either keyboard end up here. */
 export function press(key: string): void {
-  const { phase, engine } = useGame.getState();
+  const { phase, engine, typed, typeChoice } = useGame.getState();
+  if (phase === 'scene' && typed !== null) { typeChoice(key); return; }
   if (phase !== 'playing') return;
   if (key === 'erase') engine.erase();
   else if (key === 'drop') engine.drop();
@@ -32,8 +34,15 @@ export function attachInput(): () => void {
       if (e.repeat) return;
       if (game.phase === 'save') { game.toMenu(); return; }
       if (game.phase === 'journal') { game.openMap(); return; }
-      if (game.phase === 'scene') { game.endScene(); return; }
+      if (game.phase === 'scene') { game.skipScene(); return; }
       if (game.phase === 'paused') game.resume(); else game.pause();
+      return;
+    }
+    if (game.phase === 'scene' && game.typed !== null) {
+      // A story choice. Enter counts only once a word is typed whole, and never while it is held down from before.
+      if (e.key === 'Enter' && sceneById(game.scene?.id)?.choice?.options.some(o => o.word === game.typed)) { e.preventDefault(); if (!e.repeat) game.confirmChoice(); }
+      else if (e.key === 'Backspace') { e.preventDefault(); press('erase'); }
+      else if (/^[a-z]$/i.test(e.key) && !e.repeat) { e.preventDefault(); game.setTouch(false); press(e.key.toLowerCase()); }
       return;
     }
     if (game.phase !== 'playing') return;   // menus use normal button behaviour

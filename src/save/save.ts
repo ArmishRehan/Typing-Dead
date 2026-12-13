@@ -14,12 +14,17 @@ export interface Settings {
   at: number;
 }
 
+/** A story choice the player made (level 9): the word typed, and when, in ms. The newer one wins. */
+export interface Chosen { pick: string; at: number }
+
 /** How far into the story the player is. Both lists only ever grow. */
 export interface StoryProgress {
   /** Scenes already shown (or skipped), so they do not play again by themselves. */
   seen: string[];
   /** Journal pages picked up. */
   pages: string[];
+  /** Choices made, by the choice's id. One not made yet is not here (nor in saves from before there were any). */
+  choices: Record<string, Chosen>;
 }
 
 /** Lifetime counts from one device. */
@@ -59,7 +64,7 @@ const MAX_ENTRIES = 200;
 export const emptyStats = (): Stats => ({ games: 0, wins: 0, kills: 0, letters: 0, keystrokes: 0, seconds: 0, bestWpm: 0 });
 
 export function emptySave(): SaveData {
-  return { v: 1, progress: {}, endlessBest: 0, upgrades: {}, settings: { mode: 'normal', view: 'first', blood: true, story: true, at: 0 }, story: { seen: [], pages: [] }, stats: {} };
+  return { v: 1, progress: {}, endlessBest: 0, upgrades: {}, settings: { mode: 'normal', view: 'first', blood: true, story: true, at: 0 }, story: { seen: [], pages: [], choices: {} }, stats: {} };
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -71,6 +76,14 @@ const goodKey = (k: string) => k.length > 0 && k.length <= 64 && k !== '__proto_
 const ids = (x: unknown) => Array.isArray(x)
   ? [...new Set(x.filter((k): k is string => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k)))].sort().slice(0, MAX_ENTRIES)
   : [];
+/** Story choices, as ids with the word picked. */
+function choices(x: unknown): Record<string, Chosen> {
+  const out: Record<string, Chosen> = {};
+  for (const [k, v] of entries(x)) if (ids([k]).length && isObject(v) && ids([v.pick]).length) out[k] = { pick: v.pick as string, at: count(v.at, 1e15) };
+  return out;
+}
+/** The later of two answers to the same choice. */
+const newer = (a: Chosen, b: Chosen) => b.at > a.at || (b.at === a.at && b.pick > a.pick) ? b : a;
 /** Everything in either list, once. */
 const union = (a: string[], b: string[]) => ids([...a, ...b]);
 
@@ -101,7 +114,7 @@ export function sanitize(raw: unknown): SaveData {
       at: count(s.at),
     };
   }
-  if (isObject(raw.story)) out.story = { seen: ids(raw.story.seen), pages: ids(raw.story.pages) };
+  if (isObject(raw.story)) out.story = { seen: ids(raw.story.seen), pages: ids(raw.story.pages), choices: choices(raw.story.choices) };
   for (const [device, v] of entries(raw.stats)) {
     if (!goodKey(device) || !isObject(v)) continue;
     const st = emptyStats();
@@ -152,7 +165,7 @@ function mergeRecords<T>(a: Record<string, T>, b: Record<string, T>, pick: (x: T
 
 /**
  * Combines two saves of the same player without losing anything: higher stars and scores win, earned star rules add up, the later checkpoint wins,
- * scenes seen and pages found add up,
+ * scenes seen and pages found add up, the newer answer to a story choice wins,
  * the newer settings win, and each device's counts keep their larger value.
  * The order does not matter and merging twice changes nothing, so devices can sync in any order.
  */
@@ -162,7 +175,10 @@ export function merge(a: SaveData, b: SaveData): SaveData {
     progress: mergeRecords(a.progress, b.progress, mergeLevel),
     endlessBest: Math.max(a.endlessBest, b.endlessBest),
     upgrades: mergeRecords(a.upgrades, b.upgrades, Math.max),
-    story: { seen: union(a.story.seen, b.story.seen), pages: union(a.story.pages, b.story.pages) },
+    story: {
+      seen: union(a.story.seen, b.story.seen), pages: union(a.story.pages, b.story.pages),
+      choices: mergeRecords(a.story.choices, b.story.choices, newer),
+    },
     settings: b.settings.at > a.settings.at || (b.settings.at === a.settings.at && JSON.stringify(b.settings) > JSON.stringify(a.settings)) ? b.settings : a.settings,
     stats: mergeRecords(a.stats, b.stats, (x, y) => {
       const st = emptyStats();

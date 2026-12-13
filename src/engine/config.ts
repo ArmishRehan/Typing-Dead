@@ -53,6 +53,11 @@ export const CONFIG = {
    * new word can be read before it comes on. A barrel's blast breaks armour too, without killing. At most `most` at once.
    */
   armour: { stagger: 0.7, most: 2, pool: 'medium' },
+  /**
+   * Phrases. An infected with one is a walker at `pace` times the usual speed. Every word typed but the last makes it
+   * reel where it stands for `reel` seconds. At most `most` on the field.
+   */
+  phrase: { pace: 0.8, reel: 0.3, most: 2 },
   /** Seconds the start card counts down at the start of a level, or of a boss fight after its scene. */
   getReady: 3,
 } as const;

@@ -13,8 +13,12 @@ export const live = {
   room: null as 'boss' | null,
   /** The level's boss is shown on its stage, before the fight or fallen after it. */
   boss: null as 'singing' | 'fallen' | null,
-  /** The hospital's tape recorder is playing. */
+  /** The tape recorder (hospital, relay station) is playing. */
   tape: false,
+  /** The relay station's door is open (level 9). */
+  open: false,
+  /** Kai, in his relay station (level 9): at the window, or turned round to Rook. */
+  kai: null as 'window' | 'turned' | null,
   /** Kai's subtitle box, in pixels from the top left of the play area, while it is on screen. Words keep out of it. */
   radio: null as { x: number; y: number; w: number; h: number } | null,
   /**

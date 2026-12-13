@@ -186,7 +186,7 @@ function forestSpot(r: () => number, keepOut?: KeepOut): [number, number] {
   }
 }
 
-function treeGeometry(seed: number): THREE.BufferGeometry {
+export function treeGeometry(seed: number): THREE.BufferGeometry {
   const r = seeded(seed), parts: THREE.BufferGeometry[] = [];
   const up = new THREE.Vector3(0, 1, 0);
   const grow = (from: THREE.Vector3, dir: THREE.Vector3, length: number, radius: number, depth: number) => {

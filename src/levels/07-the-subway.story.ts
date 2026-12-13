@@ -10,7 +10,7 @@ export default {
   //   the waves: along the platform, past the train. The pages are the train's: the driver's log (Sunday night, the red
   //     signal, nobody came for them) and a soldier's note on a ration box (Ardent is past the end of the line; don't
   //     bring a radio; "wait for word", from who nobody says). Theo once on channel 9.
-  //   after (The end of the line): car 3, shut, with its passengers. Kai, quietly: they tape the broadcast at night,
+  //   after (The end of the line): car 3, shut, with its passengers. Kai, quietly: he tapes the broadcast at night,
   //     speaker off, watching the needles, to find where it comes from (a setup for level 9; Rook hears nothing of it:
   //     Rook's handset only carries channel 9). The tunnel opens on the rail yard; Camp Ardent on its hill.
   before: {
@@ -97,7 +97,7 @@ export default {
         ],
       },
       {
-        // Down the tunnel. Kai, quietly: what they do at night at the relay station. Rook hears none of it.
+        // Down the tunnel. Kai, quietly: what he does at night at the relay station. Rook hears none of it.
         length: 13, rook: 'hidden',
         camera: { pos: [0, 1.7, -21], look: [0, 1.6, -46], fov: 46 },
         moveTo: { pos: [0, 1.7, -34], look: [0, 1.7, -50], fov: 46 },

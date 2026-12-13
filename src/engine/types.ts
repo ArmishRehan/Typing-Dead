@@ -40,6 +40,19 @@ export interface Crawl { moving: boolean; timer: number }
  */
 export interface Armour { stage: 'on' | 'cracking' | 'off'; stagger: number }
 
+/**
+ * A phrase of two or three words (level 9), off the broadcast. All of it is shown; it is typed one word at a time, with
+ * no space between. Every word typed is a shot that hits, and stays done whatever happens after; the last one kills.
+ * The infected's `word` is always the one to type now.
+ */
+export interface Phrase {
+  readonly words: readonly string[];
+  /** How many of them have been typed. */
+  said: number;
+  /** Seconds more it stands reeling from the last word's shot. */
+  reel: number;
+}
+
 /** Letters of a word covered by a spitter's spit. The word is still typed in full; letters already typed show through. */
 export interface Blots {
   /** Which letters, by place in the word, from 1: the first letter is never covered. */
@@ -68,7 +81,7 @@ export interface Spit {
 export interface Zombie {
   readonly id: number;
   readonly kind: Kind;
-  /** What it says. Only a boss changes it: to the next word of its phrase. */
+  /** What it says: the word to type now. A boss, a soldier and an infected with a phrase move on to another. */
   word: string;
   /** -1 (left) to 1 (right). */
   readonly lane: number;
@@ -94,13 +107,16 @@ export interface Zombie {
   behind?: boolean;
   /** A soldier's armour (level 8). */
   armour?: Armour;
+  /** It says a phrase, not one word (level 9). */
+  phrase?: Phrase;
 }
 
 /**
  * quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood.
  * armour: the shot only breaks a soldier's armour; the soldier lives on, with a new word.
+ * part: one word of a phrase, not its last: a hit that does not kill.
  */
-export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number; readonly quiet?: boolean; readonly armour?: boolean }
+export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number; readonly quiet?: boolean; readonly armour?: boolean; readonly part?: boolean }
 
 /** One wave of a level. */
 export interface WaveSpec {
@@ -130,6 +146,11 @@ export interface WaveSpec {
    * Each takes two words: its call sign breaks the armour, then its own word kills it.
    */
   armoured?: number;
+  /**
+   * How many of `count` say a phrase of two or three words (level 9): never the first one out, at most
+   * CONFIG.phrase.most at once. Walkers, a little slower than the rest.
+   */
+  phrases?: number;
 }
 
 export type Objective =
@@ -231,6 +252,8 @@ export type GameEvent =
   | { type: 'behind'; zombie: Zombie }
   /** A soldier's armour has fallen (a shot, or a blast): it has a new word, and reels a moment before it comes on. */
   | { type: 'armourOff'; zombie: Zombie }
+  /** A word of an infected's phrase hit it, and it is not the last: it reels, and has more to say. */
+  | { type: 'phraseHit'; bullet: Bullet }
   /** An infected behind Rook is close: CONFIG.behind.close of the way. */
   | { type: 'behindClose'; zombie: Zombie }
   /** A survivor's word was typed: Rook fired on one of the living. */

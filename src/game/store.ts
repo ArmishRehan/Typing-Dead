@@ -5,8 +5,8 @@ import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
 import { local } from '../save/local';
-import { addRun, type SaveData, type ViewName } from '../save/save';
-import { sceneById, storyOf } from '../story';
+import { addRun, type Chosen, type SaveData, type ViewName } from '../save/save';
+import { owedChoice, picked, sceneById, storyOf, typeChoice } from '../story';
 import { storage } from './storage';
 
 export type { ViewName } from '../save/save';
@@ -18,8 +18,9 @@ export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || 
 /**
  * What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results.
  * resume: back into the game that was being played (a scene in the middle of a level, at a boss's door).
+ * start: a choice owed from an earlier level has been made; now the chosen level starts, its own opening first.
  */
-export type AfterScene = 'level' | 'map' | 'result' | 'resume';
+export type AfterScene = 'level' | 'map' | 'result' | 'resume' | 'start';
 
 /** What the HUD shows. Copied from the engine a few times a second, not every frame. */
 export interface Hud {
@@ -89,7 +90,11 @@ interface Store {
   seen: readonly string[];
   pages: readonly string[];
   /** The story scene playing, and what comes after it. */
-  scene: { id: string; then: AfterScene; engine?: GameEngine } | null;
+  scene: { id: string; then: AfterScene; engine?: GameEngine; /** It ends on its choice. Watched again from the map, it shows what was chosen instead. */ asks?: boolean } | null;
+  /** Story choices made, by the choice's id. */
+  choices: Readonly<Record<string, Chosen>>;
+  /** What is typed toward the choice being asked, or null when none is. */
+  typed: string | null;
   qualityChoice: QualityChoice;
   /** The quality in use right now. */
   quality: Quality;
@@ -107,12 +112,20 @@ interface Store {
   openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
   openJournal(): void;
-  /** Plays a story scene, then `then`. Watched scenes are remembered for the map. */
-  playScene(id: string, then: AfterScene): void;
+  /** Plays a story scene, then `then`. Watched scenes are remembered for the map. atChoice: straight to the choice it ends on. */
+  playScene(id: string, then: AfterScene, opts?: { engine?: GameEngine; atChoice?: boolean }): void;
   /** The scene player swaps in a fresh engine for each shot, with that shot's infected on the field. */
   setSceneEngine(engine: GameEngine): void;
-  /** The scene finished or was skipped. */
+  /** The scene finished. */
   endScene(): void;
+  /** Skips the scene: to the choice it ends on if it asks one, otherwise to what comes after it. */
+  skipScene(): void;
+  /** The choice is up: typing goes to it. */
+  askChoice(): void;
+  /** A key typed at the choice. */
+  typeChoice(key: string): void;
+  /** Confirms the word typed. Does nothing until one is typed whole. */
+  confirmChoice(): void;
   /** A journal page was picked up. */
   findPage(id: string): void;
   setStory(on: boolean): void;
@@ -187,7 +200,7 @@ function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint,
 function fromSave(s: SaveData) {
   return {
     mode: s.settings.mode, view: s.settings.view, blood: s.settings.blood, story: s.settings.story,
-    progress: s.progress, best: s.endlessBest, seen: s.story.seen, pages: s.story.pages,
+    progress: s.progress, best: s.endlessBest, seen: s.story.seen, pages: s.story.pages, choices: s.story.choices,
   };
 }
 const changeSettings = (change: Partial<SaveData['settings']>) =>
@@ -231,7 +244,9 @@ export const useGame = create<Store>((set, get) => ({
   story: first.story,
   seen: first.seen,
   pages: first.pages,
+  choices: first.choices,
   scene: null,
+  typed: null,
   qualityChoice: firstQuality,
   quality: firstQuality === 'auto' ? guessQuality() : firstQuality,
   ready: false,
@@ -254,39 +269,57 @@ export const useGame = create<Store>((set, get) => ({
   openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   openJournal() { set({ phase: 'journal' }); },
-  playScene(id, then) {
+  playScene(id, then, { engine = get().engine, atChoice = false } = {}) {
+    const choice = sceneById(id)?.choice;
     if (!sceneById(id)) return;
     wakeAudio();
+    // Watched again from the map, a scene whose choice is made shows what was chosen. Anywhere else it asks.
+    const asks = !!choice && (then !== 'map' || !picked(choice, get().choices)), typed = asks && atChoice ? '' : null;
     // Before the results, the finished game is kept, to be shown again behind them.
-    if (then === 'result' || then === 'resume') set({ phase: 'scene', scene: { id, then, engine: get().engine } });
-    else set({ phase: 'scene', scene: { id, then }, result: null });
+    if (then === 'result' || then === 'resume') set({ phase: 'scene', scene: { id, then, engine, asks }, typed });
+    else set({ phase: 'scene', scene: { id, then, asks }, typed, result: null });
   },
   setSceneEngine(engine) { if (get().phase === 'scene') set({ engine, hud: hudOf(engine) }); },
   endScene() {
     const { scene, phase } = get();
     if (!scene || phase !== 'scene') return;
+    // Nothing leads past a choice but making it.
+    if (scene.asks) { get().askChoice(); return; }
+    // Watched again: what was chosen comes next.
+    const chosen = picked(sceneById(scene.id)?.choice, get().choices);
+    if (chosen) { hush(); get().playScene(chosen.scene.id, scene.then, { engine: scene.engine }); return; }
+    leaveScene();
+  },
+  skipScene() {
+    const { scene, phase } = get();
+    if (!scene || phase !== 'scene') return;
+    if (scene.asks) get().askChoice(); else leaveScene();
+  },
+  askChoice() { if (get().phase === 'scene' && get().scene?.asks && get().typed === null) set({ typed: '' }); },
+  typeChoice(key) {
+    const { scene, typed } = get(), choice = sceneById(scene?.id)?.choice;
+    if (choice && typed !== null) set({ typed: typeChoice(choice, typed, key) });
+  },
+  confirmChoice() {
+    const { scene, typed } = get(), choice = sceneById(scene?.id)?.choice, option = choice?.options.find(o => o.word === typed);
+    if (!scene || !choice || !option) return;
     hush();
-    if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
-    set({ scene: null });
-    if (scene.then === 'level') { launch(false); return; }
-    if (scene.then === 'resume' && scene.engine) {
-      // The scene at the boss's door has played: straight into the fight, in its room, after the start card.
-      // Playing first, so the boss's song starts with it.
-      set({ phase: 'playing', engine: scene.engine });
-      scene.engine.enterBoss();
-      scene.engine.getReady(CONFIG.getReady);
-      set({ hud: hudOf(scene.engine) });
-      return;
-    }
-    if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
-    const engine = makeEngine(get().mode, levelById(get().levelId)!);
-    set({ phase: 'map', engine, hud: hudOf(engine) });
+    local.update(s => ({ ...s, story: {
+      ...s.story, seen: [...new Set([...s.story.seen, scene.id])].sort(),
+      // Later than any answer before it, even one from a device whose clock runs ahead: the newest one counts.
+      choices: { ...s.story.choices, [choice.id]: { pick: option.word, at: Math.max(Date.now(), (s.story.choices[choice.id]?.at ?? 0) + 1) } },
+    } }));
+    // With the story off only the question is shown.
+    if (get().story) get().playScene(option.scene.id, scene.then, { engine: scene.engine }); else leaveScene();
   },
   findPage(id) {
     if (!get().pages.includes(id)) local.update(s => ({ ...s, story: { ...s.story, pages: [...s.story.pages, id].sort() } }));
   },
   setStory(story) { changeSettings({ story }); },
   start(fromCheckpoint = false) {
+    // A choice an earlier level left open is made first: the story from here on depends on it.
+    const owed = fromCheckpoint ? undefined : owedChoice(LEVELS, levelById(get().levelId)!, id => (get().progress[id]?.stars ?? 0) > 0, get().choices);
+    if (owed) { get().playScene(owed.id, 'start', { atChoice: !get().story }); return; }
     // Starting a level from the beginning plays the story that leads into it, every time. Skip stops it.
     const scene = !fromCheckpoint && get().story ? leadIn(get().levelId) : undefined;
     if (scene) get().playScene(scene, 'level');
@@ -347,8 +380,9 @@ export const useGame = create<Store>((set, get) => ({
     }
     set({ phase: 'over', result: { ...base, record, level: levelId, stars } });
     // A cleared level's closing scene plays straight after the win, then the results.
-    const after = e.won && get().story ? storyOf(levelId)?.after : undefined;
-    if (after) get().playScene(after.id, 'result');
+    // One that ends on a choice is asked even with the story off.
+    const after = e.won ? storyOf(levelId)?.after : undefined;
+    if (after && (get().story || after.choice)) get().playScene(after.id, 'result', { atChoice: !get().story });
   },
   saveCheckpoint() {
     const { endless, engine, levelId } = get();
@@ -383,6 +417,29 @@ export const useGame = create<Store>((set, get) => ({
   setReady(flat = false) { if (!get().ready || flat !== get().flat) set({ ready: true, flat }); },
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
+
+/** What comes after the scene on screen: the level, the map, the results, or the game it interrupted. */
+function leaveScene() {
+  const get = useGame.getState, set = useGame.setState, { scene } = get();
+  if (!scene) return;
+  hush();
+  if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
+  set({ scene: null, typed: null });
+  if (scene.then === 'start') { set({ phase: 'map' }); get().start(); return; }
+  if (scene.then === 'level') { launch(false); return; }
+  if (scene.then === 'resume' && scene.engine) {
+    // The scene at the boss's door has played: straight into the fight, in its room, after the start card.
+    // Playing first, so the boss's song starts with it.
+    set({ phase: 'playing', engine: scene.engine });
+    scene.engine.enterBoss();
+    scene.engine.getReady(CONFIG.getReady);
+    set({ hud: hudOf(scene.engine) });
+    return;
+  }
+  if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
+  const engine = makeEngine(get().mode, levelById(get().levelId)!);
+  set({ phase: 'map', engine, hud: hudOf(engine) });
+}
 
 /** The one scene that plays when a level is started from the map: its own opening, or else the scene that closed the level before. */
 function leadIn(levelId: string): string | undefined {

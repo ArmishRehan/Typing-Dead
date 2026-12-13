@@ -44,6 +44,11 @@ export default {
     // word comes up on a plain tag marked 1. The soldier staggers a moment, then comes on. A blast strips the armour
     // without killing; spit never lands on a soldier in armour. A bite costs a fence section. Rules: CONFIG.armour.
     { count: 11, mix: { walker: 0.9, runner: 0.4, brute: 0.3 }, armoured: 3 },
+    // phrases: this many carry two or three words (never the first one, at most 2 at once), shown whole on a rounded blue
+    // tag. They are typed one word at a time, no space needed; finished words stay done after a mistake, and the last
+    // one kills. They come on a little slower. A blast takes a phrase whole; spit never lands on one. Rules:
+    // CONFIG.phrase; the phrases are PHRASES in src/engine/words.ts.
+    { count: 11, mix: { walker: 1, runner: 0.4 }, phrases: 3 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
   // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
@@ -102,6 +107,11 @@ A brightly lit level (level 8) keeps its infected easy to see with three setting
 darkens them, `noMist` takes away the mist that drifts in front of them, and `hardGround` makes the dead fade away instead of
 sinking. Keep lit haze and beams behind them or above their heads, never between them and the player.
 
+A daytime level (level 9) gives its `SCENERY` entry a `day` (`MORNING` in `src/render3d/daylight.ts`): the sky, sun, haze,
+exposure and film grain of that light, in one place. Sceneries without one are lit by the night, exactly as before. Add the
+scenery to `DAYLIT` in `types.ts` too, so the flat backup paints a morning. `E2E_PORT=4299 SAME_OUT=<folder> npx playwright
+test same` takes pictures of levels 1 to 8, to compare before and after touching any shared light.
+
 New scenery: add a component in `src/render3d/scenery/`, its name to `SceneryName` in `types.ts`,
 and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in front of the fence
 (x from about -9 to 9, z from -2 to -16) must stay clear, because the zombies walk there.
@@ -131,7 +141,7 @@ export default {
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
                                                  // 'spit' (the first word covered; only with spitter waves),
                                                  // 'behind' (the first one out of the tunnel behind; only with `behind` waves),
-                                                 // static: 2 plays two seconds of radio noise before the line (Kai late)
+                                                 // late: 2 waits two seconds in silence before the line (Kai slow to answer)
                                                  // and with a boss: 'boss', { bossPhase: 2 }, 'last-phase'
   ],
   journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
@@ -169,11 +179,18 @@ the tunnel behind Rook (the subway): point the camera back at it to show it. `ki
 its `word` breaks the armour, and `then: 'relief'` is the word under it, so shoot it twice
 (`shoot: [{ at: 2, target: 0 }, { at: 5.2, target: 0 }]`; the second at least a moment after the first lands).
 A spitter actor can spit on another actor's word: `spit: [{ at: 5, from: 0, to: 1 }]` (actor numbers, as for `shoot`),
-and the letters stay covered as in play. `tape: true` turns the reels of the switchboard's tape deck (the hospital).
+and the letters stay covered as in play. `tape: true` turns the reels of the tape deck (the hospital's switchboard, Kai's desk).
+At the bridge, `open: true` opens the relay station's door and `kai: 'window'` or `'turned'` shows Kai in it. A shot with Rook in it needs a `camera`
+behind him: without one it is at his eyes, inside his head.
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
-(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`, `tunnel`), so nothing is downloaded.
-Lines spoken by anyone but the Broadcast come over the radio.
+(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`, `tunnel`, `river`, `click`, `shot`), so nothing is downloaded.
+Never put `static` under Kai's lines or just before them (`npm test` checks).
+
+A scene can end on a **choice** (`choice: { id, ask, options: [{ word, meaning, scene }] }`, level 9): its last shot holds, the
+player types one of the words and confirms it, and that option's own scene plays next. There is no timer, and skipping the
+scene leads to the choice, never past it. The answer is kept in saves and save codes under the choice's `id`; clearing the
+level again asks again. Read it with `picked()` in `src/story/index.ts`. Give the words different first letters.
 
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,
 Rook can type each target in time, and radio lines only point at waves, pages and times the level has.

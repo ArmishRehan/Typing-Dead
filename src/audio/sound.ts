@@ -124,7 +124,7 @@ const CHORD = 2.5, VOLUME = 0.42;
 const hz = (note: number) => 440 * 2 ** ((note - 69) / 12);
 let choirTurn = 0;
 /** The heart monitor and the tape, while they play: never two of either at once. */
-let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined, draft: { stop(): void } | undefined;
+let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined, draft: { stop(): void } | undefined, water: { stop(): void } | undefined;
 /** The choir singing now: only one ever sings, since two a little out of tune with each other sound broken. */
 let singing: { stop(): void } | undefined;
 
@@ -221,6 +221,21 @@ export const story = {
     draft?.stop();
     const wind = looped(), low = filter('lowpass', 260, 0.7), swell = wobble(low.frequency, 0.13, 90);
     draft = held(seconds, 0.16, [wind, swell], out => { wind.connect(low).connect(out); });
+  },
+  /** The river going by under the bridge, low and steady. Only one ever plays. */
+  river(seconds: number) {
+    if (!audio || muted) return;
+    water?.stop();
+    const s = looped(), low = filter('lowpass', 620, 0.3), swell = wobble(low.frequency, 0.21, 140);
+    water = held(seconds, 0.13, [s, swell], out => s.connect(low).connect(out));
+  },
+  /** A switch on a radio turned off. */
+  click() { noise(0.03, 0.35, 2600); tone('sine', 180, 90, 0.05, 0.12); },
+  /** One rifle shot that a quiet scene turns on: louder and deeper than a shot in play, then its echo off the far bank, twice. */
+  shot() {
+    noise(0.16, 1, 5200); noise(0.5, 1.3, 1100); tone('sine', 120, 32, 0.75, 0.9);
+    setTimeout(() => { noise(0.45, 0.38, 700); tone('sine', 85, 34, 0.45, 0.22); }, 420);
+    setTimeout(() => noise(0.5, 0.16, 480), 900);
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
   /** Rook's heart, as one behind him comes closer: `near` from 0 (just appeared) to 1 (at his back). */

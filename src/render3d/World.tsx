@@ -6,10 +6,12 @@ import { CONFIG } from '../engine/config';
 import type { SceneryName } from '../levels';
 import { inMenus, sceneryOf, useGame } from '../game/store';
 import { tmp, useSurface } from './kit';
+import { MovingShade } from './Shade';
 import { SCENERY } from './scenery';
 import { BEAM } from '../engine/flashlight';
 import { drawAll, FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
 import { joinByMaterial, releasePlace, SHADOW_ONLY } from './speed';
+import { daySkyMaterial, NIGHT_EXPOSURE, type Daylight } from './daylight';
 import { softDot } from './textures';
 import { live } from '../story/live';
 
@@ -44,12 +46,14 @@ const skyMaterial = new THREE.ShaderMaterial({
 });
 
 /** The sky is painted once into a picture. Painting it every frame is too slow for weak graphics chips. */
-function Sky({ size, fog, dark }: { size: number; fog: string; dark: boolean }) {
+function Sky({ size, fog, dark, day }: { size: number; fog: string; dark: boolean; day?: Daylight }) {
   const { gl, scene } = useThree();
   useEffect(() => {
-    skyMaterial.uniforms.low!.value.set(fog);
+    const material = day ? daySkyMaterial : skyMaterial;
+    material.uniforms.low!.value.set(fog);
+    if (day) daySkyMaterial.uniforms.sun!.value.set(...day.sun);
     const little = new THREE.Scene();
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), skyMaterial);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), material);
     little.add(dome);
     const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
     new THREE.CubeCamera(0.1, 20, cube).update(gl, little);
@@ -60,10 +64,11 @@ function Sky({ size, fog, dark }: { size: number; fog: string; dark: boolean }) 
     // In the dark the sky's light must not reach inside: only what the flashlight shows.
     scene.background = cube.texture;
     return () => { scene.environment = scene.background = null; light.dispose(); cube.dispose(); };
-  }, [gl, scene, size, fog]);
+  }, [gl, scene, size, fog, day]);
   // In the dark the sky's light must not reach inside: only what the flashlight shows.
-  useEffect(() => { scene.environmentIntensity = dark ? 0.12 : 0.9; }, [scene, dark]);
-  useEffect(() => { scene.fog = new THREE.FogExp2(fog, 0.046); return () => { scene.fog = null; }; }, [scene, fog]);
+  useEffect(() => { scene.environmentIntensity = day ? day.reflect : dark ? 0.12 : 0.9; }, [scene, dark, day]);
+  useEffect(() => { gl.toneMappingExposure = day?.exposure ?? NIGHT_EXPOSURE; }, [gl, day]);
+  useEffect(() => { scene.fog = new THREE.FogExp2(fog, day?.density ?? 0.046); return () => { scene.fog = null; }; }, [scene, fog, day]);
   return null;
 }
 
@@ -79,7 +84,7 @@ const CONE = BEAM.half + BEAM.edge * 0.5;
  * dark: the place has no light of its own (the flashlight shows the way in play).
  * shade: it is dark right now. The menus keep a dim room light, so Rook can be seen on the title screen.
  */
-function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean; shade: boolean; sky: number }) {
+function Lights({ shadow, low, menuLamp, dark, shade, sky: inside, day }: { shadow: number; low: boolean; menuLamp: [number, number, number]; dark: boolean; shade: boolean; sky: number; day?: Daylight }) {
   const torch = useRef<THREE.SpotLight>(null), lamp = useRef<THREE.PointLight>(null), flash = useRef<THREE.PointLight>(null);
   const cut = useRef(0);
   useFrame(() => {
@@ -102,13 +107,15 @@ function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: n
     if (near) lamp.current!.position.set(...near);
     else if (menu) lamp.current!.position.set(...menuLamp); else lamp.current!.position.set(-1.75, 1.45, FENCE_Z + 0.1);
     lamp.current!.intensity = (menu || near ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
+    // By day the lantern is out. A scene can still light a face indoors with it, softly.
+    if (day) lamp.current!.intensity = near ? 5 : 0;
     // An explosion borrows the lamp for a moment: it is the only light that can move for free.
     if (stage.boom > 0.02) {
       lamp.current!.position.copy(stage.boomAt);
       lamp.current!.intensity = stage.boom * 140;
     }
     // Without the separate muzzle light (on "low"), the torch flares with each shot instead.
-    t.intensity = (dark ? 30 : 9) + (flash.current ? 0 : stage.flash * 14);
+    t.intensity = (day ? 0 : dark ? 30 : 9) + (flash.current ? 0 : stage.flash * 14);
     if (flash.current) {
       flash.current.position.copy(stage.muzzle);
       flash.current.intensity = stage.flash * 60;
@@ -119,15 +126,34 @@ function Lights({ shadow, low, menuLamp, dark, shade, sky: inside }: { shadow: n
   const sky = (low ? (shade ? 0.45 : dark ? 3.5 : 6.5) : shade ? 0.04 : dark ? 0.6 : 1.15) * inside;
   return (
     <>
+      {day ? <Daytime day={day} shadow={shadow} low={low} /> : <>
       <hemisphereLight args={['#6d8ba3', '#1e1b16', 1.15]} intensity={sky} />
       <directionalLight key={shadow} position={[7, 11, -16]} intensity={(shade ? 0.04 : dark ? 0.5 : 1.5) * inside} color="#a9c7e6" castShadow={shadow > 0 && !dark}
         shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-13} shadow-camera-right={13} shadow-camera-top={12} shadow-camera-bottom={-16}
         shadow-camera-near={1} shadow-camera-far={50} shadow-camera-layers-mask={SHADOW_CASTERS} shadow-bias={-0.0006} shadow-normalBias={0.03} />
+      </>}
       <spotLight ref={torch} position={[0, 1.5, -0.6]} angle={0.5} penumbra={dark ? 0.55 : 0.85} intensity={9} distance={34} decay={0.35} color="#f3f1e6" />
       <pointLight ref={lamp} position={[-1.75, 1.45, FENCE_Z + 0.1]} color="#ff9a4a" distance={12} decay={1.6} />
       {!low && <pointLight ref={flash} color="#ffbe70" distance={16} decay={1.6} intensity={0} />}
-      {!low && <directionalLight position={[-3, 6, 10]} intensity={(shade ? 0.03 : dark ? 0.6 : 0.85) * inside} color="#b4c0c8" />}
+      {!low && !day && <directionalLight position={[-3, 6, 10]} intensity={(shade ? 0.03 : dark ? 0.6 : 0.85) * inside} color="#b4c0c8" />}
       {dark && <Beam />}
+    </>
+  );
+}
+
+/** The day's lights, as many as the night has: the sky, the low sun (the only one with shadows) and the soft light opposite it. */
+function Daytime({ day, shadow, low }: { day: Daylight; shadow: number; low: boolean }) {
+  const sun = useRef<THREE.DirectionalLight>(null);
+  // The sun shines on the middle of the field, not the world's origin: its long shadows have to fit the shadow map.
+  useLayoutEffect(() => { const t = sun.current!.target; t.position.set(-3, 0, -4); t.updateMatrixWorld(); }, [shadow]);
+  const [x, y, z] = day.sun;
+  return (
+    <>
+      <hemisphereLight args={[day.above, day.below, 1]} intensity={low ? day.ambient.low : day.ambient.full} />
+      <directionalLight key={shadow} ref={sun} position={[x * 1.6 - 3, y * 1.6, z * 1.6 - 4]} intensity={day.sunPower} color={day.sunColor} castShadow={shadow > 0}
+        shadow-mapSize={[shadow || 1, shadow || 1]} shadow-camera-left={-19} shadow-camera-right={19} shadow-camera-top={13} shadow-camera-bottom={-8}
+        shadow-camera-near={1} shadow-camera-far={56} shadow-camera-layers-mask={SHADOW_CASTERS} shadow-bias={-0.0006} shadow-normalBias={0.04} />
+      {!low && <directionalLight position={[-9, 6, 8]} intensity={day.fill.power} color={day.fill.color} />}
     </>
   );
 }
@@ -164,7 +190,7 @@ function Beam() {
 /* ----- fence and lantern ----- */
 
 const PLANKS = 46, GAP = 0.36;
-function Fence({ sink }: { sink: number }) {
+function Fence({ sink, out }: { sink: number; out: boolean }) {
   const maps = useSurface('weathered_planks', 0.16, 1);
   const lantern = useGLTF('/models/lantern.glb', false, true);
   const lanternModel = useMemo(() => joinByMaterial(lantern.scene).clone(), [lantern]);   // one draw per material
@@ -210,7 +236,7 @@ function Fence({ sink }: { sink: number }) {
         {[-5.4, -1.75, 1.95, 5.4].map(x => <mesh key={x} position={[x, x === -1.75 ? 0.5 + sink / 2 : 0.5, FENCE_Z - 0.04]} castShadow scale-y={x === -1.75 ? 1 + sink / 1.25 : 1}><boxGeometry args={[0.13, 1.25, 0.13]} />{material}</mesh>)}
       </group>
       <primitive object={lanternModel} position={[-1.75, 1.12, FENCE_Z - 0.04]} scale={0.75} />
-      <mesh position={[-1.75, 1.28, FENCE_Z - 0.04]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color={[6, 2.6, 0.8]} toneMapped={false} /></mesh>
+      <mesh position={[-1.75, 1.28, FENCE_Z - 0.04]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color={out ? [0.1, 0.07, 0.05] : [6, 2.6, 0.8]} toneMapped={false} /></mesh>
     </>
   );
 }
@@ -303,10 +329,11 @@ export const World = memo(function World() {
   const q = SETTINGS[quality], place = SCENERY[name], shade = !!place.dark && !menu;
   return (
     <>
-      <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} />
-      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} />
-      <Fence sink={place.lowFence ?? 0} />
-      {!place.indoors && <Rain count={q.rain} />}
+      <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} day={place.day} />
+      <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} day={place.day} />
+      <Fence sink={place.lowFence ?? 0} out={!!place.day} />
+      {place.day && quality === 'low' && <MovingShade />}
+      {!place.indoors && !place.day && <Rain count={q.rain} />}
       {!place.indoors && !place.noMist && <Mist count={q.mist} />}
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
       <Suspense key={name} fallback={null}>
