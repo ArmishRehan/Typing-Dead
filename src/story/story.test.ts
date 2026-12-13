@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../engine/config';
 import { LEVELS, levelById } from '../levels';
-import { cameraAt, lineAt, PAGES, readingTime, SCENES, sceneById, sceneLength, shotAt, STORIES, storyOf, wordsOf } from './index';
+import { cameraAt, lineAt, PAGES, readingTime, SCENES, sceneById, sceneLength, shotAt, STORIES, storyOf, wordShot, wordsOf } from './index';
 import type { Scene } from './types';
 
 /** Ids are kept in saves, which only accept these. */
@@ -19,7 +19,7 @@ describe('story files', () => {
   });
   it('tell the story of the levels so far: an intro, a scene after each, radio and pages', () => {
     expect(storyOf('cabin')?.before?.id).toBe('intro');
-    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek']) {
+    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'army-camp']) {
       const s = storyOf(id)!;
       expect(s.after, id).toBeDefined();
       expect(s.radio?.length, id).toBeGreaterThan(0);
@@ -59,12 +59,18 @@ describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, sce
       const words = wordsOf(shot);
       for (const w of words) expect(w).toMatch(/^[a-z]+$/);
       for (const a of words) for (const b of words) if (a !== b) expect(a.startsWith(b), `shot ${i + 1}: ${a} starts with ${b}`).toBe(false);
-      for (const s of shot.shoot ?? []) {
-        const word = shot.infected?.[s.target]?.word;
+      for (const [k, s] of (shot.shoot ?? []).entries()) {
+        const word = wordShot(shot, k);
         expect(word, `shot ${i + 1} shoots an infected that is not there`).toBeDefined();
         expect(s.at + word!.length / (s.speed ?? 7) + CONFIG.bulletTime + 0.8, `shot ${i + 1} ends before the shot lands`).toBeLessThanOrEqual(shot.length);
       }
       for (const a of shot.infected ?? []) expect(a.p + (a.walk ?? 0) * shot.length, `shot ${i + 1}: ${a.word} reaches the fence`).toBeLessThan(1);
+      for (const a of shot.infected ?? []) if (a.then) expect(a.kind, `shot ${i + 1}: only a soldier has a second word`).toBe('soldier');
+      for (const [k, s] of (shot.shoot ?? []).entries()) {
+        const earlier = shot.shoot!.slice(0, k).filter(o => o.target === s.target);
+        // The second word can only be typed once the armour is down: the first shot typed, the bullet there, the stagger begun.
+        if (earlier.length) expect(s.at, `shot ${i + 1}: the second word is typed before the armour falls`).toBeGreaterThanOrEqual(earlier[0]!.at + wordShot(shot, shot.shoot!.indexOf(earlier[0]!))!.length / (earlier[0]!.speed ?? 7) + CONFIG.bulletTime + 0.3);
+      }
     }
   });
   it('never has Rook shoot one of the living', () => {

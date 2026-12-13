@@ -31,6 +31,9 @@ export const WORDS: Record<PoolName, readonly string[]> = {
   // Written on journal pages when the page's own word is taken.
   page: list(`
     page note diary letter scrap memo journal record`),
+  // Soldiers in armour (level 8) repeat a call sign off their radios: typing it breaks the armour.
+  callsign: list(`
+    alpha bravo delta echo golf hotel juliet kilo lima oscar romeo sierra tango victor yankee zulu`),
   // Survivors wear their first names: people, not the words of the infected. (One living body so far, a man's.)
   survivor: list(`
     abe cal earl gus hank ike lou milo ned otis roy sid ted vern walt wes`),

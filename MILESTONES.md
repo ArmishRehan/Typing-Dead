@@ -172,7 +172,20 @@ the geometries held after playing all 7), and story scenes that no longer freeze
 Every level, the boss, the menu and every scene runs at 58–60 fps on the highest quality. New tests: `speed` (every
 level and the boss with a full field, and memory over levels in a row) and a "Speed budget" for new sceneries in
 src/levels/README.md.
-Next: **Level 8, Army Camp**.
+Part 6 built on 2026-12-11: **Level 8, Army Camp**. A new scenery, Camp Ardent (the gate and its guard towers, the
+parade ground under floodlights, tents, trucks and jeeps, sandbags, the command building and its radio room with the
+operator still at the desk, and beyond the woods the river, the lit bridge and Halvorsen's tower), all built in code.
+**Soldiers in armour**: infected soldiers in helmets and vests whose first word is a call sign on a steel tag; typing
+it breaks the armour, which falls to the ground, and a second word comes up. A blast strips the armour but does not
+kill, spit never lands on armour, and only levels that ask for soldiers have them (levels 1 to 7 play exactly as
+before). Its story: a scene before (the gate, the soldiers at their posts, an armour broken word by word, the command
+building) and after (the radio room; the order on the wall from the **State Continuity Office**; Kai's bearing on the
+broadcast points at Halvorsen's tower, across the bridge, at whose near end the relay station stands), Kai answering
+late once, Theo once on channel 9, and two journal pages: the radio room's message log and the captain's papers.
+The title card names the Bridge. After playtesting: the infected are darker and stand against a lit haze by the gate,
+so they show against the floodlights; the dead and fallen armour fade away instead of sinking; the second word comes up
+in place; the bridge was rebuilt; and if the browser drops the 3D view, the game pauses and brings it back.
+Next: **Level 9, The Bridge**.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

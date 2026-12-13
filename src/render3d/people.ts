@@ -106,6 +106,19 @@ export const seated: Pose = (b, side) => {
   turnAround(b.Head!, across, 0.45);
 };
 
+/** Sitting at a desk, slumped forward over it: forearms on the desk, head down on them (the radio operator, level 8). */
+export const atDesk: Pose = (b, side) => {
+  for (const [s, k] of [['L', 1], ['R', -1]] as const) {
+    aimBone(b[s + '_Thigh']!, side(k * 0.1, -0.1, 1));
+    aimBone(b[s + '_Calf']!, side(k * 0.04, -1, 0.1));
+    aimBone(b[s + '_UpperArm']!, side(k * 0.3, -0.35, 0.9));
+    aimBone(b[s + '_Forearm']!, side(-k * 0.75, -0.08, 0.65));
+  }
+  const across = side(1, 0, 0);
+  turnAround(b.Spine1!, across, 0.55);
+  turnAround(b.Head!, across, 0.5);
+};
+
 /** Lying on one side on the floor, knees a little bent, as if asleep. */
 export const lying: Pose = (b, side) => {
   for (const [s, k] of [['L', 1], ['R', -1]] as const) {

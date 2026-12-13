@@ -39,6 +39,11 @@ export default {
     // A bite from behind costs a fence section like any other. Timings: CONFIG.behind. The scenery needs a tunnel
     // behind Rook (only 'subway' has one).
     { count: 12, mix: { walker: 1, runner: 0.4 }, crawlers: 3, behind: 2 },
+    // armoured: this many are soldiers in helmets and vests (never the first one, at most 2 at once). Their first word
+    // is a call sign (alpha, bravo…) on a steel tag marked 2; typing it breaks the armour, which falls off, and a second
+    // word comes up on a plain tag marked 1. The soldier staggers a moment, then comes on. A blast strips the armour
+    // without killing; spit never lands on a soldier in armour. A bite costs a fence section. Rules: CONFIG.armour.
+    { count: 11, mix: { walker: 0.9, runner: 0.4, brute: 0.3 }, armoured: 3 },
   ],
   checkpoints: [2],            // waves a lost game can restart from
   // dark: true,               // the power is out: words show only in Rook's flashlight (src/engine/flashlight.ts)
@@ -93,6 +98,10 @@ A dark level (`dark: true`, level 5) shows a word only inside Rook's flashlight;
 beam follows the word being typed, and the player sweeps it with the mouse, a finger on the picture or the arrow keys.
 The lantern on the fence always shows the last stretch. Use a scenery marked `dark` (and `indoors`) in its `SCENERY` entry.
 
+A brightly lit level (level 8) keeps its infected easy to see with three settings in its `SCENERY` entry: `bodies`
+darkens them, `noMist` takes away the mist that drifts in front of them, and `hardGround` makes the dead fade away instead of
+sinking. Keep lit haze and beams behind them or above their heads, never between them and the player.
+
 New scenery: add a component in `src/render3d/scenery/`, its name to `SceneryName` in `types.ts`,
 and an entry in `SCENERY` in `src/render3d/scenery/index.tsx`. The field in front of the fence
 (x from about -9 to 9, z from -2 to -16) must stay clear, because the zombies walk there.
@@ -122,6 +131,7 @@ export default {
     { when: { wave: 3 }, text: '...' },          // also: 'checkpoint', 'last-wave', { secondsLeft: 60 }, { page: 'id' },
                                                  // 'spit' (the first word covered; only with spitter waves),
                                                  // 'behind' (the first one out of the tunnel behind; only with `behind` waves),
+                                                 // static: 2 plays two seconds of radio noise before the line (Kai late)
                                                  // and with a boss: 'boss', { bossPhase: 2 }, 'last-phase'
   ],
   journal: [                    // pages on the field: typing the word picks one up, then it can be read from the map
@@ -155,7 +165,9 @@ show the boss on its stage (`boss: 'singing'` before the fight, `'fallen'` after
 in a dark place (`lamp: [x, y, z]`, Theo in the booth's doorway). `kind: 'mom'` is Kai's mother in her red scarf (seen only in the hall,
 level 5), `kind: 'theo'` is Theo in his tree costume (never shot), `kind: 'spitter'` is an infected patient in a gown,
 `kind: 'crawler'` is an infected crawling on the ground (rush, then still, as in play). `behind: true` puts an actor in
-the tunnel behind Rook (the subway): point the camera back at it to show it.
+the tunnel behind Rook (the subway): point the camera back at it to show it. `kind: 'soldier'` is a soldier in armour:
+its `word` breaks the armour, and `then: 'relief'` is the word under it, so shoot it twice
+(`shoot: [{ at: 2, target: 0 }, { at: 5.2, target: 0 }]`; the second at least a moment after the first lands).
 A spitter actor can spit on another actor's word: `spit: [{ at: 5, from: 0, to: 1 }]` (actor numbers, as for `shoot`),
 and the letters stay covered as in play. `tape: true` turns the reels of the switchboard's tape deck (the hospital).
 An actor with `kind: 'survivor'` is one of the living:

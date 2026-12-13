@@ -2,7 +2,7 @@ import { useGLTF } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { connectEvents } from '../game/events';
@@ -250,23 +250,44 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
 
 export default function Game3D({ onFail }: { onFail(): void }) {
   const engine = useGame(s => s.engine), quality = useGame(s => s.quality);
-  const indoors = useGame(s => !!SCENERY[sceneryOf(s)].indoors);
+  const place = useGame(s => SCENERY[sceneryOf(s)]), indoors = !!place.indoors;
   const host = useRef<HTMLDivElement>(null);
+  // The browser can take the 3D drawing away (a GPU reset, the driver under strain), leaving a black screen. The game
+  // pauses at once; when the browser gives the drawing back, everything is built again on a fresh one and the player
+  // resumes from the pause menu. If it does not come back soon, the game carries on in the flat version.
+  const [life, setLife] = useState(0);
+  const lost = useRef<{ canvas: HTMLCanvasElement; off: () => void } | null>(null);
+  useEffect(() => () => lost.current?.off(), []);
+  const watch = (canvas: HTMLCanvasElement) => {
+    lost.current?.off();
+    let timer = 0;
+    const onLost = (e: Event) => {
+      e.preventDefault();   // lets the browser give it back
+      console.warn('The 3D view was lost: paused.');
+      useGame.getState().pause();
+      timer = window.setTimeout(onFail, 4000);
+    };
+    const onBack = () => { clearTimeout(timer); setLife(n => n + 1); };
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onBack);
+    lost.current = { canvas, off: () => { clearTimeout(timer); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); } };
+  };
   return (
     <Guard onFail={onFail}>
       <div id="stage3d">
         <Canvas
+          key={life}
           shadows={{ type: THREE.PCFShadowMap }}
           dpr={1}
           gl={{ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false }}
           camera={{ fov: 45, near: 0.05, far: 120, position: [-1.15, 1.5, -1.75] }}
-          onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = false; }}
+          onCreated={({ gl }) => { watch(gl.domElement); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = false; }}
         >
           <Suspense fallback={null}>
             <Director engine={engine} />
             <World />
             <Hunter />
-            <Zombies engine={engine} indoors={indoors} />
+            <Zombies engine={engine} indoors={indoors} fades={indoors || !!place.hardGround} tone={place.bodies ?? 1} />
             <Barrels engine={engine} />
             <Pages engine={engine} />
             <Spit engine={engine} />

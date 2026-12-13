@@ -307,7 +307,7 @@ export const World = memo(function World() {
       <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} />
       <Fence sink={place.lowFence ?? 0} />
       {!place.indoors && <Rain count={q.rain} />}
-      {!place.indoors && <Mist count={q.mist} />}
+      {!place.indoors && !place.noMist && <Mist count={q.mist} />}
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
       <Suspense key={name} fallback={null}>
         <Place><place.build quality={quality} /></Place>

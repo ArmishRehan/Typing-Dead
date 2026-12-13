@@ -57,4 +57,11 @@ export function lineAt(shot: Shot, local: number): Line | null {
 }
 
 /** Every word an infected says in a shot. Used to check that Rook can type each target. */
-export const wordsOf = (shot: Shot) => (shot.infected ?? []).map(a => a.word);
+export const wordsOf = (shot: Shot) => (shot.infected ?? []).flatMap(a => a.then ? [a.word, a.then] : [a.word]);
+
+/** The word a shot's shoot cue types: a soldier shot a second time is down to its second word. */
+export function wordShot(shot: Shot, k: number) {
+  const s = shot.shoot![k]!, a = shot.infected?.[s.target];
+  const before = shot.shoot!.slice(0, k).filter(o => o.target === s.target).length;
+  return before === 0 ? a?.word : before === 1 ? a?.then : undefined;
+}

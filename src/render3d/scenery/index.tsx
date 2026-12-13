@@ -1,6 +1,7 @@
 import type { SceneryName } from '../../levels';
 import type { Quality } from '../../game/store';
 import { Cabin } from './Cabin';
+import { Camp } from './Camp';
 import { Hospital } from './Hospital';
 import { Road } from './Road';
 import { School } from './School';
@@ -18,6 +19,12 @@ export interface Scenery {
   files: string[];
   /** Indoors: no rain or mist. */
   indoors?: boolean;
+  /** Outdoors, but paved: the dead fade away, as indoors, instead of sinking into the mud. */
+  hardGround?: boolean;
+  /** How dark the infected are, 1 as made. Lower where the place is brightly lit, so they stand out against it. */
+  bodies?: number;
+  /** No drifting mist: the place has a haze of its own, behind the infected. */
+  noMist?: boolean;
   /** The power is out: nearly black, lit only by Rook's flashlight and the lantern on the fence. */
   dark?: boolean;
   /** The barricade is kept low, so nothing that crawls is hidden behind it (metres it is lowered by). */
@@ -35,4 +42,5 @@ export const SCENERY: Record<SceneryName, Scenery> = {
   school: { build: School, fog: '#05070a', menuLamp: [1.8, 2.4, 3.6], files: [], indoors: true, dark: true },
   hospital: { build: Hospital, fog: '#0b1013', menuLamp: [2.2, 2.4, 3.4], files: [], indoors: true, sky: 0.35 },
   subway: { build: Subway, fog: '#0a0d0f', menuLamp: [1.6, 2.4, 3.2], files: [], indoors: true, sky: 0.3, lowFence: 0.38 },
+  camp: { build: Camp, fog: '#141b21', menuLamp: [2, 2.4, 3.6], files: ['car', 'barrier', 'tyre', 'barrel'], hardGround: true, bodies: 0.3, noMist: true },
 };

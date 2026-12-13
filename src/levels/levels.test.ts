@@ -19,10 +19,11 @@ function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
       budget--;
       // Zombies first, the way a player would. Barrels only when they are worth it. Never a survivor.
       // In the dark only words the flashlight shows can be read: with none lit, swing toward the closest shape.
-      if (!aim || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed)) {
+      // A soldier whose armour is breaking has no word to type yet: look for another, as a player would.
+      if (!aim || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed) || aim.armour?.stage === 'cracking') {
         engine.drop();
         const readable = (z: Zombie) => engine.seen(z) >= BEAM.readable;
-        const threats = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor).sort((a, b) => b.p - a.p);
+        const threats = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor && z.armour?.stage !== 'cracking').sort((a, b) => b.p - a.p);
         aim = threats.find(readable) ?? engine.zombies.find(z => !z.doomed && z.kind.blast && readable(z));
         if (!aim && threats[0]) { engine.sweep(threats[0].lane); break; }
       }

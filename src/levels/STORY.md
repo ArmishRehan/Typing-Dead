@@ -14,6 +14,12 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 - Rook's rifle is wired to a keyboard: typing an infected's word fires at it.
 - The **army knew**. Its radio log: 21:03 civilians repeating words; 21:07 *"Order from above: do not interrupt the
   signal"*; 21:40 all units pull back to **Camp Ardent** and leave the roads.
+- The order came from the **State Continuity Office**, a civilian emergency office. It paid Halvorsen for a "stay-put"
+  signal, meant to keep people indoors in an emergency, and Sunday was its first full test. When people turned, the
+  Office ordered Halvorsen and the army not to stop it (21:06 on Camp Ardent's teletype): stopping halfway seemed worse,
+  and it wanted to see whether it settled. A later memo says the test "achieved its aim": everyone stayed indoors.
+  On Monday at 05:30 every unit was withdrawn from the county; Ardent was told to hold for relief and await word. The
+  Office has stopped answering. (Level 8.)
 - The game opens **three days** after the broadcast.
 
 ## People
@@ -21,7 +27,7 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 | Who | Facts so far |
 |---|---|
 | **Rook** | The player. A hunter alone in a cabin on Pine Ridge, past the power lines. Never heard the broadcast. Silent: has no lines. |
-| **Kai** | Survivor on the radio (channel 9) at the **radio relay station**, 30 miles south on Route 9. Cannot travel. Warm, steady, practical. **Always they/them.** Becomes infected by level 9 (how is still open). |
+| **Kai** | Survivor on the radio (channel 9) at the **radio relay station**, 30 miles south on Route 9, at the **near end of the river bridge** (level 8), with a window that looks across to the tower. Cannot travel. Warm, steady, practical. **Always they/them.** Becomes infected by level 9 (how is still open). |
 | **Mom** | Kai's mother, Harrow Creek. Wrote Kai a postcard: Theo's school play is Sunday at nine in the hall, the whole town is coming. She sat in the front row, always in her **red scarf**. She stayed in her seat and listened to the end of the alert, so she turned with the rest of the audience: one of the ordinary infected in the hall, never part of the Choir. **She died in the hall in level 5.** Seen **only in the hall's front row**, during the Choir fight, never in the hallway: nobody names her, her word is an ordinary one (*applause*), and only the flashlight shows her red scarf. Shown gently: no blood, no lingering. |
 | **Theo** | Kai's little brother, Harrow Creek. The Oak Tree in the third grade's play *The Acorn and the Oak* (one line). Answered the radio after level 3: *"We're still at the school. The lights went out. They're singing in the hall."* **Alive.** He was backstage in his tree costume when the alert played, hid in the projection booth with his hands over his ears and never heard the end. Since level 5 he waits in the booth, on channel 9. Frightened, few words. |
 | **The Choir** | The level 5 boss. The adults who led the songs on stage: **Ms Rowe**, the music teacher, and the **parent choir** (six parents in maroon choir robes). They were singing into the microphones when the alert came through the hall's new Halvorsen speakers, and they turned together. They chant **one phrase as a group**, in three phases: *please stay seated* (what Ms Rowe told the audience), *grow little acorn grow* (the song from the play), *stay indoors keep listening* (the broadcast). Some parents fall with each phase; Ms Rowe falls last. No children are in the Choir. |
@@ -33,13 +39,17 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 | Dr Osei | ER doctor, St. Agnes County Hospital. Called Halvorsen at 21:04 on Sunday night and begged them to stop the test. Heard only on the switchboard tape (level 6). |
 | Halvorsen's night engineer | Answered Dr Osei on Halvorsen's night line: "We've been told to let it run. Not by us." Unnamed. |
 | The City Line driver | Drove the evacuation special to Camp Ardent on Sunday night; stopped at Kessler Avenue. Seen only in the driver's log (level 7). |
-| The sergeant, the captain | Soldiers from the evacuation train. The sergeant walked on to Ardent and never sent back; the captain holds Ardent "waiting for word". Named only in level 7's pages. |
+| The sergeant, the captain | Soldiers from the evacuation train. The sergeant walked on to Ardent and never sent back; the captain holds Ardent "waiting for word". Named only in level 7's pages. The captain, unnamed, wrote level 8's papers: asked District who the Continuity Office is and got no answer; ordered radios off at nine, then kept his own on "to hear the word". |
+| The radio operator | Camp Ardent's radio room. Still at his desk, headset on, slumped over the sets (level 8's closing scene). Unnamed. |
+| **State Continuity Office** | The civilian emergency office that ordered the test run to completion. Seen only on paper: the teletype log and the order pinned over the radio desk. Nobody in it is named. |
 | Walt | Runs the Harrow Creek General Store. Closed it on Sunday night to go to the play, and did not come back. |
 
 Kai, Theo, Otis, the Broadcast, Dr Osei and the Halvorsen engineer (on tape) speak in scenes so far. In scenes, `kind: 'mom'` is Mom (a walker in her red scarf)
 and `kind: 'theo'` is Theo (a child in a tree costume, hands over his ears). `kind: 'spitter'` is an infected patient
 in a gown (level 6 on). Neither is ever shot in a scene; Theo never at all. `kind: 'crawler'` is an infected on the
-ground (level 7 on), and `behind: true` puts an actor in the tunnel behind Rook.
+ground (level 7 on), and `behind: true` puts an actor in the tunnel behind Rook. `kind: 'soldier'` is an infected
+soldier in helmet and vest (level 8 on); `then` gives the second word under its armour, and shooting it twice takes it
+down.
 Other people appear in journal pages.
 
 **Survivors** (from level 4): people who never heard the broadcast, running for Rook's fence. They wear their first
@@ -162,8 +172,35 @@ Kai is **recording the broadcast** at night with the speaker off, to find where 
 broadcast. Only listening to the end turns a person, and Kai is not listening, only watching the needles. This is
 the setup for level 9: Kai's tapes are how Kai comes to hear it. Not said yet, and never said by Kai.
 
-### 8. Army Camp (planned)
-Camp Ardent: the army knew, and left.
+### 8. Army Camp (done)
+**Camp Ardent**, on the hill above Ardent Yard, the night after the subway. Rook holds the sandbags in front of the
+**command building**; the infected come across the **parade ground**, from the gate and out of the tents.
+Before (scene *Camp Ardent*): black, static. The road up from Ardent Yard; the gate is open. From outside the gate,
+the towers empty and the floodlights on (Kai: *"Nobody on the gate."* / *"The lights run off a generator. Someone
+meant to come back."*). The soldiers who stayed are still at their posts, in helmets and vests (Kai: *"They kept their
+radios on, Rook. They were waiting for word."*). One comes in: *bravo* breaks its armour, which falls to the ground,
+and *relief* brings it down (*"Armour first, then the soldier. Two words."*). Behind Rook, the command building, its
+door open: *"If the army knew, it's in there."* / *"Hold the door, Rook."*
+During: the new infected are **soldiers in armour**. Their first word is a **call sign** (alpha, bravo…), on a steel
+tag marked 2; typing it breaks the armour (it falls off) and a second, ordinary word comes up on a plain tag marked 1.
+A blast strips the armour without killing; spit never lands on a soldier in armour. A soldier reaching the fence
+costs one section. A third star for keeping 3 fence sections. Pages: the radio room's **message log** (the Continuity
+Office's test at 21:00; 21:06 DO NOT INTERRUPT THE SIGNAL, acknowledged 21:07 "Order from above"; Monday 05:30 all units
+withdraw, Ardent holds for relief, await word) and **the captain's papers** (the convoys left at dawn without them;
+District wouldn't say who the Office is, then stopped answering; the memo, "achieved its aim"; radios off at nine,
+but some men keep theirs on, and tonight so will he). Kai answers **late** once, at wave 3: static, then *"Sorry,
+Rook. I was rewinding a tape. I'm here."* Theo has found a blanket and is being very quiet.
+After (scene *The radio room*): the camp is quiet. In the radio room the sets are still on, turned low, and the
+operator sits slumped at the desk with his headset on (Kai: *"Don't touch the dials, Rook."*). Pinned over the sets:
+*DO NOT INTERRUPT THE SIGNAL. State Continuity Office.* Kai: *"It was never the army's order. They just followed it."*
+/ *"And then they left us inside it."* From the guard tower: the river below the hill, the lit bridge, Halvorsen's
+tower with its red lights. Kai has been taking a bearing on the broadcast every night: *"It's coming from across the
+river. Halvorsen's tower."* / *"The bridge is the only way over. I'm right at this end of it."* / *"I can see the
+tower's light from my window."* Title card: The Bridge.
+**Settled:** who gave the order and why (the State Continuity Office's test); who Ardent was waiting for (the Office's
+all-clear, which never came); the army logged the order, acknowledged it and withdrew. Kai knows where the broadcast
+comes from, and the relay station is at the near end of the bridge. Kai is **not** infected yet; the late answer at
+wave 3 is the only sign, and can be read innocently.
 
 ### 9. The Bridge (planned)
 Rook reaches Kai, who is already infected. The story choice (typed): SAVE or END.
@@ -173,14 +210,15 @@ Rook ends the broadcast at Halvorsen's tower. Boss: the **Announcer**. Two endin
 
 ## Open threads (settle these in the level named)
 
-- Who gave the order not to interrupt the signal, and why (8). Level 6 settled that there **was** an order: Halvorsen
-  was asked to stop the test and was told to let it run, "not by us". Level 2's convoy log already said "order from
-  above". Who gave it, and why, is for Camp Ardent; nothing so far names them.
+- ~~Who gave the order not to interrupt the signal, and why (8).~~ **Settled in level 8:** the State Continuity
+  Office, to finish its stay-put test.
 - How Kai becomes infected while staying off the broadcast (9). Set up in level 7: Kai tapes the broadcast at night,
   speaker off, watching the needles, to find where it comes from. Level 9 should pay this off (Kai plays a tape back,
   or listens to check something), never through Rook's handset, which only carries channel 9: if Kai heard it over
-  that radio, so would Rook.
-- Who sent the train and who the army at Ardent is waiting for (8): the ration note's *"word from who"*.
+  that radio, so would Rook. Level 8 adds Kai answering late once (*"I was rewinding a tape"*), and puts the relay
+  station at the near end of the bridge, in sight of the tower.
+- ~~Who sent the train and who the army at Ardent is waiting for (8).~~ **Settled in level 8:** the army, pulling
+  back on the Office's emergency command; Ardent waited for the Office's all-clear, which never came.
 - What the Announcer is: the voice itself, or a person still reading it (10).
 
 ## Ids and words already used
@@ -189,9 +227,10 @@ Never reuse an id. Avoid reusing a page word, so pages stay easy to spot.
 
 | Scene ids | Page ids (word) |
 |---|---|
-| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after, hospital-before, hospital-after, subway-before, subway-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume), hospital-triage (triage), hospital-switchboard (operator), subway-driver (driver), subway-ration (ration) |
+| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after, hospital-before, hospital-after, subway-before, subway-after, camp-before, camp-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume), hospital-triage (triage), hospital-switchboard (operator), subway-driver (driver), subway-ration (ration), camp-teletype (teletype), camp-captain (captain) |
 
-Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain, waiting, visiting, calm, nurse, closing, transfer, platform.
+Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain, waiting, visiting, calm, nurse, closing, transfer, platform, alpha, delta, sierra, bravo, relief, kilo.
+Soldiers' call signs (their first word in play): alpha bravo delta echo golf hotel juliet kilo lima oscar romeo sierra tango victor yankee zulu.
 
 Boss phrases: the Choir (level 5): *please stay seated* / *grow little acorn grow* / *stay indoors keep listening*.
 Mom's word in the Choir fight: applause.

@@ -4,9 +4,10 @@ export type ModeName = 'easy' | 'normal' | 'hard';
  * theo: Kai's little brother, only in story scenes. boss: the boss of a level (see BossSpec).
  * spitter: stops partway down the field and spits on the word of an infected near it, covering some of its letters.
  * crawler: low along the ground, in quick bursts with still moments between (see CONFIG.crawl).
+ * soldier: in a helmet and body armour (level 8). It takes two words: its call sign breaks the armour, then its own word kills it.
  */
-export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
-export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor';
+export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'soldier' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
+export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor' | 'callsign';
 
 export interface Mode { cross: number; gap: number; score: number }
 export interface Kind {
@@ -25,10 +26,19 @@ export interface Kind {
   spits?: boolean;
   /** Crawls: comes on in quick bursts, still between them (see CONFIG.crawl). */
   crawls?: boolean;
+  /** Comes on in armour: its first word (from its pool) breaks the armour, then a second word kills it (see CONFIG.armour). */
+  armoured?: boolean;
 }
 
 /** Where a crawler is in its rhythm: rushing forward, or lying still. timer: seconds left of that. */
 export interface Crawl { moving: boolean; timer: number }
+
+/**
+ * A soldier's armour. on: still on; its word is the call sign. cracking: the call sign was typed and the shot is on its
+ * way; nothing can be typed at it until it lands. off: the armour has fallen and its word is its own; `stagger` is how
+ * many seconds more it stands reeling before it comes on.
+ */
+export interface Armour { stage: 'on' | 'cracking' | 'off'; stagger: number }
 
 /** Letters of a word covered by a spitter's spit. The word is still typed in full; letters already typed show through. */
 export interface Blots {
@@ -82,10 +92,15 @@ export interface Zombie {
   crawl?: Crawl;
   /** Comes from behind Rook, out of the tunnel Rook came through (waves with `behind`). Shown in the Behind bar. */
   behind?: boolean;
+  /** A soldier's armour (level 8). */
+  armour?: Armour;
 }
 
-/** quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood. */
-export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number; readonly quiet?: boolean }
+/**
+ * quiet: it fell without a shot (the boss was beaten and the rest went still), so there is no blood.
+ * armour: the shot only breaks a soldier's armour; the soldier lives on, with a new word.
+ */
+export interface Bullet { readonly zombie: Zombie; readonly points: number; t: number; readonly quiet?: boolean; readonly armour?: boolean }
 
 /** One wave of a level. */
 export interface WaveSpec {
@@ -110,6 +125,11 @@ export interface WaveSpec {
    * slower than from the front (CONFIG.behind). Only levels whose waves ask for them ever have any.
    */
   behind?: number;
+  /**
+   * How many of `count` are soldiers in armour (level 8): never the first one out, at most CONFIG.armour.most at once.
+   * Each takes two words: its call sign breaks the armour, then its own word kills it.
+   */
+  armoured?: number;
 }
 
 export type Objective =
@@ -209,6 +229,8 @@ export type GameEvent =
   | { type: 'crawlRush'; zombie: Zombie }
   /** An infected came out of the tunnel behind Rook. */
   | { type: 'behind'; zombie: Zombie }
+  /** A soldier's armour has fallen (a shot, or a blast): it has a new word, and reels a moment before it comes on. */
+  | { type: 'armourOff'; zombie: Zombie }
   /** An infected behind Rook is close: CONFIG.behind.close of the way. */
   | { type: 'behindClose'; zombie: Zombie }
   /** A survivor's word was typed: Rook fired on one of the living. */

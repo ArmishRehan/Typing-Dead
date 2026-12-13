@@ -444,5 +444,7 @@ export const sound = {
   behind() { noise(0.18, 0.32, 700); setTimeout(() => noise(0.32, 0.26, 450), 230); },
   /** It is close behind: two quick scrapes and a low groan. */
   behindClose() { noise(0.14, 0.4, 900); setTimeout(() => noise(0.14, 0.4, 800), 160); tone('sawtooth', 92, 70, 0.5, 0.06); },
+  // A soldier's armour breaks and falls: a bright metal crack, then the helmet hitting the ground. One short sound.
+  armourOff() { noise(0.08, 0.32, 5200); tone('triangle', 1240, 1180, 0.22, 0.05); tone('triangle', 1710, 1650, 0.18, 0.035); setTimeout(() => { noise(0.12, 0.28, 1400); tone('triangle', 620, 560, 0.15, 0.04); }, 330); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };

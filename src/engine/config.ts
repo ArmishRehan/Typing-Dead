@@ -47,6 +47,12 @@ export const CONFIG = {
    * it warns again. Shooting one has Rook look back for `look` seconds, and nobody in front moves meanwhile.
    */
   behind: { pace: 0.72, most: 1, lanes: 0.8, close: 0.7, look: 1.45 },
+  /**
+   * Soldiers in armour. Its call sign breaks the armour (scored like any word, but not a kill); when that shot lands
+   * the armour falls, the soldier gets a word of its own from the `pool` and stands reeling for `stagger` seconds, so the
+   * new word can be read before it comes on. A barrel's blast breaks armour too, without killing. At most `most` at once.
+   */
+  armour: { stagger: 0.7, most: 2, pool: 'medium' },
   /** Seconds the start card counts down at the start of a level, or of a boss fight after its scene. */
   getReady: 3,
 } as const;
@@ -65,6 +71,8 @@ export const KINDS: Record<KindName, Kind> = {
   spitter: { name: 'spitter', pool: 'medium', speed: 0.9, damage: 1, spits: true },
   // Short words: its tag sits low, near the ground, and should stay small.
   crawler: { name: 'crawler', pool: 'short', speed: 1, damage: 1, crawls: true },
+  // Its pool is for its first word, the call sign; its second comes from CONFIG.armour.pool.
+  soldier: { name: 'soldier', pool: 'callsign', speed: 0.85, damage: 1, armoured: true },
   barrel: { name: 'barrel', pool: 'barrel', speed: 0, damage: 0, still: true, blast: true },
   page: { name: 'page', pool: 'page', speed: 0, damage: 0, still: true, pickup: true },
   survivor: { name: 'survivor', pool: 'survivor', speed: 1.2, damage: 0, survivor: true },
