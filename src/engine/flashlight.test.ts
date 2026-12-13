@@ -44,7 +44,7 @@ describe('the flashlight', () => {
 
 describe('a dark level', () => {
   const plan: Plan = { objective: { type: 'waves' }, waves: [{ count: 3, mix: { walker: 1 } }], checkpoints: [], dark: true };
-  const words = { short: ['ox'], medium: ['alpha', 'bravo', 'delta'], long: ['zzzzzzzz'], barrel: ['boom'], page: ['note'], survivor: ['otis'] };
+  const words = { short: ['ox'], medium: ['alpha', 'bravo', 'delta'], long: ['zzzzzzzz'], barrel: ['boom'], page: ['note'], survivor: ['otis'], callsign: ['kilo'] };
 
   it('shows words only where the beam points, and the word being typed', () => {
     const engine = new GameEngine({ mode: 'normal', plan, words, random: () => 0.5 });

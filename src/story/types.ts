@@ -22,8 +22,9 @@ export interface Actor {
    * mom: Kai's mother, turned: a walker in her red scarf. theo: Kai's little brother in his tree costume, hands over his ears.
    * Mom is only ever seen in the hall at the school (level 5), in the front row. spitter: in a hospital gown (level 6).
    * crawler: low along the ground (level 7); with `walk` it comes on in rushes, still between them, as in play.
+   * soldier: in a helmet and vest (level 8). Its word breaks the armour; then it has a second word, `then`.
    */
-  kind?: 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'survivor' | 'mom' | 'theo';
+  kind?: 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'survivor' | 'mom' | 'theo' | 'soldier';
   /** -1 is the left edge of the field, 1 the right. */
   lane: number;
   /** 0 is the far end of the field, 1 the fence. */
@@ -35,6 +36,8 @@ export interface Actor {
    * over it like any other in a scene; a camera looking back down the tunnel sees it.
    */
   behind?: boolean;
+  /** A soldier's second word, once its armour is off. Shoot it twice to bring it down. */
+  then?: string;
 }
 
 /** A spitter (from: its place in the shot's list) spits on another actor's word (to), covering some of its letters. */
@@ -110,7 +113,11 @@ export interface Scene {
  */
 export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-phase' | 'spit' | 'behind'
   | { wave: number } | { secondsLeft: number } | { page: string } | { bossPhase: number };
-export interface RadioLine { when: RadioWhen; text: string; /** Default Kai. */ who?: string }
+export interface RadioLine {
+  when: RadioWhen; text: string; /** Default Kai. */ who?: string;
+  /** Seconds of radio noise first, with nothing said: Kai slow to answer. */
+  static?: number;
+}
 
 /** A journal page, lying on the field in one wave of the level. Typing its word picks it up. */
 export interface JournalPage {

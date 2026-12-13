@@ -30,16 +30,17 @@ export const LEVEL_CASES: Case[] = [
   L(5, 'the-school', 'school', ['walker', 'runner', 'brute']),
   L(6, 'the-hospital', 'hospital', ['walker', 'spitter', 'runner', 'brute']),
   L(7, 'the-subway', 'subway', ['walker', 'crawler', 'runner', 'brute'], 1),
+  L(8, 'army-camp', 'camp', ['walker', 'soldier', 'runner', 'brute']),
 ];
 export const BOSS_CASE: Case = { name: 'L5 boss (Choir)', level: 'the-school', scenery: 'school', what: 'boss', kinds: ['walker', 'runner', 'brute'] };
 export const MENU_CASE: Case = { name: 'menu', level: 'cabin', scenery: 'cabin', what: 'menu' };
 export const SCENE_CASES: Case[] = [
   ['cabin', 'cabin', 'intro'], ['dead-road', 'road', 'road-after'], ['gas-station', 'station', 'station-after'],
   ['harrow-creek', 'town', 'creek-before'], ['the-school', 'school', 'school-hall'], ['the-hospital', 'hospital', 'hospital-before'],
-  ['the-subway', 'subway', 'subway-before'],
+  ['the-subway', 'subway', 'subway-before'], ['army-camp', 'camp', 'camp-before'],
 ].map(([level, scenery, scene], i) => ({ name: `scene ${i + 1} ${scene}`, level: level!, scenery: scenery!, what: 'scene' as const, scene: scene! }));
 
-const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway'];
+const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway', 'army-camp'];
 
 /** Opens the game with every level unlocked, the story on, sound off and the given quality. */
 export async function open(page: Page, quality: 'auto' | 'low' | 'medium' | 'high') {

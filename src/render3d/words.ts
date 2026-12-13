@@ -169,10 +169,28 @@ export class WordLayer {
       // Between phases a boss says nothing that can be typed.
       if (z.kind.boss && engine.bossResting) continue;
       live.add(z.id);
+      // A soldier's armour breaking: the call sign is the bullet in flight. Its tag keeps its place, hidden, so the new
+      // word shows where the old one was, with no slide across the screen.
+      if (z.armour?.stage === 'cracking') {
+        const old = this.tags.get(z.id);
+        if (old) { old.el.style.visibility = 'hidden'; list.push(old); }
+        continue;
+      }
       if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
+      // Its word changed (a soldier's armour fell): the same tag, in the same place, with the new word and a plain look.
+      if (t && t.word !== z.word) {
+        t.el.className = 'word soldier fresh';
+        t.el.style.visibility = '';
+        t.done.textContent = '';
+        t.rest.textContent = z.word;
+        t.word = z.word; t.shown = '';
+        t.w = t.el.offsetWidth; t.h = t.el.offsetHeight;
+      }
       if (!t) {
-        const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : z.kind.crawls ? ' crawler' : '';
+        const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : z.kind.crawls ? ' crawler'
+          // A soldier: a steel tag marked 2 while its armour is on (two words to go), a plain one marked 1 after, popping in.
+          : z.armour ? (z.armour.stage === 'off' ? ' soldier fresh' : ' soldier armoured') : '';
         const el = this.add('div', 'word' + kind), done = document.createElement('i'), rest = document.createElement('span');
         rest.textContent = z.word;
         el.append(done, rest);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import type { KindName, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
+import { sceneById } from '../story';
 import { CONFIG } from '../engine/config';
 import { applyMaterials } from './cheap';
 import { joinByMaterial, mergeShadows, prepare } from './speed';
@@ -27,7 +28,9 @@ const MOM = 6, THEO = 7;
 const SPITTERS = [8, 9, 10];
 /** Crawlers (level 7): long dead, skin gone grey-white, so they show against the dark floor they drag along. */
 const CRAWLERS = [11, 12, 13];
-const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING, 8: 0, 9: 2, 10: 3, 11: 0, 12: 2, 13: 3 };
+/** Soldiers in armour (level 8): two men's bodies in olive fatigues, with a helmet and a plate vest. */
+const SOLDIERS = [14, 15];
+const MODEL: Record<number, number> = { [MOM]: 2, [THEO]: LIVING, 8: 0, 9: 2, 10: 3, 11: 0, 12: 2, 13: 3, 14: 0, 15: 3 };
 /** Which bodies and walks each kind uses. pace: metres per second the walk was recorded at. */
 const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: number[]; walks: { clip: string; pace: number }[]; scale: number }> = {
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
@@ -35,6 +38,7 @@ const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: num
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
   // Crawlers are posed low over the ground in code (crawlPose); the walk only keeps their bodies breathing.
   crawler: { bodies: CRAWLERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
+  soldier: { bodies: SOLDIERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }, { clip: 'f_walk_injured', pace: 1.15 }], scale: 1.02 },
   spitter: { bodies: SPITTERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }, { clip: 'f_walk_injured', pace: 1.15 }], scale: 0.98 },
   survivor: { bodies: [LIVING], walks: [{ clip: 'm_run_injured', pace: 1.9 }], scale: 0.96 },
   mom: { bodies: [MOM], walks: [{ clip: 'f_walk_injured', pace: 1.15 }], scale: 0.97 },
@@ -159,6 +163,27 @@ function gownPrint(): THREE.CanvasTexture {
   gownTexture.repeat.set(3, 3);
   return gownTexture;
 }
+/** Fatigues: olive drab with darker woodland blotches, worn and muddy. Painted once. */
+let fatigueTexture: THREE.CanvasTexture | null = null;
+function fatigues(): THREE.CanvasTexture {
+  if (fatigueTexture) return fatigueTexture;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#474d34'; g.fillRect(0, 0, 128, 128);
+  let seed = 23;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [color, n] of [['#3a4029', 60], ['#545a3e', 40], ['#2d3121', 30]] as const) {
+    g.fillStyle = color;
+    for (let i = 0; i < n; i++) { g.beginPath(); g.ellipse(r() * 128, r() * 128, 2 + r() * 5, 1 + r() * 3, r() * 3, 0, 7); g.fill(); }
+  }
+  for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(40,30,20,.18)'; g.fillRect(r() * 128, r() * 128, 2 + r() * 5, 1 + r() * 3); }
+  fatigueTexture = new THREE.CanvasTexture(c);
+  fatigueTexture.colorSpace = THREE.SRGBColorSpace;
+  fatigueTexture.wrapS = fatigueTexture.wrapT = THREE.RepeatWrapping;
+  fatigueTexture.repeat.set(3, 3);
+  return fatigueTexture;
+}
 /** Spit hanging from a spitter's mouth and down its chin. Origin at the head bone, facing +z. */
 const droolShape = (() => {
   const parts: THREE.BufferGeometry[] = [];
@@ -190,15 +215,46 @@ const hoodShape = (() => {
   const band = new THREE.SphereGeometry(0.135, 14, 6, Math.PI / 2 + 0.95, Math.PI * 2 - 1.9, Math.PI * 0.36, Math.PI * 0.42);
   return mergeGeometries([crown.toNonIndexed(), band.toNonIndexed()])!;
 })();
+/**
+ * A soldier's helmet: a rounded steel shell with a rim, worn low over the brow, a strap down each side. Origin at the head
+ * bone, facing +z.
+ */
+export const helmetShape = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.SphereGeometry(0.132, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.85, 1.12).translate(0, 0.1, -0.005));
+  parts.push(new THREE.TorusGeometry(0.134, 0.01, 6, 24).rotateX(Math.PI / 2).scale(1, 1, 1.12).translate(0, 0.102, -0.005));
+  for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(0.01, 0.1, 0.018).translate(s * 0.118, 0.055, 0.01));
+  return mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))!;
+})();
+/**
+ * A plate vest, worn over the chest: a plate front and back, straps over the shoulders and round the sides, pouches
+ * along the front. Origin at the middle of the chest, facing +z, in the body's own size.
+ */
+export const vestShape = (() => {
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(new THREE.BoxGeometry(0.31, 0.33, 0.045).translate(0, 0, 0.12));          // front plate
+  parts.push(new THREE.BoxGeometry(0.31, 0.35, 0.045).translate(0, 0.01, -0.12));       // back plate
+  for (const s of [-1, 1]) {
+    parts.push(new THREE.BoxGeometry(0.04, 0.18, 0.26).translate(s * 0.155, -0.06, 0));  // the side straps
+    parts.push(new THREE.BoxGeometry(0.06, 0.03, 0.26).translate(s * 0.09, 0.175, 0));   // over the shoulders
+  }
+  for (const x of [-0.095, 0, 0.095]) parts.push(new THREE.BoxGeometry(0.075, 0.09, 0.04).translate(x, -0.11, 0.16));   // pouches
+  return mergeGeometries(parts.map(g => g.toNonIndexed()))!;
+})();
+/** One olive drab for the helmet and the vest, on the body and fallen: one shader for all of it. */
+export const armourMaterial = new THREE.MeshStandardMaterial({ color: '#3b4230', roughness: 0.85, metalness: 0, envMapIntensity: 0.4 });
+
 const FALL_TIME = 0.75;
+/** Where the vest sits from the chest bone, in metres as the model stands: a little up, a little forward. */
+const VEST_LIFT = 0.02, VEST_FORWARD = 0.01;
 /**
  * A crawler lies tipped forward this far (radians: nearly flat), raised a little, its feet this far behind where it is on the field:
  * so its head and hands, not its feet, are at its place, and it never reaches through the barricade.
  */
 const CRAWL_TILT = 1.5, CRAWL_LIFT = 0.1, CRAWL_BACK = 1.35;
-/** Seconds a body stays before it sinks into the mud. Mom's goes sooner. Indoors, on a hard floor, they stay longer. */
+/** Seconds a body stays before it goes: into the mud, or fading away. Mom's goes sooner. Indoors they stay longer. */
 const BODY_TIME = 4, GENTLE_TIME = 1.6, INDOOR_TIME = 9;
-/** Seconds a body takes to fade away indoors, where it cannot sink through the floor. */
+/** Seconds a body takes to fade away where the ground is hard, and it cannot sink (Scenery.indoors and hardGround). */
 const FADE_TIME = 0.9;
 
 /** Gives a body see-through copies of its materials, to fade it out. Its own are kept to put back. */
@@ -231,6 +287,25 @@ function solid(root: THREE.Object3D): void {
     m.userData.solid = undefined;
   });
 }
+/** Darker copies of the bodies' materials, for a place lit so brightly that they would look washed out (Scenery.bodies). */
+const darker = new WeakMap<THREE.Material, THREE.Material>();
+/** Gives a body this quality's materials, darkened by `tone` (1: as made). Safe to call again. */
+function wear(root: THREE.Object3D, tone: number, low: boolean): void {
+  applyMaterials(root, false);
+  root.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    if (m.userData.asMade) { m.material = m.userData.asMade as THREE.Material; m.userData.asMade = undefined; }
+    const made = m.material as THREE.MeshStandardMaterial;
+    if (tone === 1 || !made.isMeshStandardMaterial) return;
+    let dark = darker.get(made) as THREE.MeshStandardMaterial | undefined;
+    if (!dark) { dark = made.clone(); darker.set(made, dark); }
+    dark.color.copy(made.color).multiplyScalar(tone);
+    m.userData.asMade = made;
+    m.material = dark;
+  });
+  applyMaterials(root, low);
+}
 /** Every bone the code below bends. */
 const POSED = ['L_UpperArm', 'R_UpperArm', 'L_Forearm', 'R_Forearm', 'L_Hand', 'R_Hand', 'Head', 'Spine1', 'L_Thigh', 'R_Thigh', 'L_Calf', 'R_Calf'];
 
@@ -262,7 +337,7 @@ export interface Body {
   scale: number;
   phase: number;
   walkSpeed: number;
-  /** Walking, jumping at the fence, falling dead, lying still, sinking away (or fading, indoors). Survivors flee once safe. */
+  /** Walking, jumping at the fence, falling dead, lying still, sinking away (or fading, on hard ground). Survivors flee once safe. */
   mode: 'walk' | 'lunge' | 'fall' | 'rest' | 'sink' | 'fade' | 'flee';
   t: number;
   forwardFall: boolean;
@@ -277,6 +352,8 @@ export interface Body {
   frozen: boolean;
   /** A survivor's lantern, carried in the right hand, and the hood of the rain coat. */
   lantern: THREE.Group | null;
+  /** A soldier's plate vest, riding on the spine; its helmet is its hood. Hidden once the armour is off. */
+  vest: THREE.Object3D | null;
   hood: THREE.Mesh | null;
   /** The hood's turn and place relative to the head bone, measured once from the model's own pose. */
   hoodFix: THREE.Quaternion;
@@ -308,12 +385,100 @@ export function chestOf(b: Body, out: THREE.Vector3): THREE.Vector3 {
   return out.set(b.root.position.x, 1.3 * b.scale, b.root.position.z);
 }
 
-export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: boolean }) {
+/** Soldiers whose armour fell at once: more than this and the oldest pieces are taken up again. */
+const MAX_FALLEN = 3;
+/** Seconds after it was knocked off that fallen armour fades away. */
+const FALLEN_TIME = 4;
+interface Piece { mesh: THREE.Mesh; t: number; vel: THREE.Vector3; spin: THREE.Vector3; rest: THREE.Quaternion; ground: number; on: boolean; landed: boolean; fading: boolean }
+const fwd = new THREE.Vector3(), turnBy = new THREE.Quaternion(), euler = new THREE.Euler();
+
+/**
+ * Armour knocked off a soldier: its helmet thrown up and back, its vest dropping, both tumbling to the ground, lying a
+ * while, then fading away. A few of each, made once and kept in the scene hidden, so the first to fall costs nothing.
+ */
+class Fallen {
+  readonly group = new THREE.Group();
+  private readonly pieces: Piece[] = [];
+  private next = 0;
+  constructor() {
+    for (let i = 0; i < MAX_FALLEN * 2; i++) {
+      const vest = i % 2 === 1, mesh = new THREE.Mesh(vest ? vestShape : helmetShape, armourMaterial);
+      mesh.castShadow = true; mesh.visible = false; mesh.frustumCulled = false;
+      this.group.add(mesh);
+      // How high each lies once down: the helmet on its side, the vest flat on its back.
+      this.pieces.push({ mesh, t: 0, vel: new THREE.Vector3(), spin: new THREE.Vector3(), rest: new THREE.Quaternion(), ground: vest ? 0.15 : 0.12, on: false, landed: false, fading: false });
+    }
+  }
+  /** Takes the helmet and the vest where they are on the body, and lets them fall. yaw: which way the soldier faces. */
+  drop(helmet: THREE.Object3D, vest: THREE.Object3D, yaw: number) {
+    const k = this.next;
+    this.next = (this.next + 1) % MAX_FALLEN;
+    fwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+    for (const [i, from] of [[0, helmet], [1, vest]] as const) {
+      const p = this.pieces[k * 2 + i]!, m = p.mesh;
+      this.away(p);   // the oldest, if it is still lying there
+      from.updateWorldMatrix(true, false);
+      from.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+      p.t = 0; p.on = true; p.landed = false; m.visible = true;
+      const across = rand(-0.5, 0.5);
+      if (i === 0) {
+        // The helmet is knocked off, up and out to one side, high enough to see it go and to land where it can be seen.
+        const out = across < 0 ? -1.3 : 1.3;
+        p.vel.copy(fwd).multiplyScalar(-0.5).add(v.set(fwd.z * out, 2.7, -fwd.x * out));
+        p.spin.set(rand(5, 8), rand(-2, 2), rand(-3, 3));
+        p.rest.setFromEuler(euler.set(rand(-0.4, 0.4), yaw + rand(-1, 1), Math.random() < 0.5 ? 1.45 : -1.45, 'YXZ'));
+      } else {
+        // The vest's straps give: it drops forward off the chest.
+        p.vel.copy(fwd).multiplyScalar(0.7).add(v.set(fwd.z * across, 0.9, -fwd.x * across));
+        p.spin.set(rand(-3, -2), rand(-1, 1), 0);
+        p.rest.setFromEuler(euler.set(-Math.PI / 2, yaw + rand(-0.5, 0.5), 0, 'YXZ'));
+      }
+    }
+  }
+  update(dt: number) {
+    for (const p of this.pieces) {
+      if (!p.on) continue;
+      const m = p.mesh;
+      p.t += dt;
+      if (!p.landed) {
+        p.vel.y -= 9.8 * dt;
+        m.position.addScaledVector(p.vel, dt);
+        turnBy.setFromEuler(euler.set(p.spin.x * dt, p.spin.y * dt, p.spin.z * dt));
+        m.quaternion.multiply(turnBy);
+        if (m.position.y <= p.ground && p.vel.y < 0) {
+          p.landed = true; m.position.y = p.ground;
+          // A vest's straps give way: on the ground it lies flat, front plate on back plate.
+          if (m.geometry === vestShape) { m.scale.z *= 0.35; m.position.y = 0.06; }
+        }
+        continue;
+      }
+      // Down: it settles the way it lies, then after a while fades away.
+      m.quaternion.slerp(p.rest, Math.min(1, dt * 12));
+      if (p.t < FALLEN_TIME) continue;
+      if (!p.fading) { p.fading = true; seeThrough(m); }
+      const left = 1 - (p.t - FALLEN_TIME) / FADE_TIME;
+      if (left <= 0) this.away(p); else setOpacity(m, left);
+    }
+  }
+  /** Takes a piece off the ground, whole again for the next soldier. */
+  private away(p: Piece) {
+    if (p.fading) { solid(p.mesh); p.fading = false; }
+    p.on = false; p.mesh.visible = false;
+  }
+  clear() { for (const p of this.pieces) this.away(p); }
+}
+
+/** fades: the dead fade away instead of sinking into the mud. tone: how dark the infected are, 1 as made (see wear). */
+export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; indoors: boolean; fades: boolean; tone: number }) {
+  /** The living, Mom and Theo keep their own colours. */
+  const toneOf = (type: number) => type === LIVING || type === MOM || type === THEO ? 1 : tone;
   const models = useGLTF(FILES, false, true), walks = useGLTF('/models/walks.glb', false, true);
   const lanternModel = useGLTF('/models/lantern.glb', false, true);
   const group = useRef<THREE.Group>(null);
   const warmed = useRef(false), tick = useRef(0);
   const pool = useRef<Body[]>([]), dead = useRef<Body[]>([]);
+  const fallen = useRef<Fallen>(null!);
+  fallen.current ??= new Fallen();
 
   const clips = useMemo(() => {
     const out: Record<string, THREE.AnimationClip> = {};
@@ -407,6 +572,21 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
         m.material = pale;
       });
     }
+    if (SOLDIERS.includes(type)) {
+      // Olive fatigues over the body, hands gloved in the same (its folds kept); the helmet is its hood.
+      inner.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || Array.isArray(m.material)) return;
+        const name = (m.material as THREE.Material).name;
+        if (name === 'body') {
+          const cloth = (m.material as THREE.MeshStandardMaterial).clone();
+          cloth.map = fatigues(); cloth.color.set('#d6d6d0'); cloth.roughness = 0.95; cloth.metalness = 0;
+          m.material = cloth;
+        }
+      });
+      hood = new THREE.Mesh(helmetShape, armourMaterial);
+      hoodAt = new THREE.Vector3(0, 0, 0);
+    }
     if (hood) hood.castShadow = true;
     mergeShadows(inner);
     applyMaterials(inner, useGame.getState().quality === 'low');
@@ -434,17 +614,28 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       trunk.position.y -= 0.02;
       bones.Spine1!.attach(trunk);
     }
+    let vest: THREE.Object3D | null = null;
+    if (SOLDIERS.includes(type)) {
+      // The vest rides on the chest, so it bends and turns with the body.
+      vest = new THREE.Mesh(vestShape, armourMaterial);
+      vest.castShadow = true;
+      bones.Spine2!.getWorldPosition(vest.position);
+      vest.position.y += VEST_LIFT; vest.position.z += VEST_FORWARD;
+      bones.Spine2!.attach(vest);
+    }
     hoodAt.applyQuaternion(hoodFix);
     const skeletons = new Set<THREE.Skeleton>();
     inner.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) skeletons.add(m.skeleton); });
-    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false, crawling: false, crawlT: 0, top: new THREE.Vector3(), behind: false };
+    return { zombie: null, root, bones, base, skeletons: [...skeletons], frozen: false, mixer, actions, type, scale: 1, phase: 0, walkSpeed: 1, mode: 'walk', t: 0, forwardFall: false, side: 1, wound: null, pooled: false, owed: 0, lantern, hood, hoodFix, hoodAt, gentle: false, crawling: false, crawlT: 0, top: new THREE.Vector3(), behind: false, vest };
   }
   function take(z: Zombie): Body {
     const style = STYLE[z.kind.name as keyof typeof STYLE];
     const type = style.bodies[z.id % style.bodies.length]!;
     const at = pool.current.findIndex(b => b.type === type);
     const b = at >= 0 ? pool.current.splice(at, 1)[0]! : make(type);
-    if (at >= 0) applyMaterials(b.root, useGame.getState().quality === 'low');
+    const low = useGame.getState().quality === 'low';
+    wear(b.root, toneOf(type), low);
+    if (b.hood) wear(b.hood, toneOf(type), low);
     const walk = style.walks[z.id % style.walks.length]!;
     b.zombie = z; b.mode = 'walk'; b.t = 0; b.pooled = false; b.owed = 0; b.gentle = type === MOM;
     b.crawling = !!z.kind.crawls; b.crawlT = rand(0, 6); b.behind = !!z.behind;
@@ -462,6 +653,8 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     group.current!.add(b.root);
     if (b.lantern) light(b, true);
     else if (b.hood) group.current!.add(b.hood);
+    // A soldier comes on in its armour, unless it already fell (a scene can put one on with it off).
+    if (b.vest) { const on = z.armour?.stage !== 'off'; b.vest.visible = on; b.hood!.visible = on; }
     bodies.set(z.id, b);
     return b;
   }
@@ -524,6 +717,10 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
           b.lantern.rotation.set(0, b.phase, Math.PI / 2.2);
         }
         kill(b);
+      } else if (e.type === 'armourOff') {
+        // The armour breaks: off the body, and down onto the ground.
+        const b = bodies.get(e.zombie.id);
+        if (b?.vest && b.vest.visible) { fallen.current.drop(b.hood!, b.vest, b.root.rotation.y); b.vest.visible = false; b.hood!.visible = false; }
       } else if (e.type === 'saved') {
         // Safe: over to the side of the fence and away down the street, out of the line of fire.
         const b = bodies.get(e.zombie.id);
@@ -537,6 +734,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       stop();
       for (const b of [...bodies.values(), ...dead.current]) release(b);
       bodies.clear(); dead.current = [];
+      fallen.current.clear();
       blood.clear();
     };
   }, [engine]);
@@ -559,19 +757,19 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
   // its own lamps, and are done again when the quality changes.
   const placed = useGame(s => s.sceneryReady), quality = useGame(s => s.quality);
   // Get the GPU ready for every body as it will be drawn in play, so the first to come on does not stall: in the
-  // materials of this quality (on "low" a body is given its cheap ones as it comes on, see take), and indoors, where the
+  // materials of this quality (on "low" a body is given its cheap ones as it comes on, see take), and where the
   // dead fade away, seen through as well.
   const ready = (b: Body) => {
     const low = useGame.getState().quality === 'low';
     // Drawn for real only while the level loads (or in a scene or menu). In play, when automatic quality drops a step,
     // drawing every body again would swamp the GPU with work just when it is already struggling: only compile then.
     const draw = useGame.getState().phase !== 'playing';
-    applyMaterials(b.root, low); if (b.hood) applyMaterials(b.hood, low);
+    wear(b.root, toneOf(b.type), low); if (b.hood) wear(b.hood, toneOf(b.type), low);
     const look = new THREE.Group(), parent = b.root.parent, hoodParent = b.hood?.parent;
     look.add(b.root); if (b.hood) look.add(b.hood);
     look.position.set(0, 0, -6);
     warmUp(gl, look, camera, scene, draw);
-    if (indoors) {
+    if (fades) {
       seeThrough(b.root); if (b.hood) seeThrough(b.hood);
       warmUp(gl, look, camera, scene, draw);
       solid(b.root); if (b.hood) solid(b.hood);
@@ -582,20 +780,24 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
   useEffect(() => {
     if (!placed) return;
     for (const b of pool.current) ready(b);
-  }, [indoors, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fades, tone, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A level with spitters or crawlers: their gowns, skin and faces are new materials, so build them and get the GPU
+  // A level with spitters, crawlers or soldiers: their gowns, skin, faces and armour are new materials, so build them and get the GPU
   // ready for them before the first one comes on, or it would stall the game for a moment.
-  const spits = engine.plan.waves.some(w => w.spitters), crawls = engine.plan.waves.some(w => w.crawlers);
+  // A story scene with soldiers in it (before the camp) gets them ready the same way.
+  const sceneSoldiers = useGame(s => !!sceneById(s.scene?.id)?.shots.some(sh => sh.infected?.some(a => a.kind === 'soldier')));
+  const spits = engine.plan.waves.some(w => w.spitters), crawls = engine.plan.waves.some(w => w.crawlers), armoured = engine.plan.waves.some(w => w.armoured) || sceneSoldiers;
   useEffect(() => {
-    if ((!spits && !crawls) || !placed) return;
-    for (const type of [...(spits ? SPITTERS : []), ...(crawls ? CRAWLERS : [])]) {
+    if ((!spits && !crawls && !armoured) || !placed) return;
+    // The fallen armour's pieces are in the scene already, hidden: given this quality's materials with the rest.
+    wear(fallen.current.group, tone, useGame.getState().quality === 'low');
+    for (const type of [...(spits ? SPITTERS : []), ...(crawls ? CRAWLERS : []), ...(armoured ? SOLDIERS : [])]) {
       if (pool.current.some(b => b.type === type)) continue;
       const b = make(type);
       pool.current.push(b);
       ready(b);
     }
-  }, [spits, crawls, indoors, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spits, crawls, armoured, fades, tone, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame((_, rawDt) => {
     const playing = useGame.getState().phase !== 'paused';
@@ -653,6 +855,7 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       if (!z.doomed) carry(b);
       dress(b);
     }
+    fallen.current.update(dt);
     const keep = SETTINGS[useGame.getState().quality].corpses;
     for (let i = dead.current.length - 1; i >= 0; i--) {
       const b = dead.current[i]!;
@@ -670,8 +873,8 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
       }
       const tooMany = dead.current.length - i > keep;
       if (b.mode === 'rest' && (b.t > (b.gentle ? GENTLE_TIME : indoors ? INDOOR_TIME : BODY_TIME) || tooMany)) {
-        // Outdoors a body sinks into the mud. Indoors there is a floor: it stays where it fell and fades away.
-        if (indoors) { b.mode = 'fade'; b.t = 0; seeThrough(b.root); if (b.hood) seeThrough(b.hood); }
+        // A body sinks into the mud. On a floor or hard ground it stays where it fell and fades away.
+        if (fades) { b.mode = 'fade'; b.t = 0; seeThrough(b.root); if (b.hood) seeThrough(b.hood); }
         else { b.mode = 'sink'; freeze(b, false); }
       }
       if (b.mode === 'fade') {
@@ -884,5 +1087,5 @@ export function Zombies({ engine, indoors }: { engine: GameEngine; indoors: bool
     }
   }
 
-  return <group ref={group} />;
+  return <group ref={group}><primitive object={fallen.current.group} /></group>;
 }

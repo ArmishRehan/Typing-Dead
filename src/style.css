@@ -94,6 +94,21 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 /* Crawlers (level 7) wear a low mark: their word sits near the ground, over the crawler. */
 .word.crawler { box-shadow: inset 0 0 0 2px #8a6a48; }
 .word.crawler::before { content: "▼ "; color: #d2a571; font-size: .75em; }
+/*
+ * Soldiers in armour (level 8): two words each. In armour the tag is steel, marked 2: its call sign breaks the armour.
+ * Then a plain tag marked 1, popping in with the soldier's own word. The marks are drawn, not emoji, the same on every phone.
+ */
+.word.soldier::before {
+  content: "1"; display: inline-block; min-width: 1.05em; margin-right: .35em; padding: 0 .12em; border-radius: 3px 3px 7px 7px;
+  font-size: .72em; line-height: 1.3; text-align: center; vertical-align: .12em; color: #c9d1bd; box-shadow: inset 0 0 0 1.5px #8d9670;
+}
+.word.soldier.armoured { color: #f4f6f2; background: rgb(46 60 72 / .94); box-shadow: inset 0 0 0 2px #a9bccb; }
+.word.soldier.armoured::before { content: "2"; color: #1d2832; background: #c7d4de; box-shadow: none; }
+.word.soldier.armoured.locked { color: var(--ink); background: #dfe8ee; }
+.word.soldier.armoured i { color: #9a4f14; }
+.word.soldier.fresh { animation: armour-off .35s ease-out; }
+@keyframes armour-off { from { background: rgb(150 164 176 / .95); } }
+@media (prefers-reduced-motion: reduce) { .word.soldier.fresh { animation: none; } }
 /* Attacks from behind (level 7): the Behind bar across the bottom, a chip for each one coming, filling as it nears. */
 #behind { position: absolute; left: 0; right: 0; bottom: 0; height: 38px; z-index: 2; background: rgb(5 9 11 / .72); border-top: 1px solid #4a3530; opacity: .7; transition: opacity .3s; }
 #behind.on { opacity: 1; border-top-color: #8c4a3a; }

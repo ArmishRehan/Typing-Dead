@@ -87,6 +87,7 @@ export class GameEngine {
   private spittersLeft = 0;
   private crawlersLeft = 0;
   private behindLeft = 0;
+  private armouredLeft = 0;
   private spawnIn = 0;
   private breakFor = 0;
   private wordStart = 0;
@@ -154,7 +155,7 @@ export class GameEngine {
   match(text: string): Zombie | undefined {
     let found: Zombie | undefined;
     for (const z of this.zombies) {
-      if (!z.doomed && z.word.startsWith(text) && (!found || z.p > found.p) && !(z.kind.boss && this.bossResting)) found = z;
+      if (!z.doomed && z.word.startsWith(text) && (!found || z.p > found.p) && !(z.kind.boss && this.bossResting) && z.armour?.stage !== 'cracking') found = z;
     }
     return found;
   }
@@ -164,7 +165,7 @@ export class GameEngine {
   type(letter: string): void {
     if (this.over || this.startIn > 0) return;
     // Nothing to aim at (a boss between phases cannot be): no penalty.
-    if (!this.zombies.some(z => !z.doomed && !(z.kind.boss && this.bossResting))) return;
+    if (!this.zombies.some(z => !z.doomed && !(z.kind.boss && this.bossResting) && z.armour?.stage !== 'cracking')) return;
     this.strokes++;
     const found = this.match(this.typed + letter);
     if (!found) {
@@ -206,7 +207,10 @@ export class GameEngine {
       this.emit({ type: 'survivorShot', zombie });
       return;
     }
-    if (zombie.kind.boss) zombie.doomed = false;   // a boss takes one word of its phrase at a time
+    // A soldier's call sign only breaks its armour: it lives on, and gets a word of its own when the shot lands.
+    const armour = zombie.armour?.stage === 'on';
+    if (armour) { zombie.doomed = false; zombie.armour!.stage = 'cracking'; }
+    else if (zombie.kind.boss) zombie.doomed = false;   // a boss takes one word of its phrase at a time
     else if (!zombie.kind.still) this.kills++;
     if (zombie.kind.spits) this.spitterGone(zombie, true);
     // Rook turns to shoot behind, and looks back a moment: nobody in front moves meanwhile, so it costs nothing.
@@ -215,7 +219,7 @@ export class GameEngine {
     this.bestStreak = Math.max(this.bestStreak, this.streak);
     const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, MODES[this.modeName].score);
     this.score += points;
-    const bullet: Bullet = { zombie, points, t: 0 };
+    const bullet: Bullet = armour ? { zombie, points, t: 0, armour: true } : { zombie, points, t: 0 };
     this.bullets.push(bullet);
     this.emit({ type: 'shot', bullet });
     if (zombie.kind.boss) this.hurtBoss();
@@ -314,6 +318,7 @@ export class GameEngine {
     this.spittersLeft = Math.min(spec.spitters ?? 0, spec.count);
     this.crawlersLeft = Math.min(spec.crawlers ?? 0, spec.count - this.spittersLeft);
     this.behindLeft = Math.min(spec.behind ?? 0, spec.count - this.spittersLeft - this.crawlersLeft);
+    this.armouredLeft = Math.min(spec.armoured ?? 0, spec.count - this.spittersLeft - this.crawlersLeft - this.behindLeft);
     this.spawnIn = 1;
     this.breakFor = 1.2;
     let barrels = this.zombies.filter(z => z.kind.blast && !z.doomed).length;
@@ -334,6 +339,8 @@ export class GameEngine {
       // While Rook looks back at a shot behind, everyone in front stands still.
       if (this.lookBack > 0 && !z.behind) continue;
       if (z.spit && this.spitting(z, dt)) continue;
+      // A soldier whose armour just fell reels a moment where it stands, while its new word can be read.
+      if (z.armour && z.armour.stagger > 0) { z.armour.stagger = Math.max(0, z.armour.stagger - dt); continue; }
       const pace = z.crawl ? this.crawling(z, dt) : 1;
       if (!pace) continue;
       const before = z.p;
@@ -375,6 +382,8 @@ export class GameEngine {
       b.t += dt / CONFIG.bulletTime;
       if (b.t < 1) continue;
       landed = true;
+      // The call sign's shot: the armour falls, and the soldier stays on the field with a new word.
+      if (b.armour) { if (this.zombies.includes(b.zombie)) this.strip(b.zombie); continue; }
       if (!b.zombie.kind.boss) this.zombies = this.zombies.filter(z => z !== b.zombie);
       this.emit({ type: 'kill', bullet: b });
       if (b.zombie.kind.blast) this.explode(b.zombie);
@@ -388,7 +397,11 @@ export class GameEngine {
   private explode(barrel: Zombie): void {
     // Pages are paper on a stake: the blast passes over them.
     // Survivors are never caught: the blast is the player's choice, and losing them to it would feel unfair.
-    const caught = this.zombies.filter(z => !z.doomed && !z.kind.pickup && !z.kind.survivor && distance(z, barrel) < CONFIG.blastRadius);
+    const near = this.zombies.filter(z => !z.doomed && !z.kind.pickup && !z.kind.survivor && distance(z, barrel) < CONFIG.blastRadius);
+    // A soldier still in armour is not killed by a blast: its armour is blown off instead.
+    const shielded = near.filter(z => z.armour && z.armour.stage !== 'off');
+    for (const z of shielded) this.strip(z);
+    const caught = near.filter(z => !shielded.includes(z));
     this.zombies = this.zombies.filter(z => !caught.includes(z));
     this.emit({ type: 'blast', zombie: barrel, victims: caught.filter(z => !z.kind.still).length });
     for (const z of caught) {
@@ -470,7 +483,7 @@ export class GameEngine {
   /** A word a spitter may cover: an infected's, read for long enough, not covered already and not being typed. */
   private canSpitOn(t: Zombie | undefined): t is Zombie {
     return !!t && !t.doomed && !t.blots && !t.behind && t !== this.target && this.zombies.includes(t)
-      && !t.kind.still && !t.kind.survivor && !t.kind.boss && !t.kind.spits;
+      && !t.kind.still && !t.kind.survivor && !t.kind.boss && !t.kind.spits && (!t.armour || t.armour.stage === 'off');
   }
 
   /** The closest word in reach that a spitter may cover, or none. */
@@ -516,6 +529,25 @@ export class GameEngine {
     if (shot && s.spat === 0) this.spittersStopped++;
     s.stage = 'on';
     s.target = undefined;
+  }
+
+  /* ----- soldiers in armour ----- */
+
+  /**
+   * A soldier's armour falls: from its call sign's shot, or a blast. It gets a word of its own, which never clashes with
+   * a word on the field, and reels a moment before it comes on. The letters typed so far at anything go: the word
+   * being aimed at may have changed.
+   */
+  private strip(z: Zombie): void {
+    if (!z.armour || z.armour.stage === 'off') return;
+    // Its call sign is no longer a word in play: a mark nothing can start or be started by, while the new one is chosen.
+    const before = z.word;
+    z.word = '#';
+    z.word = this.chooseWord(CONFIG.armour.pool) ?? this.words[CONFIG.armour.pool].find(w => w !== before) ?? before;
+    z.armour.stage = 'off';
+    z.armour.stagger = CONFIG.armour.stagger;
+    z.born = this.clock;
+    this.emit({ type: 'armourOff', zombie: z });
   }
 
   /* ----- crawlers ----- */
@@ -651,7 +683,15 @@ export class GameEngine {
       if (mustBehind) return false;   // wait for that one to go
       behind = false;
     }
-    let kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : crawler ? KINDS.crawler : this.chooseKind(spec);
+    // And soldiers in armour: in front, a few at a time, all the rest once only they (and the others) are left to come.
+    const open = !survivor && !spitter && !crawler && !behind && this.armouredLeft > 0;
+    const mustArmour = open && this.toSpawn <= this.armouredLeft + this.behindLeft + this.crawlersLeft + this.spittersLeft;
+    let armoured = mustArmour || (open && this.toSpawn < spec.count && this.random() < this.armouredLeft / this.toSpawn);
+    if (armoured && this.zombies.filter(z => z.armour && !z.doomed).length >= CONFIG.armour.most) {
+      if (mustArmour) return false;   // wait for one to go
+      armoured = false;
+    }
+    let kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : crawler ? KINDS.crawler : armoured ? KINDS.soldier : this.chooseKind(spec);
     // From behind: walkers and runners only. A brute in a narrow tunnel, unseen, would be unfair.
     if (behind && kind.name === 'brute') kind = KINDS.walker;
     const word = this.chooseWord(kind.pool);
@@ -662,9 +702,10 @@ export class GameEngine {
     if (behind) z.behind = true;
     if (spitter) z.spit = { stage: 'walk', stop: this.between(CONFIG.spit.stopFrom, CONFIG.spit.stopTo), timer: 0, spat: 0 };
     if (crawler) z.crawl = { moving: false, timer: this.between(CONFIG.crawl.firstFrom, CONFIG.crawl.firstTo) };
+    if (armoured) z.armour = { stage: 'on', stagger: 0 };
     this.zombies.push(z);
     if (survivor) this.survivorsLeft--;
-    else { this.toSpawn--; if (spitter) this.spittersLeft--; if (crawler) this.crawlersLeft--; if (behind) this.behindLeft--; }
+    else { this.toSpawn--; if (spitter) this.spittersLeft--; if (crawler) this.crawlersLeft--; if (behind) this.behindLeft--; if (armoured) this.armouredLeft--; }
     if (behind) this.emit({ type: 'behind', zombie: z });
     return true;
   }
@@ -704,6 +745,7 @@ export class GameEngine {
   /** Puts a zombie (or anything else) on the field where a story scene wants it. The scene moves it itself. */
   place(kind: KindName, word: string, lane: number, p: number, speed = 0): Zombie {
     const z: Zombie = { id: this.nextId++, kind: KINDS[kind], word, lane, speed, p, doomed: false, born: this.clock };
+    if (z.kind.armoured) z.armour = { stage: 'on', stagger: 0 };
     this.zombies.push(z);
     return z;
   }

@@ -71,6 +71,11 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
       engine!.spitAt(actors[s.from]!, actors[s.to]!);
     }
     engine!.advance(dt);
+    // A soldier's armour is off: its second word is the one the scene gives, not one picked at random.
+    for (const [k, a] of (shot.infected ?? []).entries()) {
+      const z = actors[k]!;
+      if (a.then && z.armour?.stage === 'off' && !z.doomed && z.word !== a.then) z.word = a.then;
+    }
     for (const [k, c] of (shot.sounds ?? []).entries()) {
       if (sounded.has(k) || local < c.at) continue;
       sounded.add(k);
