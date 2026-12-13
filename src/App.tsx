@@ -17,10 +17,10 @@ function canRun3D(): boolean {
 
 export function App() {
   const [flat, setFlat] = useState(() => !canRun3D());
-  const touch = useGame(s => s.touch), phase = useGame(s => s.phase);
+  const touch = useGame(s => s.touch), phase = useGame(s => s.phase), typing = useGame(s => s.phase === 'playing' || (s.phase === 'scene' && s.typed !== null));
   useEffect(attachInput, []);
   return (
-    <div id="app" className={(touch ? 'touch ' : '') + (phase === 'playing' ? 'playing ' : '') + 'phase-' + phase}>
+    <div id="app" className={(touch ? 'touch ' : '') + (typing ? 'playing ' : '') + 'phase-' + phase}>
       <Hud />
       <main id="stage">
         <Radio />

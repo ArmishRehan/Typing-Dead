@@ -158,7 +158,7 @@ test('the Army Camp: its scenes, soldiers in armour, a checkpoint kept over a re
   await expect(card).toBeHidden({ timeout: 6000 });
   await expect(page.locator('#hud'), 'back at wave 3').toContainText('3/6', { timeout: 5000 });
   expect(await page.evaluate(() => [...(window as any).shown])).toEqual(['camp']);
-  // Kai, late: static first, then the words.
+  // Kai, late: a silence first, then the words.
   await play(page, 'Kai answering late in wave 3', 30, () => page.locator('#radio.on').filter({ hasText: 'rewinding a tape' }).count().then(n => n > 0));
 
   // The rest of the waves, to the win. The closing scene plays then.

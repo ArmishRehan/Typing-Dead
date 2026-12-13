@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../engine/config';
 import { LEVELS, levelById } from '../levels';
-import { cameraAt, lineAt, PAGES, readingTime, SCENES, sceneById, sceneLength, shotAt, STORIES, storyOf, wordShot, wordsOf } from './index';
+import { cameraAt, lineAt, owedChoice, PAGES, picked, readingTime, SCENES, sceneById, sceneLength, scenesOf, shotAt, STORIES, storyOf, typeChoice, wordShot, wordsOf } from './index';
 import type { Scene } from './types';
 
 /** Ids are kept in saves, which only accept these. */
@@ -19,7 +19,7 @@ describe('story files', () => {
   });
   it('tell the story of the levels so far: an intro, a scene after each, radio and pages', () => {
     expect(storyOf('cabin')?.before?.id).toBe('intro');
-    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'army-camp']) {
+    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'army-camp', 'the-bridge']) {
       const s = storyOf(id)!;
       expect(s.after, id).toBeDefined();
       expect(s.radio?.length, id).toBeGreaterThan(0);
@@ -35,7 +35,7 @@ describe('story files', () => {
 });
 
 describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, scene) => {
-  const level = STORIES.find(s => s.before === scene || s.after === scene || s.boss === scene)!;
+  const level = STORIES.find(s => scenesOf(s).includes(scene))!;
   it('happens where its level does, if it plays right before it or in the middle of it', () => {
     if (level.before === scene || level.boss === scene) expect(scene.scenery).toBe(levelById(level.level)!.scenery);
   });
@@ -54,11 +54,17 @@ describe.each(SCENES.map(s => [s.id, s] as [string, Scene]))('scene %s', (_, sce
       }
     }
   });
+  it('has no radio noise under Kai, or just before he speaks', () => {
+    for (const [i, shot] of scene.shots.entries()) for (const l of shot.lines ?? []) for (const s of shot.sounds ?? []) {
+      if (l.who !== 'Kai' || s.play !== 'static') continue;
+      expect(s.at > l.at + readingTime(l.text) || s.at + (s.for ?? 2) < l.at - 3, `shot ${i + 1}: "${l.text}"`).toBe(true);
+    }
+  });
   it('gives the infected words Rook can type, and time to fire', () => {
     for (const [i, shot] of scene.shots.entries()) {
       const words = wordsOf(shot);
-      for (const w of words) expect(w).toMatch(/^[a-z]+$/);
-      for (const a of words) for (const b of words) if (a !== b) expect(a.startsWith(b), `shot ${i + 1}: ${a} starts with ${b}`).toBe(false);
+      for (const w of words) expect(w).toMatch(/^[a-z]+( [a-z]+){0,2}$/);
+      for (const p of words) for (const q of words) if (p !== q) for (const a of p.split(' ')) for (const b of q.split(' ')) expect(a.startsWith(b), `shot ${i + 1}: ${a} starts with ${b}`).toBe(false);
       for (const [k, s] of (shot.shoot ?? []).entries()) {
         const word = wordShot(shot, k);
         expect(word, `shot ${i + 1} shoots an infected that is not there`).toBeDefined();
@@ -105,13 +111,61 @@ describe('radio and pages', () => {
       }
     }
   });
-  it('never talk about Kai as he or she', () => {
+  it('talk about Kai as he, never they or she', () => {
     const all = STORIES.flatMap(s => [
       ...(s.radio ?? []).map(r => r.text), ...(s.journal ?? []).flatMap(p => p.text),
-      ...[s.before, s.boss, s.after].flatMap(sc => sc?.shots.flatMap(sh => (sh.lines ?? []).map(l => l.text)) ?? []),
+      ...scenesOf(s).flatMap(sc => sc.shots.flatMap(sh => (sh.lines ?? []).map(l => l.text))),
     ]).concat(LEVELS.flatMap(l => [l.story, l.brief]));
     const sentences = all.flatMap(text => text.split(/(?<=[.!?])\s+/));
-    for (const s of sentences) if (/\bKai\b/.test(s)) expect(s, s).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);
+    for (const s of sentences) if (/\bKai\b/.test(s)) expect(s, s).not.toMatch(/\b(they|them|their|theirs|themself|she|her|hers)\b/i);
+  });
+});
+
+describe('story choices', () => {
+  const all = SCENES.filter(s => s.choice), bridge = sceneById('bridge-after')!.choice!;
+  it('have ids and words a save can keep, and words that cannot be mistaken for each other', () => {
+    expect(new Set(all.map(s => s.choice!.id)).size).toBe(all.length);
+    for (const { choice } of all) {
+      expect(choice!.id).toMatch(ID);
+      for (const o of choice!.options) expect(o.word).toMatch(/^[a-z]{2,12}$/);
+      expect(new Set(choice!.options.map(o => o.word[0])).size).toBe(choice!.options.length);
+    }
+  });
+  it('are typed letter by letter: wrong letters and other keys do nothing, Backspace takes one back', () => {
+    const type = (keys: string[], from = '') => keys.reduce((t, k) => typeChoice(bridge, t, k), from);
+    expect(type([...'save'])).toBe('save');
+    expect(type([...'xend'])).toBe('end');
+    expect(type([...'sxaqve'])).toBe('save');
+    expect(type(['e', 's', 'a'])).toBe('e');   // END begun: SAVE's letters do nothing until it is taken back
+    expect(type(['e', 'erase', ...'save', 'drop', 'Enter', ' '])).toBe('save');
+    expect(type(['erase'])).toBe('');
+    expect(type([...'saveend'])).toBe('save');
+  });
+  it('are the ones saved, only if what is saved is one of their words', () => {
+    expect(picked(bridge, {})).toBeUndefined();
+    expect(picked(bridge, { kai: { pick: 'nothing' } })).toBeUndefined();
+    expect(picked(bridge, { kai: { pick: 'end' } })?.scene.id).toBe('bridge-end');
+  });
+  it('left open are asked before a later level, never before the same or an earlier one', () => {
+    const levels = LEVELS, next = { number: 10 }, yes = () => true;
+    expect(owedChoice(levels, next, yes, {})?.id).toBe('bridge-after');
+    expect(owedChoice(levels, next, yes, { kai: { pick: 'save' } })).toBeUndefined();
+    expect(owedChoice(levels, next, () => false, {})).toBeUndefined();
+    expect(owedChoice(levels, { number: 9 }, yes, {})).toBeUndefined();
+  });
+  it('on the bridge lead to the same next place', () => {
+    for (const o of bridge.options) expect(o.scene.shots.at(-1)!.title?.text).toBe('The Tower');
+  });
+});
+
+describe('the bridge', () => {
+  it('never plays the broadcast: no alert tones, no announcer, not on the handset and not on a tape', () => {
+    const s = storyOf('the-bridge')!;
+    for (const sc of scenesOf(s)) for (const shot of sc.shots) {
+      for (const c of shot.sounds ?? []) expect(c.play, sc.id).not.toBe('alert');
+      for (const l of shot.lines ?? []) expect(l.who ?? '', l.text).not.toMatch(/broadcast/i);
+    }
+    for (const r of s.radio ?? []) expect(r.who ?? 'Kai').toMatch(/^(Kai|Theo)$/);
   });
 });
 

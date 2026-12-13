@@ -189,7 +189,7 @@ test('the pause screen shows the goal and the stars, with how far this game has 
 });
 
 test('every shot of every scene', async ({ page }, info) => {
-  test.setTimeout(300_000);   // a picture of each shot of each level's scenes: the list grows with every level
+  test.setTimeout(540_000);   // a picture of each shot of each level's scenes: the list grows with every level
   await seed(page, ['cabin', 'dead-road', 'gas-station'], []);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Endless hunt' })).toBeEnabled({ timeout: 60_000 });
@@ -202,7 +202,14 @@ test('every shot of every scene', async ({ page }, info) => {
       await page.waitForTimeout(450);
       await page.screenshot({ path: info.outputPath(`${id}-${i + 1}.png`) });
     }
-    await page.evaluate(() => (window as any).deadKeys.getState().endScene());
+    const asked = await page.evaluate(() => { const s = (window as any).deadKeys.getState(); s.endScene(); return !!s.scene.asks; });
+    if (asked) {   // nothing leads past a choice but making it; then the scene it leads to plays
+      await expect(page.getByRole('heading', { name: 'What does Rook do?' })).toBeVisible();
+      await page.keyboard.type('save');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => state(page, s => s.scene?.id)).toBe('bridge-save');
+      await page.evaluate(() => (window as any).deadKeys.getState().endScene());
+    }
     await expect(page.getByRole('heading', { name: 'The road south' })).toBeVisible();
   }
 });

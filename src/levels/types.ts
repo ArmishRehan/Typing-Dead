@@ -1,7 +1,10 @@
 import type { Plan } from '../engine/types';
 
 /** Each scenery is built in src/render3d/scenery. */
-export type SceneryName = 'cabin' | 'road' | 'station' | 'town' | 'school' | 'hospital' | 'subway' | 'camp';
+export type SceneryName = 'cabin' | 'road' | 'station' | 'town' | 'school' | 'hospital' | 'subway' | 'camp' | 'bridge';
+
+/** Places seen by day. Kept here, apart from the 3D code, so the flat version can paint a morning too. */
+export const DAYLIT: ReadonlySet<SceneryName> = new Set<SceneryName>(['bridge']);
 
 /** One star. Every star also needs the level to be cleared. */
 export type StarRule =

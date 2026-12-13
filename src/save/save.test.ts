@@ -6,13 +6,13 @@ const run = { won: true, kills: 10, letters: 60, keystrokes: 64, seconds: 50, wp
 function laptop(): SaveData {
   let s = emptySave();
   s = { ...s, progress: { cabin: { stars: 3, best: 900 }, 'dead-road': { stars: 1, best: 500 } }, endlessBest: 2000 };
-  s = { ...s, settings: { mode: 'hard', view: 'third', blood: false, story: false, at: 200 }, story: { seen: ['intro'], pages: ['cabin-flyer'] } };
+  s = { ...s, settings: { mode: 'hard', view: 'third', blood: false, story: false, at: 200 }, story: { seen: ['intro'], pages: ['cabin-flyer'], choices: { kai: { pick: 'save', at: 300 } } } };
   return addRun(addRun(s, 'laptop', run), 'laptop', { ...run, won: false, wpm: 55 });
 }
 function phone(): SaveData {
   let s = emptySave();
   s = { ...s, progress: { cabin: { stars: 1, best: 1200 }, 'gas-station': { stars: 2, best: 300 } }, endlessBest: 800, upgrades: { fence: 2 } };
-  s = { ...s, settings: { mode: 'easy', view: 'first', blood: true, story: true, at: 100 }, story: { seen: ['cabin-after', 'intro'], pages: ['road-note'] } };
+  s = { ...s, settings: { mode: 'easy', view: 'first', blood: true, story: true, at: 100 }, story: { seen: ['cabin-after', 'intro'], pages: ['road-note'], choices: { kai: { pick: 'end', at: 250 } } } };
   return addRun(s, 'phone', { ...run, wpm: 30 });
 }
 
@@ -24,7 +24,7 @@ describe('merging saves', () => {
     expect(m.upgrades).toEqual({ fence: 2 });
     expect(m.settings.mode).toBe('hard');   // changed most recently
     expect(m.settings.story).toBe(false);
-    expect(m.story).toEqual({ seen: ['cabin-after', 'intro'], pages: ['cabin-flyer', 'road-note'] });
+    expect(m.story).toEqual({ seen: ['cabin-after', 'intro'], pages: ['cabin-flyer', 'road-note'], choices: { kai: { pick: 'save', at: 300 } } });
   });
 
   it('adds up play from two devices, and counting twice changes nothing', () => {
@@ -63,7 +63,7 @@ describe('reading saves', () => {
     expect(s.endlessBest).toBe(0);
     expect(s.upgrades).toEqual({ fence: 100, gun: 0 });
     expect(s.settings).toEqual({ mode: 'normal', view: 'first', blood: true, story: true, at: 0 });
-    expect(s.story).toEqual({ seen: ['intro'], pages: [] });
+    expect(s.story).toEqual({ seen: ['intro'], pages: [], choices: {} });
     expect(s.stats).toEqual({ d: { games: 0, wins: 0, kills: 4, letters: 0, keystrokes: 0, seconds: 0, bestWpm: 0 } });
     expect(sanitize(null)).toEqual(emptySave());
     expect(sanitize([1, 2])).toEqual(emptySave());
@@ -71,7 +71,7 @@ describe('reading saves', () => {
 
   it('reads saves from before the story was added', () => {
     const s = sanitize({ v: 1, progress: { cabin: { stars: 1, best: 10 } }, settings: { mode: 'hard', view: 'first', blood: true, at: 5 } });
-    expect(s.story).toEqual({ seen: [], pages: [] });
+    expect(s.story).toEqual({ seen: [], pages: [], choices: {} });
     expect(s.settings.story).toBe(true);
   });
 
@@ -200,5 +200,30 @@ describe('checkpoints in a boss fight', () => {
     const back = await decodeSave(await encodeSave(save));
     expect(back.progress['the-school']!.checkpoint).toMatchObject({ wave: 6, boss: 2, bossLost: 1 });
     expect(same(back, save)).toBe(true);
+  });
+});
+
+describe('story choices', () => {
+  const chose = (pick: unknown, at: unknown) => sanitize({ story: { seen: [], pages: [], choices: { kai: { pick, at } } } });
+
+  it('are not made yet in a save from before there were any, which still loads', async () => {
+    const s = sanitize({ v: 1, progress: { 'the-bridge': { stars: 2, best: 10 } }, story: { seen: ['intro'], pages: ['bridge-ines'] } });
+    expect(s.story).toEqual({ seen: ['intro'], pages: ['bridge-ines'], choices: {} });
+    expect(merge(s, chose('save', 5)).story.choices).toEqual({ kai: { pick: 'save', at: 5 } });
+  });
+  it('keep the newer answer when two devices merge, whatever the order', () => {
+    const early = chose('save', 100), late = chose('end', 200);
+    expect(merge(early, late).story.choices.kai!.pick).toBe('end');
+    expect(merge(late, early).story.choices.kai!.pick).toBe('end');
+    expect(same(merge(chose('save', 100), chose('end', 100)), merge(chose('end', 100), chose('save', 100)))).toBe(true);
+  });
+  it('survive a save code', async () => {
+    const { encodeSave, decodeSave } = await import('./code');
+    for (const pick of ['save', 'end']) expect((await decodeSave(await encodeSave(chose(pick, 1.7e12)))).story.choices).toEqual({ kai: { pick, at: 1.7e12 } });
+  });
+  it('drop damaged ones', () => {
+    for (const bad of [7, null, '', 'SAVE!', 'x'.repeat(60)]) expect(chose(bad, 5).story.choices).toEqual({});
+    expect(chose('save', 'x').story.choices).toEqual({ kai: { pick: 'save', at: 0 } });
+    expect(sanitize({ story: { choices: 'kai' } }).story.choices).toEqual({});
   });
 });

@@ -99,7 +99,6 @@ export default {
         length: 10, rook: 'hidden', lamp: [5.2, 2.1, 8.4],
         camera: { pos: [2.1, 1.65, 8.3], look: [6.4, 1.05, 9.8], fov: 50 },
         moveTo: { pos: [2.9, 1.6, 8.6], look: [6.4, 1.05, 9.7], fov: 46 },
-        sounds: [{ at: 0.2, play: 'static', for: 9.6 }],
         lines: [
           { at: 0.5, text: 'The radio room. The sets are still on, turned low.' },
           { at: 5.6, who: 'Kai', text: "Don't touch the dials, Rook." },
@@ -137,7 +136,7 @@ export default {
       },
       {
         length: 3.5, screen: 'black',
-        title: { text: 'The Bridge', sub: 'Level 9 is on its way', at: 0.3 },
+        title: { text: 'The Bridge', sub: 'Next', at: 0.3 },
       },
     ],
   },
@@ -145,8 +144,8 @@ export default {
   radio: [
     { when: 'start', text: 'Two words for the soldiers. Their armour first.' },
     { when: { page: 'camp-teletype' }, text: "The message log's on that table. Get it." },
-    // Kai, late, for once: a little static first. Read again after level 9, it is the first sign.
-    { when: { wave: 3 }, static: 2, text: "Sorry, Rook. I was rewinding a tape. I'm here." },
+    // Kai, late, for once: a little silence first. Read again after level 9, it is the first sign.
+    { when: { wave: 3 }, late: 2, text: "Sorry, Rook. I was rewinding a tape. I'm here." },
     { when: 'checkpoint', text: "You're holding. The door's right behind you." },
     { when: { wave: 4 }, who: 'Theo', text: "Kai? I found a blanket in the booth. I'm being very quiet." },
     { when: { wave: 5 }, text: "That's good, Theo. Keep being quiet. Go on, Rook." },

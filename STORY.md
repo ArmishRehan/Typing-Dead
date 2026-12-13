@@ -11,10 +11,10 @@ On Sunday at 9 PM, a "county alert test" played on every radio and TV channel in
 said to stay indoors and keep listening. Everyone who listened to the end turned. The infected keep
 repeating the last word they heard ("listen", "tuned", "stay", "indoors"), and that word hangs over each one.
 
-**Rook** (the player) is a hunter who lives in a cabin past the power lines, with no radio, so Rook
+**Rook** (the player, he/him) is a hunter who lives in a cabin past the power lines, with no radio, so he
 never heard it.
 
-**Kai** (they/them) is a survivor hiding at a radio relay station on Route 9. Kai reaches Rook on an old
+**Kai** (he/him) is a survivor hiding at a radio relay station on Route 9. Kai reaches Rook on an old
 handset and guides Rook south. Kai's mom and little brother **Theo** live in Harrow Creek.
 
 ---

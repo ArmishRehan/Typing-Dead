@@ -12,7 +12,7 @@ export interface Case {
   level: string | null;
   scenery: string;
   what: 'play' | 'boss' | 'menu' | 'scene';
-  /** Kinds put on the field, in turn. */
+  /** Kinds put on the field, in turn. phrase: a walker with three words (level 9). */
   kinds?: string[];
   scene?: string;
   /** How many come from behind (the subway). */
@@ -31,16 +31,17 @@ export const LEVEL_CASES: Case[] = [
   L(6, 'the-hospital', 'hospital', ['walker', 'spitter', 'runner', 'brute']),
   L(7, 'the-subway', 'subway', ['walker', 'crawler', 'runner', 'brute'], 1),
   L(8, 'army-camp', 'camp', ['walker', 'soldier', 'runner', 'brute']),
+  L(9, 'the-bridge', 'bridge', ['walker', 'runner', 'brute', 'phrase']),
 ];
 export const BOSS_CASE: Case = { name: 'L5 boss (Choir)', level: 'the-school', scenery: 'school', what: 'boss', kinds: ['walker', 'runner', 'brute'] };
 export const MENU_CASE: Case = { name: 'menu', level: 'cabin', scenery: 'cabin', what: 'menu' };
 export const SCENE_CASES: Case[] = [
   ['cabin', 'cabin', 'intro'], ['dead-road', 'road', 'road-after'], ['gas-station', 'station', 'station-after'],
   ['harrow-creek', 'town', 'creek-before'], ['the-school', 'school', 'school-hall'], ['the-hospital', 'hospital', 'hospital-before'],
-  ['the-subway', 'subway', 'subway-before'], ['army-camp', 'camp', 'camp-before'],
+  ['the-subway', 'subway', 'subway-before'], ['army-camp', 'camp', 'camp-before'], ['the-bridge', 'bridge', 'bridge-before'],
 ].map(([level, scenery, scene], i) => ({ name: `scene ${i + 1} ${scene}`, level: level!, scenery: scenery!, what: 'scene' as const, scene: scene! }));
 
-const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway', 'army-camp'];
+const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway', 'army-camp', 'the-bridge'];
 
 /** Opens the game with every level unlocked, the story on, sound off and the given quality. */
 export async function open(page: Page, quality: 'auto' | 'low' | 'medium' | 'high') {
@@ -119,8 +120,8 @@ export async function fill(page: Page, c: Case) {
     engine.zombies = engine.zombies.filter((z: any) => z.kind.blast || z.kind.boss || z.kind.page);
     const n = boss ? 8 : 12;
     for (let i = 0; i < n; i++) {
-      const kind = (kinds as string[])[i % (kinds as string[]).length]!;
-      const z = engine.place(kind, 'abcdefghijkl'[i] + 'zzzzz', i / (n / 2) - 0.92, 0.1 + (i % 4) * 0.15, 0.008);
+      const name = (kinds as string[])[i % (kinds as string[]).length]!, kind = name === 'phrase' ? 'walker' : name;
+      const z = engine.place(kind, 'abcdefghijkl'[i] + (name === 'phrase' ? 'zzz zz zzzzz' : 'zzzzz'), i / (n / 2) - 0.92, 0.1 + (i % 4) * 0.15, 0.008);
       if (kind === 'crawler') z.crawl = { moving: false, timer: 0.5 + i * 0.3 };
       if (kind === 'spitter') z.spit = { stage: 'walk', stop: 0.95, timer: 0, spat: 0 };
     }

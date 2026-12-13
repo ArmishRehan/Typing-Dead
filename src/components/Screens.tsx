@@ -6,7 +6,7 @@ import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/sto
 import { SaveScreen } from './SaveScreen';
 import { Journal } from './Journal';
 import { SceneScreen } from './SceneScreen';
-import { PAGES, storyOf } from '../story';
+import { PAGES, picked, storyOf } from '../story';
 
 const MODE_LABELS: [ModeName, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 
@@ -133,7 +133,7 @@ function LevelMap() {
 
 /** Watch this level's scenes again, and how many of its journal pages have been found. */
 function StoryRow({ level, cleared }: { level: LevelDef; cleared: boolean }) {
-  const seen = useGame(s => s.seen), found = useGame(s => s.pages);
+  const seen = useGame(s => s.seen), found = useGame(s => s.pages), choices = useGame(s => s.choices);
   const story = storyOf(level.id);
   if (!story) return null;
   const { playScene } = useGame.getState();
@@ -142,9 +142,12 @@ function StoryRow({ level, cleared }: { level: LevelDef; cleared: boolean }) {
   const middle = story.boss && seen.includes(story.boss.id) ? story.boss : undefined;
   const scenes = [story.before, middle, after].filter(s => s !== undefined);
   const pages = story.journal ?? [];
+  // A level that ends on a choice: still to be made (the game was closed before it was), or what it was.
+  const made = picked(after?.choice, choices), owed = !!after?.choice && !made;
   return (
     <div className="story-row">
-      {scenes.map(s => <button key={s.id} className="chip" onClick={() => playScene(s.id, 'map')}><i aria-hidden="true">▶</i> {s.title}</button>)}
+      {scenes.map(s => <button key={s.id} className={'chip' + (owed && s === after ? ' owed' : '')} onClick={() => playScene(s.id, 'map')}><i aria-hidden="true">▶</i> {s.title}{owed && s === after ? ': a choice to make' : ''}</button>)}
+      {made && <span className="hint">You chose <b>{made.word.toUpperCase()}</b>. Clear the level again to choose again.</span>}
       {pages.length > 0 && <span className="hint">Pages found here: <b>{pages.filter(p => found.includes(p.id)).length} of {pages.length}</b></span>}
     </div>
   );
@@ -295,13 +298,13 @@ function GameOver() {
 }
 
 export function Screens() {
-  const phase = useGame(s => s.phase);
+  const phase = useGame(s => s.phase), scene = useGame(s => s.scene?.id);
   if (phase === 'menu') return <Menu />;
   if (phase === 'map') return <LevelMap />;
   if (phase === 'paused') return <Paused />;
   if (phase === 'over') return <GameOver />;
   if (phase === 'save') return <SaveScreen />;
-  if (phase === 'scene') return <SceneScreen />;
+  if (phase === 'scene') return <SceneScreen key={scene} />;
   if (phase === 'journal') return <Journal />;
   return null;
 }

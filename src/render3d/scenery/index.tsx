@@ -1,5 +1,7 @@
 import type { SceneryName } from '../../levels';
 import type { Quality } from '../../game/store';
+import { MORNING, type Daylight } from '../daylight';
+import { Bridge } from './Bridge';
 import { Cabin } from './Cabin';
 import { Camp } from './Camp';
 import { Hospital } from './Hospital';
@@ -31,6 +33,8 @@ export interface Scenery {
   lowFence?: number;
   /** How much of the night sky's light reaches in, 0 to 1 (1 outdoors). Lower indoors, where the place's own lamps light it. */
   sky?: number;
+  /** It is day: the sky, sun, fog and exposure to use instead of the night's. No rain, no moon, the flashlight and lantern off. */
+  day?: Daylight;
 }
 
 /** Every place a level can happen. A new level either reuses one or adds one here. */
@@ -43,4 +47,5 @@ export const SCENERY: Record<SceneryName, Scenery> = {
   hospital: { build: Hospital, fog: '#0b1013', menuLamp: [2.2, 2.4, 3.4], files: [], indoors: true, sky: 0.35 },
   subway: { build: Subway, fog: '#0a0d0f', menuLamp: [1.6, 2.4, 3.2], files: [], indoors: true, sky: 0.3, lowFence: 0.38 },
   camp: { build: Camp, fog: '#141b21', menuLamp: [2, 2.4, 3.6], files: ['car', 'barrier', 'tyre', 'barrel'], hardGround: true, bodies: 0.3, noMist: true },
+  bridge: { build: Bridge, fog: MORNING.haze, menuLamp: [2, 2.4, 3.6], files: ['barrier', 'tyre', 'kai'], hardGround: true, noMist: true, day: MORNING },
 };

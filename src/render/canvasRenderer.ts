@@ -1,6 +1,6 @@
 import { CONFIG } from '../engine/config';
 import { BEAM } from '../engine/flashlight';
-import type { GameEngine } from '../engine/engine';
+import { wordsLeft, type GameEngine } from '../engine/engine';
 import type { Bullet, GameEvent, KindName, Zombie } from '../engine/types';
 import { waveBanner } from '../game/banner';
 
@@ -39,7 +39,8 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngine): Renderer {
+/** day: the one level seen in the morning (levels/types.ts, DAYLIT), on its bridge, instead of the field at night. */
+export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngine, day = false): Renderer {
   const ctx = canvas.getContext('2d', { alpha: false })!;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 1, H = 1, unit = 1, horizon = 0, fenceY = 0, now = 0;
@@ -105,7 +106,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       seen.add(z.id);
       const v = ensureView(z);
       // A boss says its phrase a word at a time, and has nothing to type between phases.
-      v.p = z.p; v.doomed = z.doomed || (!!z.kind.boss && engine.bossResting); v.word = z.word;
+      v.p = z.p; v.doomed = z.doomed || (!!z.kind.boss && engine.bossResting); v.word = z.phrase && !z.doomed ? wordsLeft(z).join(' ') : z.word;
       place(v);
       return v;
     });
@@ -136,6 +137,11 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
         const v = ensureView(e.bullet.zombie), h = hunterPos(), len = 84 * unit;
         fx.aim = aimAt(v); fx.flash = 0.09; fx.shake = Math.max(fx.shake, 3);
         muzzles.set(e.bullet, { x: h.x + Math.sin(fx.aim) * len, y: h.y - 40 * unit - Math.cos(fx.aim) * len * 0.6 });
+        break;
+      }
+      case 'phraseHit': {
+        const v = ensureView(e.bullet.zombie);
+        floats.push({ x: v.x, y: v.y - 70 * v.s, text: '+' + e.bullet.points, life: 0.9 });
         break;
       }
       case 'kill': {
@@ -172,6 +178,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+    if (day) { paintMorning(x); return c; }
     let grad = x.createLinearGradient(0, 0, 0, horizon);
     grad.addColorStop(0, '#0f2226'); grad.addColorStop(1, '#3d4f45');
     x.fillStyle = grad; x.fillRect(0, 0, W, horizon + 1);
@@ -212,6 +219,37 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       x.beginPath(); x.moveTo(gx, y); x.lineTo(gx + rnd() * 6 - 3, y - l); x.stroke();
     }
     return c;
+  }
+
+  /** The bridge in the morning: pale sky, the river's haze, the towers and cables, the road. */
+  function paintMorning(x: CanvasRenderingContext2D) {
+    let grad = x.createLinearGradient(0, 0, 0, horizon);
+    grad.addColorStop(0, '#7f9bb5'); grad.addColorStop(1, '#c3cdd2');
+    x.fillStyle = grad; x.fillRect(0, 0, W, horizon + 1);
+    x.fillStyle = '#a3b0b5';
+    x.beginPath(); x.moveTo(0, horizon);
+    for (let i = 0; i <= 24; i++) x.lineTo((i / 24) * W, horizon - (14 + 10 * Math.sin(i * 1.3) + 6 * Math.sin(i * 2.9)) * unit);
+    x.lineTo(W, horizon); x.fill();
+    // Halvorsen's tower, far off to the left; the bridge's near tower and cables.
+    const line = (color: string, w: number, ...p: [number, number][]) => { x.strokeStyle = color; x.lineWidth = w * unit; x.beginPath(); p.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); };
+    const tx = W * 0.34, high = horizon * 0.78;
+    line('#a98d88', 2, [tx - 9 * unit, horizon], [tx, horizon - high], [tx + 9 * unit, horizon]);
+    for (let k = 1; k < 6; k++) line('#a98d88', 1, [tx - 9 * unit * (1 - k / 6), horizon - (high * k) / 6], [tx + 9 * unit * (1 - k / 6), horizon - (high * k) / 6]);
+    const wide = 120 * unit, top = horizon * 0.12;
+    for (const s of [-1, 1]) {
+      line('#6f827e', 9, [W / 2 + s * wide, horizon + 4], [W / 2 + s * wide, top]);
+      line('#7f8e8d', 3, [W / 2 + s * wide, top], [W / 2 + s * (wide + W * 0.2), horizon * 0.75], [W / 2 + s * W * 0.62, horizon * 1.5]);
+    }
+    line('#6f827e', 7, [W / 2 - wide, top + 8 * unit], [W / 2 + wide, top + 8 * unit]);
+    line('#6f827e', 6, [W / 2 - wide, horizon * 0.62], [W / 2 + wide, horizon * 0.62]);
+    // The road, the river's haze over its far end.
+    grad = x.createLinearGradient(0, horizon, 0, H);
+    grad.addColorStop(0, '#bcc7cb'); grad.addColorStop(0.16, '#8d9495'); grad.addColorStop(1, '#5d605e');
+    x.fillStyle = grad; x.fillRect(0, horizon, W, H);
+    x.fillStyle = 'rgba(190,160,70,.75)';
+    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(W / 2 + s * 2 * unit, horizon + 20 * unit); x.lineTo(W / 2 + s * 3.5 * unit, horizon + 20 * unit); x.lineTo(W / 2 + s * 18 * unit, H); x.lineTo(W / 2 + s * 10 * unit, H); x.fill(); }
+    x.strokeStyle = 'rgba(50,52,52,.35)'; x.lineWidth = 1.5;
+    for (let i = 0; i < 14; i++) { const y = lerp(horizon + 40 * unit, H, (i * 0.37) % 1), a = ((i * 0.618) % 1) * W; x.beginPath(); x.moveTo(a, y); x.lineTo(a + 26 * unit, y + 7 * unit); x.lineTo(a + 44 * unit, y + 3 * unit); x.stroke(); }
   }
 
   function drawBarrel(z: View) {
@@ -361,6 +399,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       ctx.fillStyle = living ? (on ? '#f2b7a8' : 'rgba(196,236,206,.94)') : on ? '#efe6cf' : 'rgba(9,17,18,.86)';
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill();
       if (living) { ctx.strokeStyle = on ? '#b3261e' : '#3f9a63'; ctx.lineWidth = 2; ctx.stroke(); }
+      else if (z.z.phrase) { ctx.strokeStyle = z.p > 0.72 ? '#e2483d' : '#7fb2d6'; ctx.lineWidth = 2; ctx.stroke(); }
       else if (z.p > 0.72) { ctx.strokeStyle = '#e2483d'; ctx.lineWidth = 2; ctx.stroke(); }
       const done = on ? engine.typed : '', cy = y + h / 2 + 1;
       const dw = ctx.measureText(done).width;

@@ -26,14 +26,14 @@ The scene format is in `README.md` and `src/story/types.ts`; this file is only a
 
 | Who | Facts so far |
 |---|---|
-| **Rook** | The player. A hunter alone in a cabin on Pine Ridge, past the power lines. Never heard the broadcast. Silent: has no lines. |
-| **Kai** | Survivor on the radio (channel 9) at the **radio relay station**, 30 miles south on Route 9, at the **near end of the river bridge** (level 8), with a window that looks across to the tower. Cannot travel. Warm, steady, practical. **Always they/them.** Becomes infected by level 9 (how is still open). |
+| **Rook** | The player. He/him. A hunter alone in a cabin on Pine Ridge, past the power lines. Never heard the broadcast. Silent: has no lines. |
+| **Kai** | Survivor on the radio (channel 9) at the **radio relay station**, 30 miles south on Route 9, at the **near end of the river bridge** (level 8), with a window that looks across to the tower. Cannot travel. Warm, steady, practical. **He/him.** About twenty: short black hair, a light beard and no moustache, a blue hoodie with the sleeves pushed up, headphones round his neck. Seen for the first time in level 9, already turned: he played his tapes of the broadcast back four seconds at a time, and in the end had heard all of it. What becomes of him is the player's choice (level 9, SAVE or END). |
 | **Mom** | Kai's mother, Harrow Creek. Wrote Kai a postcard: Theo's school play is Sunday at nine in the hall, the whole town is coming. She sat in the front row, always in her **red scarf**. She stayed in her seat and listened to the end of the alert, so she turned with the rest of the audience: one of the ordinary infected in the hall, never part of the Choir. **She died in the hall in level 5.** Seen **only in the hall's front row**, during the Choir fight, never in the hallway: nobody names her, her word is an ordinary one (*applause*), and only the flashlight shows her red scarf. Shown gently: no blood, no lingering. |
-| **Theo** | Kai's little brother, Harrow Creek. The Oak Tree in the third grade's play *The Acorn and the Oak* (one line). Answered the radio after level 3: *"We're still at the school. The lights went out. They're singing in the hall."* **Alive.** He was backstage in his tree costume when the alert played, hid in the projection booth with his hands over his ears and never heard the end. Since level 5 he waits in the booth, on channel 9. Frightened, few words. |
+| **Theo** | Kai's little brother, Harrow Creek. The Oak Tree in the third grade's play *The Acorn and the Oak* (one line). Answered the radio after level 3: *"We're still at the school. The lights went out. They're singing in the hall."* **Alive.** He was backstage in his tree costume when the alert played, hid in the projection booth with his hands over his ears and never heard the end. Since level 5 he waits in the booth, on channel 9. Frightened, few words. After level 9 he knows the truth about Kai and **keeps channel 9** himself. In the tree costume only in level 5: **if he is seen again he is out of it**, a small schoolboy who looks like a younger Kai, short black hair, a blue jumper and jeans. |
 | **The Choir** | The level 5 boss. The adults who led the songs on stage: **Ms Rowe**, the music teacher, and the **parent choir** (six parents in maroon choir robes). They were singing into the microphones when the alert came through the hall's new Halvorsen speakers, and they turned together. They chant **one phrase as a group**, in three phases: *please stay seated* (what Ms Rowe told the audience), *grow little acorn grow* (the song from the play), *stay indoors keep listening* (the broadcast). Some parents fall with each phase; Ms Rowe falls last. No children are in the Choir. |
 | Ms Rowe | Music teacher, Harrow Creek School. Ran the play; her note told the choir to keep singing over the alert test. Leads the Choir. |
 | Dale | Fire lookout, Pine Ridge. His partner **Marta** kept listening and turned. Dale headed for Rook's cabin. |
-| Ines | On foot, walking south from the blue van. Heard Kai on channel 9. |
+| Ines | On foot, walking south from the blue van. Heard Kai on channel 9. Reached the relay station the night before level 9; Kai would not open the door, gave her a flashlight and peaches through the window and sent her upriver, away from the tower. Alive, as far as anyone knows. |
 | Ray | Hollis Fuel night shift. **Pete** turned up the TV, now stands by pump 2 saying "tuned". |
 | **Otis** | Harrow Creek, lives next door to the general store. Stayed home on Sunday, so never heard it. The first survivor Rook saves (level 4). Tells Rook the whole town went to the play. |
 | Dr Osei | ER doctor, St. Agnes County Hospital. Called Halvorsen at 21:04 on Sunday night and begged them to stop the test. Heard only on the switchboard tape (level 6). |
@@ -62,12 +62,12 @@ fence is safe and helps patch it. In scenes they are actors with `kind: 'survivo
 Pine Ridge (cabin) → Route 9 (Dead Road) → Hollis Fuel (gas station) → **Harrow Creek** (town, 12 miles on:
 Main Street, the general store, Creek Diner, the pharmacy, Mom's house) → **Harrow Creek School** (across the end of
 Main Street; the hall is inside) → **St. Agnes County Hospital** → **Kessler Avenue** station on the City Line (the evacuation train, car 3) → the tunnels
-east to **Ardent Yard**, the end of the line → **Camp Ardent** (on the hill above the yard) → the bridge → Halvorsen's broadcast tower.
+east to **Ardent Yard**, the end of the line → **Camp Ardent** (on the hill above the yard) → **Kai's relay station** and **the river bridge** → Halvorsen's broadcast tower, on the far bank.
 
 ## Levels
 
 ### 1. The Cabin (done)
-Rook holds the fence on Pine Ridge. Kai makes first contact. After: by dawn the field is quiet; Kai says they are at the
+Rook holds the fence on Pine Ridge. Kai makes first contact. After: by dawn the field is quiet; Kai says he is at the
 relay station on Route 9 and warns that some infected run now.
 
 ### 2. Dead Road (done)
@@ -170,7 +170,7 @@ Avenue and left there; one kept radio turned car 3. The army at Ardent is waitin
 Kai is **recording the broadcast** at night with the speaker off, to find where it comes from.
 **Why Rook is safe and Kai is not:** Rook's handset carries only channel 9, Kai's voice; it has never played the
 broadcast. Only listening to the end turns a person, and Kai is not listening, only watching the needles. This is
-the setup for level 9: Kai's tapes are how Kai comes to hear it. Not said yet, and never said by Kai.
+the setup for level 9: his tapes are how he comes to hear it. Not said here, and never said by Kai himself.
 
 ### 8. Army Camp (done)
 **Camp Ardent**, on the hill above Ardent Yard, the night after the subway. Rook holds the sandbags in front of the
@@ -188,7 +188,7 @@ costs one section. A third star for keeping 3 fence sections. Pages: the radio r
 Office's test at 21:00; 21:06 DO NOT INTERRUPT THE SIGNAL, acknowledged 21:07 "Order from above"; Monday 05:30 all units
 withdraw, Ardent holds for relief, await word) and **the captain's papers** (the convoys left at dawn without them;
 District wouldn't say who the Office is, then stopped answering; the memo, "achieved its aim"; radios off at nine,
-but some men keep theirs on, and tonight so will he). Kai answers **late** once, at wave 3: static, then *"Sorry,
+but some men keep theirs on, and tonight so will he). Kai answers **late** once, at wave 3: a silence, then *"Sorry,
 Rook. I was rewinding a tape. I'm here."* Theo has found a blanket and is being very quiet.
 After (scene *The radio room*): the camp is quiet. In the radio room the sets are still on, turned low, and the
 operator sits slumped at the desk with his headset on (Kai: *"Don't touch the dials, Rook."*). Pinned over the sets:
@@ -202,8 +202,51 @@ all-clear, which never came); the army logged the order, acknowledged it and wit
 comes from, and the relay station is at the near end of the bridge. Kai is **not** infected yet; the late answer at
 wave 3 is the only sign, and can be read innocently.
 
-### 9. The Bridge (planned)
-Rook reaches Kai, who is already infected. The story choice (typed): SAVE or END.
+### 9. The Bridge (done)
+The river bridge, the next **morning**: the only daytime level. Rook holds the near end, by Kai's relay station; the
+infected come over from the tower side, between cars people left when they walked.
+Before (scene *The river road*): black, the river. The road down from Camp Ardent; the bridge, Halvorsen's tower on
+the far side. Kai is there, but a little off: *"Rook. Is it morning?"* / *"Sorry. I was listening. To the needles, I
+mean."* An infected with a whole phrase, *help is coming*, typed a word at a time (*"These ones kept more of the message
+than one word."*). The station door is shut, and Kai doesn't open it: *"Hold the bridge. Then come in."*
+During: the new infected carry **phrases**, two or three words off the broadcast (one, for the soldiers, off the
+army's sets: *await orders*, *hold the line*) on a rounded blue tag. Each word is typed in turn; finished words stay
+done after a mistake. Kai goes wrong a little more every time he speaks: two seconds late, then three, then shorter
+(*"Good. That's good."* / *"Paper. My paper."*), then saying a word twice (*"Quiet, Theo. Quiet. Quiet."*), and in the
+last wave only *"Rook. Rook. Rook."* Theo has eaten the last cracker and asks if Kai is there. Pages: **a note under a
+wiper** from Ines (Kai would not open the door to her: he'd made a mistake with a tape) and **a page from the tape log**
+by Kai (taped it with the speaker off; a tone under the last words; played back four seconds, only four; *"I'm being
+careful."*).
+After (scene *Channel 9*): the bridge is quiet, and *"Rook. Rook. Rook."* comes from the handset and from behind the
+door, which isn't locked. A tape has run out, its end going round. The speaker switch is on. On the wall, *4 SECONDS AT
+A TIME*, every piece ticked: *"Four seconds at a time, he had heard all
+of it. That is how Kai turned."* One box, *FOR ROOK*, and on its lid *"It's the tower. Whatever you do now, it's all
+right."*, written while he still could; Rook takes the tape in it with him. Then Kai, at the window that faces the tower: *"He is younger than he
+sounded."* He turns round.
+**The choice:** *What does Rook do?* The player types **SAVE** or **END** and confirms it. No timer, nothing else counts,
+Skip leads to it and never past it. It is kept in saves and save codes (id *kai*). Clearing the level again asks again,
+and the new answer replaces the old; watching the scene again from the map shows the ending that was chosen. If the
+game was closed before answering, the win is kept, the map offers the choice, and level 10 asks before it starts.
+- **SAVE** (scene *Shut in*): Rook turns off the speaker, then the set. Kai stops saying it. *"He won't get better. But
+  it's quiet now."* / *"He isn't afraid. He watches the river."* Rook shuts the door and wedges it. Theo: *"Rook? Is he
+  okay?"* Rook tells Theo the truth. Theo: *"Then I'll stay on. Somebody should be on channel nine."*
+- **END** (scene *One shot*): Rook turns the set off and stays with him a while. From outside, one shot, then only the
+  river. Rook leaves him by the window, under his coat; he is never shown. Theo: *"Kai stopped."* Rook tells Theo the
+  truth. Theo: *"Okay."* / *"I'll stay on. Somebody should be on channel nine."*
+Both: Rook crosses the bridge. Title card: The Tower.
+**Settled:** how Kai turned; where the broadcast is sent from, for certain; Theo knows, and is the voice on channel 9 now.
+**Nobody comes back.** Turning the broadcast off will not cure anyone: those who turned are gone, and Rook did no wrong in
+shooting them. SAVE does not save Kai's life; it only leaves him a quiet one, and a peaceful end.
+**Rook's handset has still never played the broadcast**, and nothing in this level plays it, not even a tape.
+
+#### What the choice means for level 10
+The level itself plays the same either way. What differs is who is heard and how it ends:
+- **SAVE:** Kai is alive, infected and shut in, in sight of the tower. When the broadcast stops he goes quiet with all the
+  others, peacefully, at his window. Level 10's ending decides how that is told. He can't help or speak to Rook: his set is off.
+- **END:** Kai is dead. Nothing of him is heard except the tape he left for Rook.
+- **Both:** Theo is on channel 9 in Kai's place, and knows. Rook has the tape from the box FOR ROOK and the tower's bearing.
+- **Reading it in code:** `picked(choice, choices)` in `src/story/index.ts`, or `useGame.getState().choices.kai?.pick`
+  (`'save'`, `'end'`, or nothing if it was never answered; `owedChoice` makes sure it has been before a later level starts).
 
 ### 10. The Tower (planned)
 Rook ends the broadcast at Halvorsen's tower. Boss: the **Announcer**. Two endings, set by the choice on the bridge.
@@ -212,13 +255,16 @@ Rook ends the broadcast at Halvorsen's tower. Boss: the **Announcer**. Two endin
 
 - ~~Who gave the order not to interrupt the signal, and why (8).~~ **Settled in level 8:** the State Continuity
   Office, to finish its stay-put test.
-- How Kai becomes infected while staying off the broadcast (9). Set up in level 7: Kai tapes the broadcast at night,
-  speaker off, watching the needles, to find where it comes from. Level 9 should pay this off (Kai plays a tape back,
-  or listens to check something), never through Rook's handset, which only carries channel 9: if Kai heard it over
-  that radio, so would Rook. Level 8 adds Kai answering late once (*"I was rewinding a tape"*), and puts the relay
+- ~~How Kai becomes infected while staying off the broadcast (9).~~ **Settled in level 9:** he played his tapes back, four
+  seconds at a time, to hear a tone under the last words; the pieces added up. Set up in level 7: Kai tapes the broadcast at night,
+  speaker off, watching the needles, to find where it comes from. Never through Rook's handset, which only carries
+  channel 9 and has never played the broadcast. Level 8 adds Kai answering late once (*"I was rewinding a tape"*), and puts the relay
   station at the near end of the bridge, in sight of the tower.
 - ~~Who sent the train and who the army at Ardent is waiting for (8).~~ **Settled in level 8:** the army, pulling
   back on the Office's emergency command; Ardent waited for the Office's all-clear, which never came.
+- What becomes of Kai if he was saved, and of Theo alone on channel 9 (10). See "What the choice means for level 10".
+- What is on the tape from the box FOR ROOK (10). Kai wrote *"It's the tower. Whatever you do now, it's all right."* on its lid; Rook
+  took the tape with him, and nobody has played it.
 - What the Announcer is: the voice itself, or a person still reading it (10).
 
 ## Ids and words already used
@@ -227,9 +273,11 @@ Never reuse an id. Avoid reusing a page word, so pages stay easy to spot.
 
 | Scene ids | Page ids (word) |
 |---|---|
-| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after, hospital-before, hospital-after, subway-before, subway-after, camp-before, camp-after | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume), hospital-triage (triage), hospital-switchboard (operator), subway-driver (driver), subway-ration (ration), camp-teletype (teletype), camp-captain (captain) |
+| intro, cabin-after, road-after, station-after, creek-before, creek-after, school-before, school-hall, school-after, hospital-before, hospital-after, subway-before, subway-after, camp-before, camp-after, bridge-before, bridge-after, bridge-save, bridge-end | cabin-lookout (ranger), cabin-flyer (sunday), road-note (wiper), road-log (convoy), station-shift (shift), station-postcard (postcard), creek-program (program), creek-sign (closed), school-memo (speakers), school-cast (costume), hospital-triage (triage), hospital-switchboard (operator), subway-driver (driver), subway-ration (ration), camp-teletype (teletype), camp-captain (captain), bridge-ines (ines), bridge-log (logbook) |
 
 Infected words used in scenes: listen, indoors, tuned, stay, channel, static, dial, run, system, emergency, keep, quiet, seats, hush, curtain, waiting, visiting, calm, nurse, closing, transfer, platform, alpha, delta, sierra, bravo, relief, kilo.
+Choice ids (kept in saves): kai, answered *save* or *end*.
+Phrases in scenes: help is coming. The ones in play are `PHRASES` in `src/engine/words.ts` (help is coming, please stand by, await orders, hold the line…).
 Soldiers' call signs (their first word in play): alpha bravo delta echo golf hotel juliet kilo lima oscar romeo sierra tango victor yankee zulu.
 
 Boss phrases: the Choir (level 5): *please stay seated* / *grow little acorn grow* / *stay indoors keep listening*.
@@ -239,6 +287,7 @@ Survivor names used in scenes: otis, theo.
 ## Writing style
 
 - Short, plain sentences. Captions are read during play, so one idea per line.
+- People are he or she, never they: Kai, Rook, Theo, Otis and Dale are he; Mom, Marta, Ines and Ms Rowe are she.
 - Kai speaks warmly and directly to Rook ("Rook, be careful"). No jokes about the dead.
 - The Broadcast is always calm and official, in capitals when it breaks in.
 - Journal pages are ordinary people writing in a hurry: times, names, small details.

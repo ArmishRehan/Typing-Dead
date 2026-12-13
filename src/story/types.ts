@@ -8,14 +8,14 @@ export interface CameraPose { pos: Point; look: Point; fov?: number }
 
 /**
  * One caption. at: seconds into the shot. for: seconds on screen (default: until the next line or the end of the shot).
- * who: who is speaking. Kai and Broadcast come over the radio and get radio sounds; anything else is just a label.
+ * who: who is speaking. Kai speaks with no radio noise under him, in any level; `who` is just a label.
  * Leave it out for narration.
  */
 export interface Line { at: number; text: string; who?: string; for?: number }
 
 /** An infected, or a survivor, standing or walking on the field during a shot. */
 export interface Actor {
-  /** The word it keeps repeating, or a survivor's name. Lowercase letters only. */
+  /** The word it keeps repeating, or a survivor's name. Lowercase letters only. Two or three words are a phrase (level 9): one shoot cue types all of it. */
   word: string;
   /**
    * survivor: one of the living, who never heard the broadcast. Shown with a green tag and a lantern.
@@ -56,6 +56,9 @@ export type Cue =
   | 'monitor'   // a heart monitor beeping slowly in a hospital ward, for `for` seconds
   | 'tape'      // an old reel tape playing: a click and hiss, for `for` seconds
   | 'tunnel'    // wind down a subway tunnel, and water dripping, for `for` seconds
+  | 'river'     // the river under the bridge, for `for` seconds
+  | 'click'     // a switch turned off
+  | 'shot'      // one rifle shot, heard from outside a building
   | 'heartbeat';
 
 /** One camera shot. A scene is a list of these, played in order. */
@@ -83,8 +86,12 @@ export interface Shot {
   shoot?: readonly Shoot[];
   /** Spitters spitting: a warning, the spit, then letters covered, as in play. */
   spit?: readonly SpitCue[];
-  /** The hospital's reel tape recorder plays: its reels turn (level 6, at the switchboard). */
+  /** A reel tape recorder plays: its reels turn (level 6, at the switchboard; level 9, on Kai's desk). */
   tape?: boolean;
+  /** The relay station's door stands open (level 9). Shut otherwise. */
+  open?: boolean;
+  /** Kai is in his relay station (level 9): at the window, looking at the tower, or turned round to Rook. */
+  kai?: 'window' | 'turned';
   lines?: readonly Line[];
   sounds?: readonly { at: number; play: Cue; for?: number }[];
   /** Large text in the middle of the screen, from `at` seconds. */
@@ -101,6 +108,27 @@ export interface Scene {
   /** Where it happens. A scene before a level must use that level's scenery. */
   scenery: SceneryName;
   shots: readonly Shot[];
+  /** Asked over the end of the last shot, which holds until it is answered. The answer's own scene plays next. */
+  choice?: Choice;
+}
+
+/**
+ * A choice the player makes by typing one of the words, then confirming it. No timer, no default, and skipping the scene
+ * leads to it, never past it. The answer is kept in the save; playing the level again asks again and replaces it.
+ */
+export interface Choice {
+  /** Used in saves: never change it after release. */
+  id: string;
+  ask: string;
+  options: readonly ChoiceOption[];
+}
+export interface ChoiceOption {
+  /** Typed to choose it, and kept in saves: never change it after release. Lowercase letters; no two start the same. */
+  word: string;
+  /** What it means, in one short line. */
+  meaning: string;
+  /** Played once it is chosen. */
+  scene: Scene;
 }
 
 /**
@@ -115,8 +143,8 @@ export type RadioWhen = 'start' | 'checkpoint' | 'last-wave' | 'boss' | 'last-ph
   | { wave: number } | { secondsLeft: number } | { page: string } | { bossPhase: number };
 export interface RadioLine {
   when: RadioWhen; text: string; /** Default Kai. */ who?: string;
-  /** Seconds of radio noise first, with nothing said: Kai slow to answer. */
-  static?: number;
+  /** Seconds of silence first: Kai slow to answer. */
+  late?: number;
 }
 
 /** A journal page, lying on the field in one wave of the level. Typing its word picks it up. */

@@ -1,15 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { connectEvents } from '../game/events';
-import { useGame } from '../game/store';
+import { sceneryOf, useGame } from '../game/store';
+import { DAYLIT } from '../levels/types';
 import { createCanvasRenderer } from '../render/canvasRenderer';
 
 /** Flat backup version, used only when the device cannot run 3D. */
 export function GameCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const engine = useGame(s => s.engine);
+  const engine = useGame(s => s.engine), day = useGame(s => DAYLIT.has(sceneryOf(s)));
 
   useEffect(() => {
-    const renderer = createCanvasRenderer(ref.current!, engine);
+    const renderer = createCanvasRenderer(ref.current!, engine, day);
     const stop = connectEvents(engine);
     useGame.getState().setReady(true);
     let last = performance.now(), hudIn = 0, id = 0;
@@ -31,7 +32,7 @@ export function GameCanvas() {
       stop();
       renderer.destroy();
     };
-  }, [engine]);
+  }, [engine, day]);
 
   return <canvas id="game" ref={ref} aria-label="Zombie field" />;
 }

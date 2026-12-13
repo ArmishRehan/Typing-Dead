@@ -221,13 +221,13 @@ function SpeedWatch() {
 }
 
 function Effects() {
-  const level = SETTINGS[useGame(s => s.quality)].effects;
+  const level = SETTINGS[useGame(s => s.quality)].effects, day = useGame(s => SCENERY[sceneryOf(s)].day);
   stage.effects = level > 0;
   if (level === 0) return null;
   return level === 1 ? (
     <EffectComposer multisampling={0}>
       <Bloom mipmapBlur intensity={0.55} luminanceThreshold={1} levels={5} />
-      <Vignette darkness={0.55} offset={0.28} />
+      <Vignette darkness={day?.corners ?? 0.55} offset={0.28} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   ) : (
@@ -235,8 +235,8 @@ function Effects() {
       <Bloom mipmapBlur intensity={0.65} luminanceThreshold={1} levels={6} />
       <SMAA />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <Noise premultiply opacity={0.25} />
-      <Vignette darkness={0.6} offset={0.26} />
+      <Noise premultiply opacity={day?.grain ?? 0.25} />
+      <Vignette darkness={day?.corners ?? 0.6} offset={0.26} />
     </EffectComposer>
   );
 }
@@ -246,6 +246,16 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
   static getDerivedStateFromError() { return { failed: true }; }
   override componentDidCatch(error: unknown) { console.warn('3D failed, using the flat version.', error); this.props.onFail(); }
   override render() { return this.state.failed ? null : this.props.children; }
+}
+
+/**
+ * Black over the picture while a place seen by day is being built, or left: the sky, fog and lights change at once, the
+ * things in it a moment later, and daylight on the last place (or night on this one) must never flash up. Going from one
+ * night place to another shows no such jump, and stays as it was.
+ */
+function Cover() {
+  const on = useGame(s => { const name = sceneryOf(s); return s.sceneryReady !== name && !!(SCENERY[name].day || (s.sceneryReady && SCENERY[s.sceneryReady].day)); });
+  return <div className={'place-cover' + (on ? ' on' : '')} />;
 }
 
 export default function Game3D({ onFail }: { onFail(): void }) {
@@ -281,7 +291,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
           dpr={1}
           gl={{ antialias: quality === 'low', powerPreference: 'high-performance', stencil: false }}
           camera={{ fov: 45, near: 0.05, far: 120, position: [-1.15, 1.5, -1.75] }}
-          onCreated={({ gl }) => { watch(gl.domElement); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.35; gl.debug.checkShaderErrors = false; }}
+          onCreated={({ gl }) => { watch(gl.domElement); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.debug.checkShaderErrors = false; }}
         >
           <Suspense fallback={null}>
             <Director engine={engine} />
@@ -298,6 +308,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Effects />
           </Suspense>
         </Canvas>
+        <Cover />
         <div id="words" ref={host} />
       </div>
     </Guard>
