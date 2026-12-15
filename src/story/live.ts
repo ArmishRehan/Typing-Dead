@@ -25,7 +25,7 @@ export const live = {
   /** Kai, in his relay station (level 9): at the window, or turned round to Rook. */
   kai: null as 'window' | 'turned' | 'still' | 'gone' | null,
   /** Level 10's endings (story/types.ts, Shot): Kai's grave and coat, Theo, the sunrise at the school's doors. */
-  grave: false, dawn: false,
+  eyes: false, grave: false, dawn: false,
   theo: null as TheoPose | null,
   /** Rook's barricade is not there. */
   noFence: false,

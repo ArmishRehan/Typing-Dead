@@ -227,7 +227,8 @@ test('the choice again: watched from the map it shows what was chosen, cleared a
   });
   await page.goto('/');
   await toBridge(page, hasTouch);
-  await page.locator('.story-row').screenshot({ path: info.outputPath('story-row.png') });
+  await page.getByText('Scenes and journal pages').click();
+  await page.locator('.extras').screenshot({ path: info.outputPath('story-row.png') });
   await tap(page, hasTouch, /Channel 9$/);
   await expect(page.getByRole('region', { name: 'Story: Channel 9' })).toBeVisible({ timeout: 20_000 });
   await until(page, 'the scene starting', 20, () => !!(window as any).scenePlayer?.seek);

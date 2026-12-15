@@ -219,6 +219,7 @@ for (const pick of ['save', 'end'] as const) test(`the Tower, played to its ${pi
   await expect(page.getByRole('button', { name: 'Credits' })).toBeVisible();
   await tap(page, hasTouch, 'Play any level');
   await tap(page, hasTouch, /^Level 10, The Tower/);
+  await page.getByText('Scenes and journal pages').click();
   const map = page.getByRole('region', { name: 'Level map' });
   await expect(map.getByRole('button', { name: `Ending ${pick.toUpperCase()}: ${name}` })).toBeVisible();
   await expect(map).toContainText(`Ending ${pick === 'save' ? 'END' : 'SAVE'}: not seen yet`);
@@ -254,6 +255,7 @@ test('the other ending: Choose again on Level 9, then both are on the map', asyn
   await toTower(page, hasTouch);
   await expect(page.locator('.map')).toContainText('There is another ending.');
   await tap(page, hasTouch, /^Level 9, The Bridge/);
+  await page.getByText('Scenes and journal pages').click();
   await tap(page, hasTouch, 'Choose again');
   const box = page.getByRole('group', { name: 'What does Rook do?' });
   await expect(box).toBeVisible({ timeout: 60_000 });
@@ -265,6 +267,7 @@ test('the other ending: Choose again on Level 9, then both are on the map', asyn
   expect(await state(page, s => s.choices.kai?.pick)).toBe('end');
   // The closing scene of Level 10 now leads to the other ending, and Skip goes from one to the next.
   await tap(page, hasTouch, /^Level 10, The Tower/);
+  await page.getByText('Scenes and journal pages').click();
   await tap(page, hasTouch, /Dead air$/);
   for (const [title, place] of [['Dead air', 'tower'], ['The window', 'bridge'], ['Channel nine', 'school']] as const) {
     await scene(page, title, place);
@@ -273,6 +276,7 @@ test('the other ending: Choose again on Level 9, then both are on the map', asyn
   }
   const map = page.getByRole('region', { name: 'Level map' });
   await expect(map).toBeVisible({ timeout: 20_000 });
+  await page.getByText('Scenes and journal pages').click();
   await expect(map.getByRole('button', { name: 'Ending SAVE: Morning' })).toBeVisible();
   await expect(map.getByRole('button', { name: 'Ending END: The window' })).toBeVisible();
   await expect(map).toContainText('You have seen both endings.');

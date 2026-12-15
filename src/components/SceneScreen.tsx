@@ -38,6 +38,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     spat = new Set();
     useGame.getState().setSceneEngine(engine);
     live.rook = shot.rook ?? 'aim';
+    live.eyes = !shot.camera;
     live.lights = !!shot.lights;
     live.lamp = shot.lamp ? [...shot.lamp] : null; live.white = !!shot.white;
     live.room = shot.room ?? null;
@@ -214,7 +215,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, control: null, lamp: null, white: false, tape: false, open: false, kai: null, grave: false, dawn: false, noFence: false, theo: null, preparing: false });
+      Object.assign(live, { rook: 'aim', eyes: false, lights: false, aim: null, room: null, boss: null, control: null, lamp: null, white: false, tape: false, open: false, kai: null, grave: false, dawn: false, noFence: false, theo: null, preparing: false });
     };
   }, [scene]);   // the refs never change
 
