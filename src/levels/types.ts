@@ -1,7 +1,7 @@
 import type { Plan } from '../engine/types';
 
 /** Each scenery is built in src/render3d/scenery. */
-export type SceneryName = 'cabin' | 'road' | 'station' | 'town' | 'school' | 'hospital' | 'subway' | 'camp' | 'bridge';
+export type SceneryName = 'cabin' | 'road' | 'station' | 'town' | 'school' | 'hospital' | 'subway' | 'camp' | 'bridge' | 'tower';
 
 /** Places seen by day. Kept here, apart from the 3D code, so the flat version can paint a morning too. */
 export const DAYLIT: ReadonlySet<SceneryName> = new Set<SceneryName>(['bridge']);
@@ -32,8 +32,10 @@ export interface LevelDef extends Plan {
   place: string;
   /** What is happening, in plain words: shown first on the map, so the story is easy to follow. */
   story: string;
-  /** Kai's radio message before the level: short, in Kai's voice. */
+  /** The radio message before the level: short, in Kai's voice, or in someone else's if `speaker` names them. */
   brief: string;
+  /** Who is on the radio before the level, when it is not Kai. */
+  speaker?: string;
   /** The goal in a few words, shown on the map and in the HUD. */
   goal: string;
   /** A level with a boss is played in two parts: where its waves are ("The hallway"), then the boss's room. */

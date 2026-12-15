@@ -46,6 +46,23 @@ export const MORNING: Daylight = {
   corners: 0.36,
 };
 
+/** The sun just up, seen only in the endings (Scene.light): lower and warmer than level 9's morning, the shade still blue. */
+export const SUNRISE: Daylight = {
+  sun: [15, 3.4, -6],
+  sunColor: '#ffbf80',
+  sunPower: 4.6,
+  above: '#a9b4cf',
+  below: '#5a4c44',
+  ambient: { full: 1.05, low: 2.7 },
+  fill: { color: '#9fb0d0', power: 0.55 },
+  reflect: 0.6,
+  haze: '#c3a994',
+  density: 0.0095,
+  exposure: 1.08,
+  grain: 0.07,
+  corners: 0.4,
+};
+
 /** The morning sky: haze along the horizon, hills in it, cold blue above, thin high cloud, the sun and its glow. */
 export const daySkyMaterial = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, fog: false,

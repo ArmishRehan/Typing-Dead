@@ -3,6 +3,7 @@ import { BEAM } from '../engine/flashlight';
 import { wordsLeft, type GameEngine } from '../engine/engine';
 import type { Bullet, GameEvent, KindName, Zombie } from '../engine/types';
 import { waveBanner } from '../game/banner';
+import { live } from '../story/live';
 
 /** Flat canvas renderer. Milestone 2 replaces this file with the 3D one; the engine stays. */
 
@@ -42,6 +43,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** day: the one level seen in the morning (levels/types.ts, DAYLIT), on its bridge, instead of the field at night. */
 export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngine, day = false): Renderer {
   const ctx = canvas.getContext('2d', { alpha: false })!;
+  const announcer = engine.plan.boss?.look === 'announcer';
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 1, H = 1, unit = 1, horizon = 0, fenceY = 0, now = 0;
   let backdrop: HTMLCanvasElement | null = null;
@@ -82,9 +84,12 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
 
   /* ----- from engine state to screen ----- */
 
+  /** An infected the broadcast let go of stands, or lies, where a scene puts it. */
   function place(v: View) {
+    const at = v.z.still?.at;
+    if (at) v.p = clamp(1 + at[1] / 26, 0, 1);
     const depth = v.p ** 1.2, half = Math.min(W / 2 - 34 * unit, 520);
-    v.x = W / 2 + v.z.lane * half * lerp(0.6, 1, depth);
+    v.x = W / 2 + (at ? clamp(at[0] / 6, -1, 1) : v.z.lane) * half * lerp(0.6, 1, depth);
     v.y = lerp(horizon + 12 * unit, fenceY, depth);
     v.s = lerp(0.42, 1, depth) * v.look.size * unit;
   }
@@ -149,7 +154,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
         const colors = [v.look.skin, v.look.cloth, '#a12a24'];
         for (let i = 0; i < 16; i++) bits.push({ x: v.x, y, vx: rand(-170, 170) * unit, vy: rand(-230, 40) * unit, life: rand(0.35, 0.8), r: rand(2, 5) * unit, color: colors[i % 3]! });
         for (const ch of v.word) bits.push({ x: v.x, y, vx: rand(-200, 200) * unit, vy: rand(-260, -40) * unit, life: rand(0.4, 0.8), r: 0, ch, color: '#ff8a3d' });
-        floats.push({ x: v.x, y: y - 20 * unit, text: '+' + e.bullet.points, life: 0.9 });
+        if (e.bullet.points) floats.push({ x: v.x, y: y - 20 * unit, text: '+' + e.bullet.points, life: 0.9 });
         break;
       }
     }
@@ -283,17 +288,17 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
   }
 
   function drawZombie(z: View, time: number) {
-    if (z.z.kind.boss) { drawChoir(z, time); return; }
+    if (z.z.kind.boss) { if (announcer) drawStudio(time); else drawChoir(z, time); return; }
     if (z.z.kind.blast) { drawBarrel(z); return; }
     if (z.z.kind.pickup) { drawPage(z, time); return; }
     if (z.z.kind.survivor) { drawSurvivor(z, time); return; }
-    const k = z.look, step = Math.sin(time * 5 * z.z.kind.speed + z.phase);
+    const k = z.look, step = z.z.still ? 0 : Math.sin(time * 5 * z.z.kind.speed + z.phase);
     ctx.save();
     ctx.translate(z.x, z.y);
     ctx.scale(z.s, z.s);
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(0, 0, 26, 7, 0, 0, 7); ctx.fill();
-    ctx.rotate(step * 0.06);
+    ctx.rotate(z.z.still?.pose === 'lies' ? Math.PI / 2 : step * 0.06);
     const bar = (x: number, y: number, w: number, h: number, color: string) => { ctx.fillStyle = color; ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill(); };
     // legs
     bar(-13, -32 + Math.max(0, step) * -5, 11, 32, '#20292e');
@@ -342,6 +347,44 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     ctx.restore();
   }
 
+  /** Where the studio's window is: under the script, over the field. */
+  function studio() {
+    const y = (live.script ? live.script.y + live.script.h : 60 * unit) + 5, h = Math.max(54, 118 * unit), w = Math.min(W - 16, h * 2.5);
+    return { x: (W - w) / 2, y, w, h };
+  }
+  /** The Announcer, behind his glass: cracked by every word, gone once it is broken. */
+  function drawStudio(time: number) {
+    const { x, y, w, h } = studio(), u = h / 118, boss = engine.plan.boss!;
+    ctx.save();
+    ctx.fillStyle = '#232a27'; ctx.fillRect(x - 5, y - 4, w + 10, h + 9);
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    for (let i = 0; i * 11 * u < w; i++) { ctx.fillStyle = i % 2 ? '#5e2d24' : '#4c231c'; ctx.fillRect(x + i * 11 * u, y, 11 * u + 1, h); }
+    ctx.translate(x + w / 2, y + h);
+    ctx.scale(u, u);
+    if (!engine.bossDown) {
+      const open = engine.bossResting ? 0 : Math.abs(Math.sin(time * 8.2)) * 4;
+      ctx.fillStyle = '#5b5d5c'; ctx.beginPath(); ctx.moveTo(-34, -20); ctx.lineTo(-24, -58); ctx.lineTo(24, -58); ctx.lineTo(34, -20); ctx.fill();
+      ctx.fillStyle = '#d8d2c0'; ctx.beginPath(); ctx.moveTo(-9, -58); ctx.lineTo(9, -58); ctx.lineTo(0, -32); ctx.fill();
+      ctx.fillStyle = '#3a1f1c'; ctx.fillRect(-2.5, -56, 5, 26);
+      ctx.fillStyle = '#b9bda0'; ctx.beginPath(); ctx.ellipse(0, -76, 14, 18, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#2a2420'; ctx.beginPath(); ctx.ellipse(-5, -79, 3, 2.4, 0, 0, 7); ctx.ellipse(5, -79, 3, 2.4, 0, 0, 7); ctx.ellipse(0, -67, 4.5, 1 + open, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#17191a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -78, 17, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#17191a'; ctx.fillRect(-20, -82, 6, 12); ctx.fillRect(14, -82, 6, 12);
+    }
+    ctx.fillStyle = '#7d5a3a'; ctx.fillRect(-80, -20, 160, 20);
+    ctx.restore();
+    if (engine.bossDown) return;
+    // A star of cracks for each word done, round the edges and never over him.
+    const words = boss.phases.slice(0, engine.bossPhase - 1).reduce((n, p) => n + p.phrase.split(' ').length, 0) + engine.bossWord;
+    ctx.strokeStyle = 'rgba(214,236,230,.7)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < words; i++) {
+      const cx = x + w / 2 + (i % 2 ? 1 : -1) * w * (0.3 + ((i * 7) % 10) / 60), cy = y + h * (0.12 + ((i * 5) % 12) / 15);
+      for (let k = 0; k < 7; k++) { const a = i + k * 0.9, l = (8 + ((i * 3 + k * 5) % 9)) * u; ctx.moveTo(cx, cy); ctx.lineTo(clamp(cx + Math.cos(a) * l, x, x + w), clamp(cy + Math.sin(a) * l, y, y + h)); }
+    }
+    ctx.stroke();
+  }
+
   /** One of the living: upright, arms in, a lit lantern held up. */
   function drawSurvivor(z: View, time: number) {
     const k = z.look, step = Math.sin(time * 9 + z.phase);
@@ -371,12 +414,14 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
     const boxes: { x: number; y: number; w: number }[] = [];
     ctx.font = `700 ${size}px "Courier Prime","Courier New",monospace`;
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const list = views.filter(z => !z.doomed).sort((a, b) => b.p - a.p);
+    // The Announcer's sentence is in its own panel, and no word goes over him.
+    const top = announcer && engine.boss ? studio().y + studio().h + 6 : 2;
+    const list = views.filter(z => !z.doomed && !z.z.still && !(announcer && z.z.kind.boss)).sort((a, b) => b.p - a.p);
     for (const z of list) {
       const w = ctx.measureText(z.word).width + 16;
       const x = clamp(z.x - w / 2, 4, W - w - 4);
-      const base = Math.max(4, z.y - 112 * z.s - h);
-      const free = (cx: number, cy: number) => cy >= 2 && cy + h <= H && cx >= 4 && cx + w <= W - 4 &&
+      const base = Math.max(top + 2, z.y - 112 * z.s - h);
+      const free = (cx: number, cy: number) => cy >= top && cy + h <= H && cx >= 4 && cx + w <= W - 4 &&
         !boxes.some(b => cx < b.x + b.w + 3 && cx + w + 3 > b.x && cy < b.y + h + 3 && cy + h + 3 > b.y);
       // Nearest free spot: straight up first, then sideways or down when there is no headroom.
       let spot: [number, number] = [x, base], found = false;
@@ -410,7 +455,7 @@ export function createCanvasRenderer(canvas: HTMLCanvasElement, engine: GameEngi
       ctx.fillText(z.word.slice(done.length), x + 8 + dw, cy);
     }
     ctx.globalAlpha = 1;
-    if (locked) {   // crosshair on the target
+    if (locked && !(announcer && locked.z.kind.boss)) {   // crosshair on the target
       const cy = locked.y - 60 * locked.s, r = 34 * locked.s;
       ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(locked.x, cy, r, 0, 7);

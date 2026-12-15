@@ -1,8 +1,9 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Quality } from '../../game/store';
+import { useGame, type Quality } from '../../game/store';
+import { sceneById } from '../../story';
 import { box, Ground, Instances, Patch, Plants, Props, signTexture, Trees, useModelParts, useSurface, worldUv, type Spot } from '../kit';
 import { SETTINGS, stage } from '../shared';
 
@@ -128,12 +129,20 @@ function useStreet() {
 
 /* ----- signs and the school gates ----- */
 
+/** In the sun (level 10's endings) pale signs need no help to be read, and white ones would glow. */
+const IN_SUN = new THREE.Color(0.5, 0.5, 0.5), AT_NIGHT = new THREE.Color(1, 1, 1);
+function useSunlit(material: THREE.MeshStandardMaterial, glow: number) {
+  const sun = useGame(s => s.phase === 'scene' && sceneById(s.scene?.id)?.light === 'sunrise');
+  useLayoutEffect(() => { material.color.copy(sun ? IN_SUN : AT_NIGHT); material.emissiveIntensity = sun ? 0 : glow; }, [material, glow, sun]);
+}
+
 function Sign({ at, lines, width, height, background }: { at: THREE.Matrix4; lines: Parameters<typeof signTexture>[0]; width: number; height: number; background: string }) {
   const material = useMemo(() => {
     const map = signTexture(lines, 1024, Math.round(1024 * height / width), background);
     // No power in town: the sign only shows where light falls on it, with a little help so it can be read.
     return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.22, roughness: 0.85 });
   }, [lines, width, height, background]);
+  useSunlit(material, 0.22);
   const { position, quaternion } = useMemo(() => {
     const position = new THREE.Vector3(), quaternion = new THREE.Quaternion();
     at.decompose(position, quaternion, new THREE.Vector3());
@@ -166,6 +175,7 @@ function Gates() {
     const map = signTexture(BANNER, 1024, 256, '#e8dfcb');
     return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.18, roughness: 0.95, side: THREE.DoubleSide });
   }, []);
+  useSunlit(banner, 0.18);
   const iron = <meshStandardMaterial color="#1d1f21" roughness={0.6} metalness={0.5} />;
   return (
     <>

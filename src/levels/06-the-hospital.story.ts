@@ -5,7 +5,7 @@ export default {
 
   // The level in order:
   //   before (St. Agnes): Rook comes in through the ambulance doors. Kai, one quiet line about the night before (Mom is
-  //     two days gone; no speeches), then why they are here: the hospital called Halvorsen on Sunday night. The patients
+  //     only hours gone, this is Friday night; no speeches), then why they are here: the hospital called Halvorsen on Sunday night. The patients
   //     still in their beds. At the far end, infected in gowns; one spits, and a word is hard to read.
   //   the waves: the ER, toward the nurses' station. The two pages are the hospital's own records: the triage board
   //     (the ER filling up from 21:01) and the switchboard log (the call to Halvorsen at 21:04, its reply on tape).
@@ -116,7 +116,7 @@ export default {
       },
       {
         length: 3.5, screen: 'black',
-        title: { text: 'The Subway', sub: 'Level 7 is on its way', at: 0.3 },
+        title: { text: 'The Subway', sub: 'Next', at: 0.3 },
       },
     ],
   },

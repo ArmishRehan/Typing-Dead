@@ -121,8 +121,8 @@ export default {
         camera: { pos: [-8.2, 6.2, -24.9], look: [-30, 14, -90], fov: 46 },
         moveTo: { pos: [-8.2, 6.2, -25.3], look: [-36, 26, -95], fov: 42 },
         lines: [
-          { at: 0.5, who: 'Kai', text: "Rook, the needles. I've been taking a bearing every night." },
-          { at: 6.2, who: 'Kai', text: "It's coming from across the river. Halvorsen's tower." },
+          { at: 0.5, who: 'Kai', text: "Rook, the needle. It jumps when I point the antenna over the river." },
+          { at: 6.2, who: 'Kai', text: "That's where it's coming from. Halvorsen's tower." },
         ],
       },
       {
@@ -175,7 +175,7 @@ export default {
         'Monday. The convoys left at dawn without us. Hold for relief, keep the radios on for word.',
         "I asked District who the Continuity Office is. District said they don't take questions. Then District stopped answering.",
         'Tuesday. A memo in the bag: the test "achieved its aim". Everyone in the county stayed indoors.',
-        'Every night at nine the broadcast comes in on our sets. I ordered radios off at nine. Some of the men keep theirs on. They want to hear the word. Tonight I\'ll keep mine on too. Someone has to hear it when it comes.',
+        'The broadcast still comes in on our sets, day and night. I ordered the radios off. Some of the men keep theirs on. They want to hear the word. Tonight I\'ll turn mine on too. Someone has to hear it when it comes.',
       ],
     },
   ],

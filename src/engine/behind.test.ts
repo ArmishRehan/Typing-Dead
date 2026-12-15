@@ -140,7 +140,7 @@ describe('attacks from behind', () => {
   it('only come in levels whose waves ask for them', () => {
     for (const level of LEVELS) {
       const asks = level.waves.some(w => w.behind);
-      expect(asks, level.id).toBe(level.id === 'the-subway');
+      expect(asks, level.id).toBe(['the-subway', 'the-tower'].includes(level.id));
       if (asks) continue;
       // Played through without typing: nothing ever comes from behind.
       const { seen, events } = watch(level, 240, 7);

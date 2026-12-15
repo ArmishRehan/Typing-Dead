@@ -170,7 +170,7 @@ test('the Subway: its scenes, crawlers, one from behind, a checkpoint kept over 
   await at(13);
   await expect(caption).toContainText('They were nearly out. They had a train.');
   await at(19);
-  await expect(caption).toContainText('Speaker off. I just watch the needles.');
+  await expect(caption).toContainText('I turn the antenna and watch the needle.');
   await page.screenshot({ path: info.outputPath('tapes.png') });
   await at(35);
   await expect(caption).toContainText("That's Camp Ardent.");

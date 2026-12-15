@@ -6,15 +6,16 @@ import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
 import { local } from '../save/local';
 import { addRun, type Chosen, type SaveData, type ViewName } from '../save/save';
-import { owedChoice, picked, sceneById, storyOf, typeChoice } from '../story';
+import { afterSkip, nextScene, owedChoice, picked, sceneById, storyOf, typeChoice } from '../story';
+import type { Scene } from '../story/types';
 import { storage } from './storage';
 
 export type { ViewName } from '../save/save';
 export type Quality = 'low' | 'medium' | 'high';
 export type QualityChoice = 'auto' | Quality;
-export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save';
+export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save' | 'credits';
 /** The screens before a game, where the scene idles behind the menus. */
-export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal';
+export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal' || phase === 'credits';
 /**
  * What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results.
  * resume: back into the game that was being played (a scene in the middle of a level, at a boss's door).
@@ -112,8 +113,9 @@ interface Store {
   openSave(tab?: 'save' | 'load'): void;
   selectLevel(id: string): void;
   openJournal(): void;
+  openCredits(): void;
   /** Plays a story scene, then `then`. Watched scenes are remembered for the map. atChoice: straight to the choice it ends on. */
-  playScene(id: string, then: AfterScene, opts?: { engine?: GameEngine; atChoice?: boolean }): void;
+  playScene(id: string, then: AfterScene, opts?: { engine?: GameEngine; atChoice?: boolean; /** Asks its choice even if it was made before. */ again?: boolean }): void;
   /** The scene player swaps in a fresh engine for each shot, with that shot's infected on the field. */
   setSceneEngine(engine: GameEngine): void;
   /** The scene finished. */
@@ -269,12 +271,13 @@ export const useGame = create<Store>((set, get) => ({
   openSave(tab = 'save') { set({ phase: 'save', saveTab: tab }); },
   selectLevel(id) { if (levelById(id)) set({ levelId: id }); },
   openJournal() { set({ phase: 'journal' }); },
-  playScene(id, then, { engine = get().engine, atChoice = false } = {}) {
+  openCredits() { wakeAudio(); set({ phase: 'credits' }); },
+  playScene(id, then, { engine = get().engine, atChoice = false, again = false } = {}) {
     const choice = sceneById(id)?.choice;
     if (!sceneById(id)) return;
     wakeAudio();
     // Watched again from the map, a scene whose choice is made shows what was chosen. Anywhere else it asks.
-    const asks = !!choice && (then !== 'map' || !picked(choice, get().choices)), typed = asks && atChoice ? '' : null;
+    const asks = !!choice && (then !== 'map' || again || !picked(choice, get().choices)), typed = asks && atChoice ? '' : null;
     // Before the results, the finished game is kept, to be shown again behind them.
     if (then === 'result' || then === 'resume') set({ phase: 'scene', scene: { id, then, engine, asks }, typed });
     else set({ phase: 'scene', scene: { id, then, asks }, typed, result: null });
@@ -285,15 +288,13 @@ export const useGame = create<Store>((set, get) => ({
     if (!scene || phase !== 'scene') return;
     // Nothing leads past a choice but making it.
     if (scene.asks) { get().askChoice(); return; }
-    // Watched again: what was chosen comes next.
-    const chosen = picked(sceneById(scene.id)?.choice, get().choices);
-    if (chosen) { hush(); get().playScene(chosen.scene.id, scene.then, { engine: scene.engine }); return; }
-    leaveScene();
+    // Straight on to the scene that follows it: what was chosen, or the next part of an ending.
+    followOn(nextScene(sceneById(scene.id), get().choices));
   },
   skipScene() {
     const { scene, phase } = get();
     if (!scene || phase !== 'scene') return;
-    if (scene.asks) get().askChoice(); else leaveScene();
+    if (scene.asks) get().askChoice(); else followOn(afterSkip(sceneById(scene.id), get().choices));
   },
   askChoice() { if (get().phase === 'scene' && get().scene?.asks && get().typed === null) set({ typed: '' }); },
   typeChoice(key) {
@@ -355,7 +356,7 @@ export const useGame = create<Store>((set, get) => ({
   toMenu() {
     if (get().phase === 'paused') recordRun(get().engine);
     const engine = makeEngine(get().mode, levelById(get().levelId)!);
-    set({ phase: 'menu', endless: false, engine, hud: hudOf(engine) });
+    set({ phase: 'menu', endless: false, engine, hud: hudOf(engine), result: null });
   },
   finish() {
     const { engine: e, best, endless, levelId, progress } = get();
@@ -418,12 +419,25 @@ export const useGame = create<Store>((set, get) => ({
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
 
+/** Plays the scene that follows the one on screen, or leaves the story if there is none. */
+function followOn(next: Scene | undefined) {
+  const { scene, playScene } = useGame.getState();
+  if (!scene) return;
+  if (!next) { leaveScene(); return; }
+  hush();
+  markSeen(scene.id);
+  playScene(next.id, scene.then, { engine: scene.engine });
+}
+function markSeen(id: string) {
+  if (!useGame.getState().seen.includes(id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, id].sort() } }));
+}
+
 /** What comes after the scene on screen: the level, the map, the results, or the game it interrupted. */
 function leaveScene() {
   const get = useGame.getState, set = useGame.setState, { scene } = get();
   if (!scene) return;
   hush();
-  if (!get().seen.includes(scene.id)) local.update(s => ({ ...s, story: { ...s.story, seen: [...s.story.seen, scene.id].sort() } }));
+  markSeen(scene.id);
   set({ scene: null, typed: null });
   if (scene.then === 'start') { set({ phase: 'map' }); get().start(); return; }
   if (scene.then === 'level') { launch(false); return; }
@@ -436,7 +450,8 @@ function leaveScene() {
     set({ hud: hudOf(scene.engine) });
     return;
   }
-  if (scene.then === 'result' && scene.engine) { set({ phase: 'over', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
+  // The last level's closing scene is the end of the story: the credits, with its results at the end of them.
+  if (scene.then === 'result' && scene.engine) { set({ phase: nextLevel(levelById(get().levelId)!) ? 'over' : 'credits', engine: scene.engine, hud: hudOf(scene.engine) }); return; }
   const engine = makeEngine(get().mode, levelById(get().levelId)!);
   set({ phase: 'map', engine, hud: hudOf(engine) });
 }

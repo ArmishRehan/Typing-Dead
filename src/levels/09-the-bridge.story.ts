@@ -11,7 +11,7 @@ const crossing: Shot[] = [
     sounds: [{ at: 0, play: 'river', for: 6.4 }],
     lines: [{ at: 1, text: 'Rook crosses the bridge.' }],
   },
-  { length: 3.5, screen: 'black', title: { text: 'The Tower', sub: 'Level 10 is on its way', at: 0.3 } },
+  { length: 3.5, screen: 'black', title: { text: 'The Tower', sub: 'Next', at: 0.3 } },
 ];
 
 /** SAVE: the set and the speaker off, the door shut on him. How he ends is up to Level 10. */
@@ -110,7 +110,7 @@ export default {
   //   before (The river road): morning, the river, the bridge with Halvorsen's tower behind it, Kai's relay station at
   //     this end with its door shut. Infected that kept a whole phrase. Kai answers late, and oddly.
   //   the waves: Kai goes wrong a little more each time he speaks: late, then shorter, then saying a word twice, then one
-  //     word over and over. The pages say why: he played his tapes of the broadcast back, four seconds at a time.
+  //     word over and over. The pages say why: he wanted to know what his mom had heard, and played his tapes of the broadcast back, four seconds at a time.
   //   after (Channel 9): inside. The tape run out, the speaker on, every piece ticked off. The box FOR ROOK. Kai, the
   //     first time he is seen. Then the choice, SAVE or END, and its own scene (above), both ending on the Tower.
   // Only the whole broadcast turns anyone, and nothing here ever plays it: not the handset, not the tapes.
@@ -142,7 +142,7 @@ export default {
         moveTo: { pos: [-8.6, 1.85, 14.4], look: [-15, 2.5, 5.5], fov: 50 },
         lines: [
           { at: 0.5, text: "Kai's relay station, at this end of it." },
-          { at: 5.5, who: 'Kai', text: 'Sorry. I was listening. To the needles, I mean.' },
+          { at: 5.5, who: 'Kai', text: 'Sorry. I was listening. For you, I mean.' },
         ],
       },
       {
@@ -209,8 +209,8 @@ export default {
         moveTo: { pos: [-18, 1.4, 8.7], look: [-18, 1.2, 10.7], fov: 46 },
         lines: [
           { at: 0.5, text: 'Every night he taped it with the speaker off.' },
-          { at: 4.9, text: 'There was a tone under the last words. He needed to hear it to get the bearing.' },
-          { at: 11.4, text: 'So he played it back, four seconds at a time.' },
+          { at: 4.9, text: 'Then he wanted to know what his mom had heard.' },
+          { at: 10, text: 'So he played it back, four seconds at a time.' },
         ],
       },
       {
@@ -276,8 +276,8 @@ export default {
       title: 'A page from the tape log',
       by: 'Kai',
       text: [
-        'First night: taped it, speaker off.',
-        "Third night: there's a tone under the last words. If I can hear it clean, I can get the bearing exact.",
+        'First night: taped it, speaker off. The needle jumps when the antenna points over the river.',
+        'Mom sat in the front row and listened to the end. I want to know what she heard.',
         "Played back four seconds. Only four. It's only the whole thing that turns you.",
         "I'm being careful.",
       ],

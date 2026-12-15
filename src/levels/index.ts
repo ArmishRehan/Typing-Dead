@@ -8,10 +8,6 @@ export type { LevelDef, SceneryName, StarRule } from './types';
 const files = import.meta.glob<{ default: LevelDef }>(['./[0-9][0-9]-*.ts', '!./*.story.ts'], { eager: true });
 export const LEVELS: readonly LevelDef[] = Object.values(files).map(f => f.default).sort((a, b) => a.number - b.number);
 
-/** The rest of the story, shown locked on the map until each level file exists. */
-const STORY = ['The Cabin', 'Dead Road', 'Gas Station', 'Harrow Creek', 'The School', 'The Hospital', 'The Subway', 'Army Camp', 'The Bridge', 'The Tower'];
-export const UPCOMING = STORY.slice(LEVELS.length).map((title, i) => ({ number: LEVELS.length + i + 1, title }));
-
 export const levelById = (id: string | null | undefined) => LEVELS.find(l => l.id === id);
 export const nextLevel = (level: LevelDef) => LEVELS.find(l => l.number === level.number + 1);
 

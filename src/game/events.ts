@@ -1,17 +1,20 @@
-import { hush, sound, story } from '../audio/sound';
+import { glassSound, hush, sound, story } from '../audio/sound';
 import type { GameEngine } from '../engine/engine';
 import { storyOf } from '../story';
 import { useGame } from './store';
 
 /** Sound, vibration and HUD reactions shared by the 3D and flat versions. */
 export function connectEvents(engine: GameEngine): () => void {
+  // The Announcer is behind glass: a murmur with no words in it instead of a song, and glass instead of voices.
+  const glass = engine.plan.boss?.look === 'announcer';
   // While a boss is up and singing, its song goes on as one long hymn, never cut into pieces: it stops when the game
   // pauses, between songs (the boss rests) and when the boss is beaten, and starts again after.
   let chanting = false;
+  const quiet = () => { if (glass) story.readerStop(); else story.choirStop(); };
   const chant = window.setInterval(() => {
     const want = !!engine.boss && !engine.bossDown && !engine.over && !engine.bossResting && useGame.getState().phase === 'playing';
-    if (want && !chanting) story.choir(600);
-    if (!want && chanting) story.choirStop();
+    if (want && !chanting) { if (glass) story.reader(600); else story.choir(600); }
+    if (!want && chanting) quiet();
     chanting = want;
   }, 250);
   // One coming from behind: Rook's heart beats, louder and faster the nearer it is, until it is shot.
@@ -43,10 +46,13 @@ export function connectEvents(engine: GameEngine): () => void {
     }
     if (e.type === 'checkpoint') useGame.getState().saveCheckpoint();
     if (e.type === 'page') useGame.getState().findPage(e.id);
-    if (e.type !== 'kill' && e.type !== 'phraseHit') sound[e.type]();
+    if (e.type === 'kill') { if (glass && e.bullet.zombie.kind.boss) { if (engine.bossDown) glassSound.shatter(); else glassSound.crack(); } }
+    else if (glass && (e.type === 'boss' || e.type === 'bossHurt')) glassSound[e.type]();
+    // His glass breaks when the last word lands, a moment after it is typed.
+    else if (e.type !== 'phraseHit' && !(glass && e.type === 'bossDown')) sound[e.type]();
     if (e.type === 'blast') navigator.vibrate?.(200);
-    if (e.type === 'bite' || e.type === 'survivorShot') navigator.vibrate?.(120);
-    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossDown') useGame.getState().syncHud();
+    if (e.type === 'bite' || e.type === 'survivorShot' || e.type === 'bossRead') navigator.vibrate?.(120);
+    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossRead' || e.type === 'bossDown') useGame.getState().syncHud();
   });
-  return () => { clearInterval(chant); clearInterval(pulse); if (chanting) story.choirStop(); stop(); };
+  return () => { clearInterval(chant); clearInterval(pulse); if (chanting) quiet(); stop(); };
 }

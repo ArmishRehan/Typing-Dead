@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import type { GameEngine } from '../engine/engine';
 import { connectEvents } from '../game/events';
 import { inMenus, sceneryOf, useGame, type Quality } from '../game/store';
-import { SCENERY } from './scenery';
+import { placeOf, SCENERY } from './scenery';
+import { ROOM } from './scenery/room';
 import { applyMaterials } from './cheap';
 import { prepare } from './speed';
 import { Barrels } from './Barrels';
@@ -17,10 +18,10 @@ import { Hunter } from './Hunter';
 import { Pages } from './Pages';
 import { Spit } from './Spit';
 import { live } from '../story/live';
-import { behindSpot, damp, drawAll, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
+import { behindSpot, damp, buildAll, drawAll, HUNTER_Z, rand, SETTINGS, stage, zombieX } from './shared';
 import { turned } from './lookBack';
 import { WordLayer } from './words';
-import { World } from './World';
+import { onward, World } from './World';
 import { Zombies } from './Zombies';
 
 for (const n of ['hunter', 'rifle', 'walks', 'fern', 'rocks', 'stump', 'lantern', 'barrel', 'zombie1', 'zombie2', 'zombie3', 'zombie4', 'zombie5']) {
@@ -31,6 +32,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const front = new THREE.Vector3(0, 1.25, -9);
 const look = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
 const backPos = new THREE.Vector3(), backLook = new THREE.Vector3();
+
+/** How much narrower the picture is in the fight with the Announcer. */
+const ZOOM = 0.76;
 
 /** Advances the game, the shared values and the camera. Runs before everything else. */
 function Director({ engine }: { engine: GameEngine }) {
@@ -73,7 +77,9 @@ function Director({ engine }: { engine: GameEngine }) {
       if (phase === 'scene' && live.aim) look.fromArray(live.aim);
       else if (dark) look.set(zombieX(engine.beam, -9), 1.25, -9);   // where the player sweeps the flashlight
       else look.set(0, 1.25, -9);
-      stage.aim.lerp(look, damp(phase === 'scene' ? 6 : dark ? 12 : 2, dt));
+      // On a face there is nothing to see of the light swinging over, and a slow computer would take seconds over it.
+      if (phase === 'scene' && live.white) stage.aim.copy(look);
+      else stage.aim.lerp(look, damp(phase === 'scene' ? 6 : dark ? 12 : 2, dt));
     }
 
     const cam = camera as THREE.PerspectiveCamera, aspect = size.width / size.height, tall = aspect < 1;
@@ -97,6 +103,15 @@ function Director({ engine }: { engine: GameEngine }) {
       wantPos.set(0.72, 2.08, HUNTER_Z + 2.5);
       wantLook.set(0.15 + stage.aim.x * 0.08, 1.05, -8);
       fov = tall ? 58 : 44;
+    }
+    // The Announcer is a long way off, behind glass: the picture comes in on him, and his window sits under his script.
+    if (engine.boss && engine.plan.boss?.look === 'announcer' && !scene && !inMenus(phase)) {
+      fov *= aspect > 2.6 ? ZOOM * 0.92 : ZOOM;   // a phone held sideways shows a wide, low strip
+      // Looked up at just enough that the top of his window comes right under the script, on any screen.
+      const half = size.height / 2, over = live.script ? live.script.y + live.script.h + 6 : size.height * 0.13;
+      const down = Math.atan((half - over) / half * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+      const up = Math.atan2(ROOM.top + 0.1 - wantPos.y, wantPos.z - ROOM.glass);
+      wantLook.y = wantPos.y + Math.tan(up - down) * (wantPos.z - wantLook.z);
     }
     if (swing > 0) {
       // Over Rook's shoulder, looking down the tunnel behind at the one Rook shot; on the way, out round his right
@@ -172,7 +187,7 @@ function Overlay({ engine, host }: { engine: GameEngine; host: React.RefObject<H
         if ((gl.info.programs?.length ?? 0) !== before) drawAll(gl, scene, camera);
         live.preparing = false; p.frames = 0;
       };
-      gl.compileAsync(scene, camera).catch(() => {}).finally(done);
+      (onward() ? buildAll(gl, scene, camera) : gl.compileAsync(scene, camera).catch(() => {})).finally(done);
       setTimeout(done, 3000);   // never hold a scene for long
     }
     hudIn.current -= rawDt;
@@ -221,7 +236,7 @@ function SpeedWatch() {
 }
 
 function Effects() {
-  const level = SETTINGS[useGame(s => s.quality)].effects, day = useGame(s => SCENERY[sceneryOf(s)].day);
+  const level = SETTINGS[useGame(s => s.quality)].effects, day = useGame(s => placeOf(s).day);
   stage.effects = level > 0;
   if (level === 0) return null;
   return level === 1 ? (
@@ -254,13 +269,13 @@ class Guard extends Component<{ onFail(): void; children: ReactNode }, { failed:
  * night place to another shows no such jump, and stays as it was.
  */
 function Cover() {
-  const on = useGame(s => { const name = sceneryOf(s); return s.sceneryReady !== name && !!(SCENERY[name].day || (s.sceneryReady && SCENERY[s.sceneryReady].day)); });
+  const on = useGame(s => { const name = sceneryOf(s); return s.sceneryReady !== name && !!(placeOf(s).day || (s.sceneryReady && SCENERY[s.sceneryReady].day)); });
   return <div className={'place-cover' + (on ? ' on' : '')} />;
 }
 
 export default function Game3D({ onFail }: { onFail(): void }) {
   const engine = useGame(s => s.engine), quality = useGame(s => s.quality);
-  const place = useGame(s => SCENERY[sceneryOf(s)]), indoors = !!place.indoors;
+  const place = useGame(placeOf), indoors = !!place.indoors;
   const host = useRef<HTMLDivElement>(null);
   // The browser can take the 3D drawing away (a GPU reset, the driver under strain), leaving a black screen. The game
   // pauses at once; when the browser gives the drawing back, everything is built again on a fresh one and the player
@@ -297,7 +312,7 @@ export default function Game3D({ onFail }: { onFail(): void }) {
             <Director engine={engine} />
             <World />
             <Hunter />
-            <Zombies engine={engine} indoors={indoors} fades={indoors || !!place.hardGround} tone={place.bodies ?? 1} />
+            <Zombies engine={engine} indoors={indoors} fades={indoors || !!place.hardGround} tone={place.bodies ?? 1} cloth={place.cloth ?? 1} />
             <Barrels engine={engine} />
             <Pages engine={engine} />
             <Spit engine={engine} />

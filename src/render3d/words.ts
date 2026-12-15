@@ -3,16 +3,16 @@ import type { GameEngine } from '../engine/engine';
 import type { Bullet, Phrase, Zombie } from '../engine/types';
 import { useGame } from '../game/store';
 import { BEAM } from '../engine/flashlight';
-import { damp, END_Z, stage, zombieX } from './shared';
+import { bossSpots, damp, END_Z, stage, zombieX } from './shared';
 import { drawSplat } from './textures';
 import { waveBanner } from '../game/banner';
 import { barrels } from './Barrels';
 import { pages } from './Pages';
 import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
-import { bossSpots } from './Boss';
 import { phraseWords } from '../engine/engine';
 import { CONFIG } from '../engine/config';
+import { ROOM } from './scenery/room';
 import { backShot } from './lookBack';
 
 interface Tag { el: HTMLDivElement; done: HTMLElement; rest: HTMLElement; word: string; w: number; h: number; shown: string; seen: number; x: number; y: number; lift: number; slide: number; baseX: number; baseY: number; p: number; boss?: boolean }
@@ -75,6 +75,7 @@ export class WordLayer {
   private chips = new Map<number, Chip>();
   /** Levels with crawlers keep words off the typed word at the bottom too, where a crawler's low word would go. */
   private readonly low: boolean;
+  private readonly announcer: boolean;
 
   private readonly host: HTMLElement;
   private readonly engine: GameEngine;
@@ -86,6 +87,7 @@ export class WordLayer {
     this.banner = this.add('div', '', 'banner');
     this.hurt = this.add('div', '', 'hurt');
     this.fade = this.add('div', '', 'fade');
+    this.announcer = engine.plan.boss?.look === 'announcer';
     this.low = engine.plan.waves.some(w => w.crawlers);
     if (engine.plan.waves.some(w => w.behind)) {
       // Across the bottom, above the typed word: what is coming from behind, placed left or right as it is behind Rook.
@@ -126,7 +128,7 @@ export class WordLayer {
         if (!e.bullet.points) return;
         const id = e.bullet.zombie.id, tag = e.type === 'phraseHit' ? this.tags.get(id) : undefined;
         // Over a phrase's tag, wherever it was moved to.
-        this.float('+' + e.bullet.points, '', anchor(id, 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8), tag ? tag.h + 14 - Math.min(0, tag.lift) : 0);
+        this.float('+' + e.bullet.points, '', anchor(id, this.announcer && e.bullet.zombie.kind.boss ? 'chest' : 'head', new THREE.Vector3()) ?? new THREE.Vector3(0, 1.5, -8), tag ? tag.h + 14 - Math.min(0, tag.lift) : 0);
       }
     });
   }
@@ -176,13 +178,13 @@ export class WordLayer {
     const { engine } = this, typed = engine.typed, target = engine.target;
     const live = new Set<number>();
     // No word goes below the Behind bar, where there is one.
-    const floor = this.bar ? H - this.bar.offsetHeight : H;
+    const floor = this.bar && !(this.announcer && engine.boss) ? H - this.bar.offsetHeight : H;
     const list: Tag[] = [];
     for (const z of engine.zombies) {
       // In play, what is behind Rook is shown in the Behind bar, not over the picture in front. (A scene has no bar:
       // its camera looks back down the tunnel instead.)
       if (z.behind && this.bar) continue;
-      if (z.doomed || !anchor(z.id, 'head', v)) continue;
+      if (z.doomed || z.still || !anchor(z.id, 'head', v)) continue;
       // Between phases a boss says nothing that can be typed.
       if (z.kind.boss && engine.bossResting) continue;
       live.add(z.id);
@@ -193,6 +195,8 @@ export class WordLayer {
         if (old) { old.el.style.visibility = 'hidden'; list.push(old); }
         continue;
       }
+      // The Announcer's sentence is in its own panel under the HUD (components/Script.tsx), not over him.
+      if (z.kind.boss && this.announcer) { live.delete(z.id); continue; }
       if (z.kind.boss) { list.push(this.bossTag(z, z === target ? typed : '', W, H, camera)); continue; }
       let t = this.tags.get(z.id);
       // Its word changed (a soldier's armour fell): the same tag, in the same place, with the new word and a plain look.
@@ -257,6 +261,12 @@ export class WordLayer {
     list.sort((a, b) => Number(!!b.boss) - Number(!!a.boss) || b.p - a.p);
     // Kai's subtitles hold their own space: words move out from under them.
     const boxes: { x: number; y: number; w: number; h: number }[] = story.radio ? [story.radio] : [];
+    // Nor do words ever cover the Announcer, or his script.
+    if (story.script) boxes.push(story.script);
+    if (this.announcer && engine.boss && anchor(engine.boss.id, 'head', v)) {
+      const { x, y } = this.project(v, camera, W, H), foot = this.project(v.set(0, ROOM.desk, ROOM.seat[2]), camera, W, H).y;
+      boxes.push({ x: x - (foot - y) * 0.45, y, w: (foot - y) * 0.9, h: foot - y });
+    }
     // Where crawlers come, the typed word at the bottom holds its space too: a low word never hides under it.
     if (this.low) { const h = H < 500 ? 32 : 50; boxes.push({ x: W / 2 - 110, y: floor - h - 4, w: 220, h }); }
     for (const t of list) {
@@ -301,6 +311,8 @@ export class WordLayer {
     this.fade.style.opacity = this.fadeTime > 0 ? String(Math.min(1, this.fadeTime / 0.9)) : '';
     this.host.classList.toggle('looking-back', backShot(engine.lookBack));
     if (this.bar) this.behind(typed, target, dt);
+    // Nothing comes from behind in his room.
+    this.host.classList.toggle('with-behind', !!this.bar && !(this.announcer && engine.boss));
     const text = typed || (this.missTime > 0 ? '?' : '');
     if (this.loaded.textContent !== text) this.loaded.textContent = text;
     this.loaded.classList.toggle('miss', this.missTime > 0);

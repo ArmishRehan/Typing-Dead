@@ -69,7 +69,7 @@ export default {
         camera: { pos: [0.9, 1.55, -1.4], look: [0.3, 1.5, -4.6], fov: 40 },
         moveTo: { pos: [0.75, 1.55, -1.7], look: [0.3, 1.5, -4.6], fov: 38 },
         infected: [{ word: 'otis', kind: 'survivor', lane: 0.12, p: 0.9 }],
-        lines: [{ at: 0.4, who: 'Otis', text: "Everyone went to the school play on Sunday. Kai's mom and Theo sat right at the front." }],
+        lines: [{ at: 0.4, who: 'Otis', text: "Everyone went to the school play on Sunday. Kai's mom sat right at the front. Theo was in it." }],
       },
       {
         length: 10.4, rook: 'hidden',
