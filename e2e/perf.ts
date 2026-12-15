@@ -32,16 +32,18 @@ export const LEVEL_CASES: Case[] = [
   L(7, 'the-subway', 'subway', ['walker', 'crawler', 'runner', 'brute'], 1),
   L(8, 'army-camp', 'camp', ['walker', 'soldier', 'runner', 'brute']),
   L(9, 'the-bridge', 'bridge', ['walker', 'runner', 'brute', 'phrase']),
+  L(10, 'the-tower', 'tower', ['walker', 'soldier', 'spitter', 'crawler', 'runner', 'phrase', 'brute'], 1),
 ];
 export const BOSS_CASE: Case = { name: 'L5 boss (Choir)', level: 'the-school', scenery: 'school', what: 'boss', kinds: ['walker', 'runner', 'brute'] };
+export const TOWER_BOSS_CASE: Case = { name: 'L10 boss (Announcer)', level: 'the-tower', scenery: 'tower', what: 'boss', kinds: ['walker', 'runner', 'brute'] };
 export const MENU_CASE: Case = { name: 'menu', level: 'cabin', scenery: 'cabin', what: 'menu' };
 export const SCENE_CASES: Case[] = [
   ['cabin', 'cabin', 'intro'], ['dead-road', 'road', 'road-after'], ['gas-station', 'station', 'station-after'],
   ['harrow-creek', 'town', 'creek-before'], ['the-school', 'school', 'school-hall'], ['the-hospital', 'hospital', 'hospital-before'],
-  ['the-subway', 'subway', 'subway-before'], ['army-camp', 'camp', 'camp-before'], ['the-bridge', 'bridge', 'bridge-before'],
+  ['the-subway', 'subway', 'subway-before'], ['army-camp', 'camp', 'camp-before'], ['the-bridge', 'bridge', 'bridge-before'], ['the-tower', 'tower', 'tower-before'],
 ].map(([level, scenery, scene], i) => ({ name: `scene ${i + 1} ${scene}`, level: level!, scenery: scenery!, what: 'scene' as const, scene: scene! }));
 
-const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway', 'army-camp', 'the-bridge'];
+const ALL = ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'the-school', 'the-hospital', 'the-subway', 'army-camp', 'the-bridge', 'the-tower'];
 
 /** Opens the game with every level unlocked, the story on, sound off and the given quality. */
 export async function open(page: Page, quality: 'auto' | 'low' | 'medium' | 'high') {
@@ -87,6 +89,8 @@ export async function enter(page: Page, c: Case) {
     s.getState().setStory(story);
     if (s.getState().phase !== 'menu') s.getState().toMenu();
     s.getState().selectLevel(level);
+    // What was chosen on the bridge: Level 10 asks first if it never was.
+    s.setState({ choices: { ...s.getState().choices, kai: { pick: 'save', at: 1 } } });
   }, [c.level, c.what === 'scene'] as const);
   await expect.poll(() => state(page, s => s.sceneryReady), { timeout: 180_000 }).toBe(c.scenery);
   if (c.what === 'menu') return;

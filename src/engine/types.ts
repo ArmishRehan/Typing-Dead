@@ -103,6 +103,8 @@ export interface Zombie {
   spit?: Spit;
   /** A crawler's rhythm. */
   crawl?: Crawl;
+  /** Only in story scenes: the broadcast has stopped, and so has it, standing or lying down (story/types.ts, Actor). */
+  still?: { pose: 'stands' | 'lies'; at?: readonly [x: number, z: number, facing: number] };
   /** Comes from behind Rook, out of the tunnel Rook came through (waves with `behind`). Shown in the Behind bar. */
   behind?: boolean;
   /** A soldier's armour (level 8). */
@@ -170,7 +172,7 @@ export interface BossSpec {
   /** Shown over its health in the HUD: "The Choir". */
   name: string;
   /** How it is drawn (src/render3d/Boss.tsx). */
-  look: 'choir';
+  look: 'choir' | 'announcer';
   /** Where the fight is, the level's second part, as players see it named: "The hall". */
   room: string;
   /** What one phase is called, so players can count them: "song" (song 2 of 3). */
@@ -184,6 +186,14 @@ export interface BossSpec {
 export interface BossPhase {
   /** What it says in this phase: lowercase words, one space apart. No word may start another word the game uses. */
   phrase: string;
+  /** The same words as they are shown, with capitals and punctuation: none of it is ever typed. Left out: just the phrase. */
+  say?: string;
+  /**
+   * He reads the phrase out while it is typed, and takes this many seconds, by difficulty (the Announcer, level 10). If he
+   * gets to its end first it costs a fence section, never the last one, and he starts it again. Words already typed stay
+   * typed. Left out: the boss has no clock.
+   */
+  read?: Record<ModeName, number>;
   /** Infected that keep coming during the phase, one every `gap` (times the difficulty's gap), at most `most` at once. */
   adds: { mix: WaveSpec['mix']; speed?: number; gap?: number; most: number };
   /** Infected who join when the phase starts, where they are put, and stand there `wait` seconds before they come on. */
@@ -199,6 +209,8 @@ export interface Plan {
   waves: readonly WaveSpec[];
   /** Waves you can restart from after losing. */
   checkpoints: readonly number[];
+  /** The most infected on the field at once, if fewer than CONFIG.maxAlive. */
+  most?: number;
   /** Journal pages set out on the field when a wave starts. */
   pages?: readonly PagePlacement[];
   /** The power is out: only Rook's flashlight shows the words (see flashlight.ts). */
@@ -262,6 +274,8 @@ export type GameEvent =
   | { type: 'bossAhead'; resumed: boolean }
   /** A phase of the boss fight starts. first: the boss has just appeared (also when resuming from a checkpoint). */
   | { type: 'boss'; phase: number; first: boolean }
+  /** The boss read the whole phrase out before it was typed, and starts it again. cost: fence sections lost (0 when only one is left). */
+  | { type: 'bossRead'; phase: number; cost: number }
   /** A phase of the boss fight was won: its whole phrase typed. */
   | { type: 'bossHurt'; phase: number }
   /** The boss is beaten. The level is won a moment later. */

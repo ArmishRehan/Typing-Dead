@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BOSS_CASE, enter, LEVEL_CASES, MENU_CASE, open, sample, SCENE_CASES, state, throttle } from './perf';
+import { BOSS_CASE, enter, LEVEL_CASES, MENU_CASE, open, sample, SCENE_CASES, state, throttle, TOWER_BOSS_CASE } from './perf';
 
 // Measures every level, the boss, the menu and a story scene per level, and writes the numbers to MEASURE_OUT.
 // Not part of the normal suite: run with MEASURE_OUT=<folder> npx playwright test measure.
@@ -10,7 +10,7 @@ const out = process.env.MEASURE_OUT;
 test.skip(!out, 'Set MEASURE_OUT to measure.');
 test.setTimeout(3 * 3600_000);   // phones at 4× take long: run one project at a time
 
-const CASES = [...LEVEL_CASES, BOSS_CASE, MENU_CASE, ...SCENE_CASES];
+const CASES = [...LEVEL_CASES, BOSS_CASE, TOWER_BOSS_CASE, MENU_CASE, ...SCENE_CASES];
 const only = process.env.MEASURE_ONLY ? new RegExp(process.env.MEASURE_ONLY) : null;
 
 for (const mode of ['fixed', 'auto'] as const) {

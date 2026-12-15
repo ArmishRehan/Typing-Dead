@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { GameEngine, phraseWords } from '../engine/engine';
 import { WORDS } from '../engine/words';
 import { BEAM } from '../engine/flashlight';
-import type { Plan, Zombie } from '../engine/types';
-import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned, UPCOMING } from './index';
+import type { ModeName, Plan, Zombie } from '../engine/types';
+import { currentLevel, isUnlocked, LEVELS, nextLevel, starsEarned } from './index';
 
 function seeded(seed = 1) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 /** Types every word at the given speed until the game ends. */
-function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
-  const engine = new GameEngine({ mode: 'normal', plan, random: seeded(3) });
+function play(plan: Plan, lettersPerSecond: number, seconds = 900, mode: ModeName = 'normal', seed = 3) {
+  const engine = new GameEngine({ mode, plan, random: seeded(seed) });
+  const near = (z: Zombie) => z.kind.boss ? 0.45 : z.p;
   let budget = 0, aim: Zombie | undefined;
   for (let t = 0; t < seconds && !engine.over; t += 0.05) {
     engine.update(0.05);
@@ -20,10 +21,11 @@ function play(plan: Plan, lettersPerSecond: number, seconds = 900) {
       // Zombies first, the way a player would. Barrels only when they are worth it. Never a survivor.
       // In the dark only words the flashlight shows can be read: with none lit, swing toward the closest shape.
       // A soldier whose armour is breaking has no word to type yet: look for another, as a player would.
-      if (!aim || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed) || aim.armour?.stage === 'cracking') {
+      // In a boss fight, look up after every word: whoever is close comes first, then the boss, then those still far off.
+      if (!aim || (engine.boss && !engine.typed) || aim.doomed || !engine.zombies.includes(aim) || !aim.word.startsWith(engine.typed) || aim.armour?.stage === 'cracking') {
         engine.drop();
         const readable = (z: Zombie) => engine.seen(z) >= BEAM.readable;
-        const threats = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor && z.armour?.stage !== 'cracking').sort((a, b) => b.p - a.p);
+        const threats = engine.zombies.filter(z => !z.doomed && !z.kind.blast && !z.kind.survivor && z.armour?.stage !== 'cracking').sort((a, b) => near(b) - near(a));
         aim = threats.find(readable) ?? engine.zombies.find(z => !z.doomed && z.kind.blast && readable(z));
         if (!aim && threats[0]) { engine.sweep(threats[0].lane); break; }
       }
@@ -37,7 +39,7 @@ describe('level files', () => {
   it('are numbered 1, 2, 3… with unique ids', () => {
     expect(LEVELS.map(l => l.number)).toEqual(LEVELS.map((_, i) => i + 1));
     expect(new Set(LEVELS.map(l => l.id)).size).toBe(LEVELS.length);
-    expect(LEVELS.length + UPCOMING.length).toBe(10);
+    expect(LEVELS.length).toBe(10);
   });
   it('only put checkpoints on waves that exist', () => {
     for (const l of LEVELS) for (const c of l.checkpoints) {
@@ -69,6 +71,16 @@ describe('bosses', () => {
       for (const w of phraseWords(phase)) for (const other of pools) {
         expect(w.startsWith(other) || other.startsWith(w), `${w} and ${other}`).toBe(false);
       }
+    }
+  });
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('The Tower can be won on the easiest at 25 WPM (game %i)', seed => {
+    const engine = play(LEVELS.find(l => l.id === 'the-tower')!, 25 * 5 / 60, 1800, 'easy', seed);
+    expect(engine.won, `lost at wave ${engine.wave}, line ${engine.bossPhase}`).toBe(true);
+  });
+  it('shows a sentence with the same words it asks for', () => {
+    for (const l of bossy) for (const p of l.boss!.phases) {
+      if (p.say) expect(p.say.toLowerCase().replace(/[^a-z ]/g, ''), p.say).toBe(p.phrase);
+      if (p.read) expect(p.read.easy > p.read.normal && p.read.normal > p.read.hard, p.phrase).toBe(true);
     }
   });
   it('give the boss star only where there is a boss', () => {

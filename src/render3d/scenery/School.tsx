@@ -216,7 +216,7 @@ function ExitSigns() {
   return (
     <>
       <mesh position={[0, 3.45, FAR + 0.13]} material={material}><planeGeometry args={[0.8, 0.3]} /></mesh>
-      <mesh position={[0, 3.45, FRONT - 0.13]} rotation-y={Math.PI} material={material}><planeGeometry args={[0.8, 0.3]} /></mesh>
+      <mesh position={[0, 3.74, FRONT - 0.13]} rotation-y={Math.PI} material={material}><planeGeometry args={[0.8, 0.3]} /></mesh>
     </>
   );
 }
@@ -264,22 +264,23 @@ function Doorway() {
 }
 
 /** The yard through the front doors' glass, behind Rook: a moonlit sky, the gates, the trees. Painted here. */
-function useYard() {
+function useYard(dawn: boolean) {
   return useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 192;
     const g = c.getContext('2d')!;
     const sky = g.createLinearGradient(0, 0, 0, 120);
-    sky.addColorStop(0, '#16233a'); sky.addColorStop(1, '#41607e');
+    if (dawn) { sky.addColorStop(0, '#9fb4cc'); sky.addColorStop(0.6, '#f1d3ab'); sky.addColorStop(1, '#ffc27e'); }
+    else { sky.addColorStop(0, '#16233a'); sky.addColorStop(1, '#41607e'); }
     g.fillStyle = sky; g.fillRect(0, 0, 256, 120);
-    g.fillStyle = '#d8e4ee';
-    g.beginPath(); g.arc(196, 30, 9, 0, Math.PI * 2); g.fill();   // the moon
-    g.fillStyle = '#0d141c';   // trees along the far side of the yard
+    g.fillStyle = dawn ? '#fff3d8' : '#d8e4ee';
+    g.beginPath(); g.arc(196, dawn ? 88 : 30, dawn ? 13 : 9, 0, Math.PI * 2); g.fill();   // the moon, or the sun coming up
+    g.fillStyle = dawn ? '#4d4a44' : '#0d141c';   // trees along the far side of the yard
     for (let x = -10; x < 270; x += 22) { g.beginPath(); g.arc(x, 112 - (x * 7 % 13), 16 + (x % 5), 0, Math.PI * 2); g.fill(); }
     const ground = g.createLinearGradient(0, 112, 0, 192);
-    ground.addColorStop(0, '#2a3a48'); ground.addColorStop(1, '#141b22');
+    ground.addColorStop(0, dawn ? '#c9a37c' : '#2a3a48'); ground.addColorStop(1, dawn ? '#6f6050' : '#141b22');
     g.fillStyle = ground; g.fillRect(0, 112, 256, 80);
-    g.fillStyle = '#33465a'; g.beginPath(); g.moveTo(108, 192); g.lineTo(148, 192); g.lineTo(132, 114); g.lineTo(124, 114); g.fill();   // the path
+    g.fillStyle = dawn ? '#e2c19a' : '#33465a'; g.beginPath(); g.moveTo(108, 192); g.lineTo(148, 192); g.lineTo(132, 114); g.lineTo(124, 114); g.fill();   // the path
     g.fillStyle = '#080c10';   // the open gates
     g.fillRect(100, 92, 5, 24); g.fillRect(151, 92, 5, 24);
     for (let x = 60; x < 100; x += 5) g.fillRect(x, 98, 1.5, 17);
@@ -288,15 +289,17 @@ function useYard() {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, []);
+  }, [dawn]);
 }
 
 function FrontGlass() {
-  const yard = useYard();
+  const night = useYard(false), dawn = useYard(true), material = useRef<THREE.MeshBasicMaterial>(null);
+  // The sun is only ever up in level 10's endings.
+  useFrame(() => { material.current!.map = live.dawn ? dawn : night; });
   return (
     <mesh position={[0, 1.75, FRONT - 0.1]} rotation-y={Math.PI}>
       <planeGeometry args={[4.4, 3.5]} />
-      <meshBasicMaterial map={yard} fog={false} />
+      <meshBasicMaterial ref={material} map={night} fog={false} />
     </mesh>
   );
 }

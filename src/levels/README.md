@@ -93,6 +93,9 @@ keeps the streak, and a wrong key breaks the streak without losing what was type
 (shown in the HUD); the whole phrase wins the phase, then the singing stops for a few seconds (`CONFIG.bossBreak`) and
 nobody on the field moves. Then the next phase starts. No big banners cover the stage in a fight: the HUD shows the
 boss's health and which phase it is ("1/3").
+A phase with `say` and `read` (the Announcer, level 10) is a sentence of his script, shown on a screen and read along a bar: `say` is
+how it is written, `read` the seconds he takes to reach its end on each difficulty. If he finishes before it is typed he breaks a
+fence section and starts the sentence again; typed words stay done, and he never takes the last section.
 Every phase starts with a checkpoint, so quitting mid-fight comes back to the start of that phase, also from a save code.
 The last word beats it: every infected left on the field goes still with it, and the level is won.
 Where the fight happens is up to the level's scenery: the School shows the hall in place of the hallway once the boss
@@ -180,17 +183,24 @@ its `word` breaks the armour, and `then: 'relief'` is the word under it, so shoo
 (`shoot: [{ at: 2, target: 0 }, { at: 5.2, target: 0 }]`; the second at least a moment after the first lands).
 A spitter actor can spit on another actor's word: `spit: [{ at: 5, from: 0, to: 1 }]` (actor numbers, as for `shoot`),
 and the letters stay covered as in play. `tape: true` turns the reels of the tape deck (the hospital's switchboard, Kai's desk).
+At the tower, `room: 'yard'` is outside at its foot and `control` sets the control room's board (waiting, on air, dead…). `theo` shows
+Theo in his own clothes, `dawn` opens the school's front doors on the sunrise, and `noFence` takes Rook's fence away.
+An actor with `still: 'stands'` or `'lies'` stopped when the broadcast did: no word over it, never shot; `at: [x, z, facing]` places it.
 At the bridge, `open: true` opens the relay station's door and `kai: 'window'` or `'turned'` shows Kai in it. A shot with Rook in it needs a `camera`
 behind him: without one it is at his eyes, inside his head.
 An actor with `kind: 'survivor'` is one of the living:
 its word is a name, it gets a green tag and a lantern, and Rook never shoots one. Sounds are made on the spot
-(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`, `tunnel`, `river`, `click`, `shot`), so nothing is downloaded.
+(`static`, `alert`, `murmur`, `hum`, `choir`, `heartbeat`, `monitor`, `tape`, `tunnel`, `river`, `birds`, `click`, `shot`), so nothing is downloaded.
 Never put `static` under Kai's lines or just before them (`npm test` checks).
 
 A scene can end on a **choice** (`choice: { id, ask, options: [{ word, meaning, scene }] }`, level 9): its last shot holds, the
 player types one of the words and confirms it, and that option's own scene plays next. There is no timer, and skipping the
 scene leads to the choice, never past it. The answer is kept in saves and save codes under the choice's `id`; clearing the
 level again asks again. Read it with `picked()` in `src/story/index.ts`. Give the words different first letters.
+
+A scene can go straight on into another with `next`: a scene, or `{ choice, scenes }` for one per answer to an earlier choice (level 10's
+endings). Give the next scene `goesOn: true` if it is only the rest of this one in another place: skipping this one skips it
+too. `light: 'sunrise'` plays a scene in the morning, whatever time the place has in play. The credits follow the last level's results.
 
 `npm test` checks the story too: every caption stays up long enough to read, the intro lasts 30 to 45 seconds,
 Rook can type each target in time, and radio lines only point at waves, pages and times the level has.

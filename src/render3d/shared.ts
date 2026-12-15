@@ -46,6 +46,9 @@ export const stage = {
   back: new THREE.Vector3(0, 1, 8),
 };
 
+/** Where the boss's words are pinned, by its zombie id: above its head, and where the word-bullets land. Read by the word tags. */
+export const bossSpots = new Map<number, { head: THREE.Vector3; chest: THREE.Vector3 }>();
+
 export function zombieX(lane: number, z: number): number {
   return lane * Math.min(9, stage.spread * (stage.cameraZ - z) * 0.84);
 }
@@ -84,6 +87,38 @@ export function warmUp(gl: THREE.WebGLRenderer, object: THREE.Object3D, camera: 
   }
 }
 let warmTarget: THREE.WebGLRenderTarget | null = null;
+
+type Holding = THREE.WebGLRenderer & { held?: THREE.WebGLRenderer['render'] };
+/** Draws something that is not the picture on screen (the sky, painted once) even while drawing is held. */
+export function evenHeld(gl: THREE.WebGLRenderer, draw: () => void): void {
+  const now = gl.render;
+  gl.render = (gl as Holding).held ?? now;
+  try { draw(); } finally { gl.render = now; }
+}
+/**
+ * Draws nothing until the function it returns is called, or `most` milliseconds have gone. For the change from one place to
+ * another while the screen is covered: the half-built place in between has its own lights, so drawing it would build
+ * every shader for a picture nobody sees.
+ */
+export function holdDrawing(gl: THREE.WebGLRenderer, most: number): () => void {
+  const held = gl as Holding;
+  if (held.held) return () => {};
+  const render = held.held = gl.render;
+  gl.render = () => {};
+  const go = () => { if (!held.held) return; clearTimeout(late); delete held.held; gl.render = render; };
+  const late = setTimeout(go, most);
+  return go;
+}
+
+/** Every infected's body made so far, on the field or put away: their shaders are got ready for a place before they are in it. */
+export const everyBody = new Set<THREE.Object3D>();
+
+/** Builds every shader of what is in the scene side by side, in the background, in the form the game will draw them. lit: the place whose lights they are for, if not its own. */
+export function buildAll(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, lit?: THREE.Scene): Promise<unknown> {
+  const before = gl.getRenderTarget();
+  gl.setRenderTarget(stage.effects ? (warmTarget ??= new THREE.WebGLRenderTarget(1, 1)) : null);
+  try { return gl.compileAsync(scene, camera, lit).catch(() => {}); } finally { gl.setRenderTarget(before); }
+}
 
 /**
  * Draws all of a place once, hidden and out-of-view parts too, while it loads: on Windows the browser finishes building

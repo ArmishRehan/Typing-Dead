@@ -1,4 +1,4 @@
-import type { CameraPose, Choice, JournalPage, LevelStory, Line, Point, Scene, Shot } from './types';
+import type { ByChoice, CameraPose, Choice, JournalPage, LevelStory, Line, Point, Scene, Shot } from './types';
 
 export type * from './types';
 
@@ -7,9 +7,12 @@ const files = import.meta.glob<{ default: LevelStory }>('../levels/[0-9][0-9]-*.
 export const STORIES: readonly LevelStory[] = Object.values(files).map(f => f.default);
 
 export const storyOf = (levelId: string | null | undefined) => STORIES.find(s => s.level === levelId);
-/** All of a level's scenes, with the ones a choice leads to. */
-export const scenesOf = (s: LevelStory): Scene[] =>
-  [s.before, s.boss, s.after].filter((x): x is Scene => !!x).flatMap(x => [x, ...(x.choice?.options ?? []).map(o => o.scene)]);
+const isByChoice = (n: Scene | ByChoice): n is ByChoice => 'scenes' in n;
+/** The scenes that can follow this one: the one it goes on to, or one for each answer to its choice or an earlier one. */
+const follow = (s: Scene): Scene[] => [...(s.choice?.options ?? []).map(o => o.scene), ...(!s.next ? [] : isByChoice(s.next) ? Object.values(s.next.scenes) : [s.next])];
+const withNext = (s: Scene): Scene[] => [s, ...follow(s).flatMap(withNext)];
+/** All of a level's scenes, with the ones they lead to. */
+export const scenesOf = (s: LevelStory): Scene[] => [...new Set([s.before, s.boss, s.after].filter((x): x is Scene => !!x).flatMap(withNext))];
 /** The level a scene belongs to. */
 export const levelOfScene = (id: string | null | undefined) => STORIES.find(s => scenesOf(s).some(x => x.id === id))?.level;
 
@@ -28,6 +31,33 @@ export function typeChoice(choice: Choice, typed: string, key: string): string {
 /** The choice option picked, if what is saved is one of them. */
 export const picked = (choice: Choice | undefined, choices: Readonly<Record<string, { pick: string }>>) =>
   choice?.options.find(o => o.word === choices[choice.id]?.pick);
+
+/** The scene that follows this one, if any: by what was chosen, here or earlier. */
+export function nextScene(scene: Scene | undefined, choices: Readonly<Record<string, { pick: string }>>): Scene | undefined {
+  if (!scene) return undefined;
+  const n = scene.next;
+  return picked(scene.choice, choices)?.scene ?? (!n ? undefined : !isByChoice(n) ? n : n.scenes[choices[n.choice]?.pick ?? ''] ?? Object.values(n.scenes)[0]);
+}
+/** What skipping a scene leads to: the next one that is not just the rest of it, in another place. */
+export function afterSkip(scene: Scene | undefined, choices: Readonly<Record<string, { pick: string }>>): Scene | undefined {
+  let n = scene?.choice ? undefined : nextScene(scene, choices);
+  while (n?.goesOn) n = nextScene(n, choices);
+  return n;
+}
+
+/**
+ * The endings a closing scene can lead to, by the word that was typed at an earlier choice: each one's own first scene,
+ * past the parts that only carry on the closing scene in another place.
+ */
+export function endingsOf(after: Scene | undefined): { word: string; scene: Scene; choice: string }[] {
+  const n = after?.next;
+  if (!n || !isByChoice(n)) return [];
+  return Object.entries(n.scenes).map(([word, scene]) => {
+    let s = scene;
+    while (s.goesOn && s.next && !isByChoice(s.next)) s = s.next;
+    return { word, scene: s, choice: n.choice };
+  });
+}
 
 /**
  * The closing scene of an earlier, cleared level whose choice was never answered: the game was closed before it was made.

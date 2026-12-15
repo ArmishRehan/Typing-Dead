@@ -77,6 +77,8 @@ export class GameEngine {
   boss: Zombie | null = null;
   bossPhase = 0;
   bossWord = 0;
+  /** How far the boss has read its phrase out, 0 to 1. Always 0 for a boss without a clock (BossPhase.read). */
+  bossRead = 0;
   /** Fence sections lost since the boss appeared. */
   bossLost = 0;
   /** The boss is beaten: the level is won once the moment has passed. */
@@ -292,7 +294,7 @@ export class GameEngine {
       const alive = this.threats();
       // Field cleared early: do not leave fast typists waiting.
       if (alive === 0) this.spawnIn = Math.min(this.spawnIn, 0.5);
-      if (this.spawnIn <= 0 && alive < CONFIG.maxAlive && this.spawn()) {
+      if (this.spawnIn <= 0 && alive < Math.min(this.plan.most ?? CONFIG.maxAlive, CONFIG.maxAlive) && this.spawn()) {
         this.spawnIn = MODES[this.modeName].gap * (this.spec(this.wave).gap ?? 1) * this.between(0.8, 1.2);
       }
     } else if (!this.zombies.some(z => !z.kind.still)) {   // shot zombies still count until the bullet lands
@@ -619,6 +621,7 @@ export class GameEngine {
   private startPhase(n: number, first = false): void {
     this.bossPhase = n;
     this.bossWord = 0;
+    this.bossRead = 0;
     this.bossWait = 0;
     this.boss!.word = phraseWords(this.phase)[0]!;
     this.spawnIn = first ? CONFIG.bossFirstAdd : CONFIG.bossFirstAdd / 2;
@@ -653,6 +656,18 @@ export class GameEngine {
     this.emit({ type: 'bossDown' });
   }
 
+  /** The boss reads its phrase out. At the end of it the fence pays, but never with its last section, and it starts again. */
+  private readOn(dt: number): void {
+    const seconds = this.phase.read?.[this.modeName];
+    if (!seconds) return;
+    this.bossRead += dt / seconds;
+    if (this.bossRead < 1) return;
+    this.bossRead = 0;
+    const cost = Math.min(CONFIG.bossReadCost, this.lives - 1);
+    if (cost > 0) this.loseFence(cost);
+    this.emit({ type: 'bossRead', phase: this.bossPhase, cost: Math.max(0, cost) });
+  }
+
   private updateBoss(dt: number): void {
     if (this.bossWait > 0) {
       this.bossWait -= dt;
@@ -660,6 +675,7 @@ export class GameEngine {
       if (this.bossDown) this.win(); else this.startPhase(this.bossPhase + 1);
       return;
     }
+    this.readOn(dt);
     const { adds } = this.phase;
     this.spawnIn -= dt;
     const alive = this.threats() - 1;

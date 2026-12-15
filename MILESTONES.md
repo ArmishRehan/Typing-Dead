@@ -194,7 +194,16 @@ new model (684 KB), loaded only for this level. Its story: a scene before and af
 radio, two journal pages, and **the choice**, SAVE or END, typed and confirmed, with no timer and no way past it. Each has
 its own closing scene. The answer is kept in saves and save codes (old saves still load, with it not yet made), asked
 again when the level is cleared again, and is there for level 10 to read. The title card names the Tower.
-Next: **Level 10, The Tower**.
+Part 8 built on 2026-12-15: **Level 10, The Tower**, the end of the story. New sceneries, Halvorsen's yard and mast, the hall of
+transmitters and the control room with the studio behind its glass, all built in code. **The Announcer**, the second boss,
+on the level 5 boss system with one new rule: he reads his script on a screen, sentence by sentence, and Rook types each one
+before he reaches its end; a sentence he finishes costs a fence section, though never the last. He is never heard, only a
+muffled hum. Every enemy type from the levels before is in the waves. **Two endings**, by the choice in level 9, each a chain of scenes through
+the town, the station, the school and Main Street at sunrise, with Kai's tape, Theo in his own clothes (a new model, 288 KB) and the
+survivors answering on channel 9. Then rolling **credits** and a finished menu: the story marked complete, every level
+playable again, both endings listed on level 10's card, and **Choose again** on level 9's. Saves are unchanged.
+**All ten levels are built.** Still needed before M6 is done: several people playing the whole story through, on a laptop and on a
+phone, and what they find put right; and a look at speed on slower phones, where every level runs under the 45 fps target.
 
 - Levels 4 to 10, all enemy types, both bosses, the choice and both endings
 

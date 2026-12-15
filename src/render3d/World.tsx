@@ -7,13 +7,16 @@ import type { SceneryName } from '../levels';
 import { inMenus, sceneryOf, useGame } from '../game/store';
 import { tmp, useSurface } from './kit';
 import { MovingShade } from './Shade';
-import { SCENERY } from './scenery';
+import { placeOf } from './scenery';
 import { BEAM } from '../engine/flashlight';
-import { drawAll, FENCE_Z, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
+import { buildAll, drawAll, evenHeld, FENCE_Z, holdDrawing, HUNTER_Z, seeded, SETTINGS, stage, zombieX } from './shared';
 import { joinByMaterial, releasePlace, SHADOW_ONLY } from './speed';
 import { daySkyMaterial, NIGHT_EXPOSURE, type Daylight } from './daylight';
 import { softDot } from './textures';
+import { sceneById } from '../story';
 import { live } from '../story/live';
+import { Theo } from './Theo';
+import { Upcoming } from './Upcoming';
 
 /* ----- sky ----- */
 
@@ -56,9 +59,12 @@ function Sky({ size, fog, dark, day }: { size: number; fog: string; dark: boolea
     const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), material);
     little.add(dome);
     const cube = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType });
-    new THREE.CubeCamera(0.1, 20, cube).update(gl, little);
     const pmrem = new THREE.PMREMGenerator(gl);
-    const light = pmrem.fromScene(little, 0.02);   // reflections for the rifle and wet ground
+    let light!: THREE.WebGLRenderTarget;
+    evenHeld(gl, () => {
+      new THREE.CubeCamera(0.1, 20, cube).update(gl, little);
+      light = pmrem.fromScene(little, 0.02);   // reflections for the rifle and wet ground
+    });
     pmrem.dispose(); dome.geometry.dispose();
     scene.environment = light.texture;
     // In the dark the sky's light must not reach inside: only what the flashlight shows.
@@ -104,18 +110,19 @@ function Lights({ shadow, low, menuLamp, dark, shade, sky: inside, day }: { shad
     const { phase } = useGame.getState(), menu = inMenus(phase);
     // A story scene can borrow it too, to light a face in the dark (Theo, in the booth's doorway).
     const near = phase === 'scene' ? live.lamp : null;
+    lamp.current!.color.set(near && live.white ? '#ffd3a2' : '#ff9a4a');
     if (near) lamp.current!.position.set(...near);
     else if (menu) lamp.current!.position.set(...menuLamp); else lamp.current!.position.set(-1.75, 1.45, FENCE_Z + 0.1);
-    lamp.current!.intensity = (menu || near ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
+    lamp.current!.intensity = (near && live.white ? 8 : menu || near ? 24 : 9) + Math.sin(stage.time * 9) * 0.7 + Math.sin(stage.time * 23) * 0.5;
     // By day the lantern is out. A scene can still light a face indoors with it, softly.
-    if (day) lamp.current!.intensity = near ? 5 : 0;
+    if (day || inYard()) lamp.current!.intensity = near ? 5 : 0;
     // An explosion borrows the lamp for a moment: it is the only light that can move for free.
     if (stage.boom > 0.02) {
       lamp.current!.position.copy(stage.boomAt);
       lamp.current!.intensity = stage.boom * 140;
     }
     // Without the separate muzzle light (on "low"), the torch flares with each shot instead.
-    t.intensity = (day ? 0 : dark ? 30 : 9) + (flash.current ? 0 : stage.flash * 14);
+    t.intensity = (day ? 0 : near && live.white ? 11 : dark ? 30 : 9) + (flash.current ? 0 : stage.flash * 14);
     if (flash.current) {
       flash.current.position.copy(stage.muzzle);
       flash.current.intensity = stage.flash * 60;
@@ -189,6 +196,10 @@ function Beam() {
 
 /* ----- fence and lantern ----- */
 
+/** A story shot without Rook's barricade: outside Halvorsen's tower, and in the endings. */
+const noFence = () => (live.room === 'yard' || live.noFence) && useGame.getState().phase === 'scene';
+const inYard = () => live.room === 'yard' && useGame.getState().phase === 'scene';
+
 const PLANKS = 46, GAP = 0.36;
 function Fence({ sink, out }: { sink: number; out: boolean }) {
   const maps = useSurface('weathered_planks', 0.16, 1);
@@ -227,8 +238,11 @@ function Fence({ sink, out }: { sink: number; out: boolean }) {
     ref.current!.instanceMatrix.needsUpdate = true;
   });
   const material = <meshStandardMaterial {...maps} color="#8a7a68" roughness={0.9} />;
+  // Only a story scene is ever seen without it (level 10).
+  const all = useRef<THREE.Group>(null);
+  useFrame(() => { all.current!.visible = !noFence(); });
   return (
-    <>
+    <group ref={all}>
       {/* Lowered where something crawls (the subway), so it never hides them. The lantern stays where it is. */}
       <group position-y={-sink}>
         <instancedMesh ref={ref} args={[geometry, undefined, PLANKS]} castShadow receiveShadow frustumCulled={false}>{material}</instancedMesh>
@@ -237,7 +251,7 @@ function Fence({ sink, out }: { sink: number; out: boolean }) {
       </group>
       <primitive object={lanternModel} position={[-1.75, 1.12, FENCE_Z - 0.04]} scale={0.75} />
       <mesh position={[-1.75, 1.28, FENCE_Z - 0.04]}><sphereGeometry args={[0.035, 10, 8]} /><meshBasicMaterial color={out ? [0.1, 0.07, 0.05] : [6, 2.6, 0.8]} toneMapped={false} /></mesh>
-    </>
+    </group>
   );
 }
 
@@ -305,20 +319,31 @@ function Place({ children }: { children: React.ReactNode }) {
       setTimeout(free);                  // freed once it is out of the scene
     };
   }, []);
-  return <group ref={group}>{children}</group>;
+  return <group ref={group} name="place">{children}</group>;
 }
 
+/** An ending is on its way to another place, behind a black screen with a line of the story on it. */
+export const onward = () => { const s = useGame.getState(); return s.phase === 'scene' && !!sceneById(s.scene?.id)?.loads; };
+
 /** Tells the menus the scenery can be shown, once every material in it is prepared. */
-function Ready({ name }: { name: SceneryName }) {
+function Ready({ name, release }: { name: SceneryName; release: React.RefObject<(() => void) | null> }) {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     let live = true;
-    gl.compileAsync(scene, camera).catch(() => {}).finally(() => {
+    const done = () => {
       if (!live) return;
+      live = false;
+      release.current?.();
       drawAll(gl, scene, camera);
       useGame.getState().setSceneryReady(name);
-    });
-    return () => { live = false; };
+    };
+    // For a level they are built as they look straight on the screen too: play changes to that if it drops to "low", and
+    // must not stop to build them then. An ending only needs them as they are drawn now.
+    if (onward()) void buildAll(gl, scene, camera).finally(done);
+    else gl.compileAsync(scene, camera).catch(() => {}).finally(done);
+    // If the browser never says they are built, they are built as they are drawn: slower, but the game goes on.
+    const late = setTimeout(done, 20000);
+    return () => { live = false; clearTimeout(late); };
   }, [gl, scene, camera, name]);
   return null;
 }
@@ -326,11 +351,19 @@ function Ready({ name }: { name: SceneryName }) {
 /** Takes nothing from the game, so a new game (each shot of a story scene) does not build it again. */
 export const World = memo(function World() {
   const quality = useGame(s => s.quality), name = useGame(sceneryOf), menu = useGame(s => inMenus(s.phase));
-  const q = SETTINGS[quality], place = SCENERY[name], shade = !!place.dark && !menu;
+  const theo = useGame(s => s.phase === 'scene' && !!sceneById(s.scene?.id)?.shots.some(sh => sh.theo));
+  const gl = useThree(s => s.gl), release = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (!onward() || useGame.getState().sceneryReady === name) return;
+    const go = release.current = holdDrawing(gl, 25000);
+    return go;
+  }, [gl, name]);
+  const q = SETTINGS[quality], place = useGame(placeOf), shade = !!place.dark && !menu;
   return (
     <>
       <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} day={place.day} />
       <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} day={place.day} />
+      <Upcoming lights={next => <><Lights shadow={q.shadow} low={quality === 'low'} menuLamp={next.menuLamp} dark={!!next.dark} shade={!!next.dark} sky={next.sky ?? 1} day={next.day} /><Fence sink={next.lowFence ?? 0} out={!!next.day} /></>} />
       <Fence sink={place.lowFence ?? 0} out={!!place.day} />
       {place.day && quality === 'low' && <MovingShade />}
       {!place.indoors && !place.day && <Rain count={q.rain} />}
@@ -338,7 +371,9 @@ export const World = memo(function World() {
       {/* Each level's scenery loads on its own, so the rest keeps running meanwhile. */}
       <Suspense key={name} fallback={null}>
         <Place><place.build quality={quality} /></Place>
-        <Ready name={name} />
+        {/* Not part of the place: the next one may need him too, and leaving this one must not take his model away. */}
+        {theo && <Theo />}
+        <Ready name={name} release={release} />
       </Suspense>
     </>
   );

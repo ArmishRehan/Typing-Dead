@@ -25,6 +25,8 @@ export const CONFIG = {
   bossBreak: 5,
   bossDoor: 1.2,
   bossOutro: 2.8,
+  /** Fence sections lost when a boss that reads its phrase out (BossPhase.read) gets to the end of it. Never the last one. */
+  bossReadCost: 1,
   /**
    * Spitters. Each stops somewhere between `stopFrom` and `stopTo` down the field and spits `times` times, `every`
    * seconds apart, then comes on again. Before each spit its tag warns for `aim` seconds; the spit flies for `flight`.

@@ -191,7 +191,7 @@ export default {
       },
       {
         length: 3.5, screen: 'black',
-        title: { text: 'The Hospital', sub: 'Level 6 is on its way', at: 0.3 },
+        title: { text: 'The Hospital', sub: 'Next', at: 0.3 },
       },
     ],
   },

@@ -12,7 +12,7 @@ import { joinByMaterial, mergeShadows, prepare } from './speed';
 import { aimBone, aimHand, findBones, reachTo, turnAround, type Bones } from './bones';
 import { blood } from './Blood';
 import { copyBody, slim } from './slim';
-import { BACK_END_Z, BACK_START_Z, BACK_WIDE, END_Z, HUNTER_Z, rand, SETTINGS, stage, START_Z, warmUp, zombieX } from './shared';
+import { BACK_END_Z, BACK_START_Z, BACK_WIDE, END_Z, everyBody, HUNTER_Z, rand, SETTINGS, stage, START_Z, warmUp, zombieX } from './shared';
 import { softDot } from './textures';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -221,8 +221,8 @@ const hoodShape = (() => {
  */
 export const helmetShape = (() => {
   const parts: THREE.BufferGeometry[] = [];
-  parts.push(new THREE.SphereGeometry(0.132, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.85, 1.12).translate(0, 0.1, -0.005));
-  parts.push(new THREE.TorusGeometry(0.134, 0.01, 6, 24).rotateX(Math.PI / 2).scale(1, 1, 1.12).translate(0, 0.102, -0.005));
+  parts.push(new THREE.SphereGeometry(0.132, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.04, 1.1, 1.16).translate(0, 0.1, -0.005));
+  parts.push(new THREE.TorusGeometry(0.134, 0.01, 6, 24).rotateX(Math.PI / 2).scale(1.04, 1, 1.16).translate(0, 0.102, -0.005));
   for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(0.01, 0.1, 0.018).translate(s * 0.118, 0.055, 0.01));
   return mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g))!;
 })();
@@ -470,10 +470,10 @@ class Fallen {
   clear() { for (const p of this.pieces) this.away(p); }
 }
 
-/** fades: the dead fade away instead of sinking into the mud. tone: how dark the infected are, 1 as made (see wear). */
-export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; indoors: boolean; fades: boolean; tone: number }) {
+/** fades: the dead fade away instead of sinking into the mud. tone: how dark the infected are, 1 as made (see wear). cloth: the same for gowns and uniforms, on top. */
+export function Zombies({ engine, indoors, fades, tone, cloth }: { engine: GameEngine; indoors: boolean; fades: boolean; tone: number; cloth: number }) {
   /** The living, Mom and Theo keep their own colours. */
-  const toneOf = (type: number) => type === LIVING || type === MOM || type === THEO ? 1 : tone;
+  const toneOf = (type: number) => type === LIVING || type === MOM || type === THEO ? 1 : SPITTERS.includes(type) || SOLDIERS.includes(type) ? tone * cloth : tone;
   const models = useGLTF(FILES, false, true), walks = useGLTF('/models/walks.glb', false, true);
   const lanternModel = useGLTF('/models/lantern.glb', false, true);
   const group = useRef<THREE.Group>(null);
@@ -595,6 +595,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
     const root = new THREE.Group();
     root.rotation.order = 'YXZ';
     root.add(inner);
+    if (STYLE.walker.bodies.includes(type)) everyBody.add(root);
     const mixer = new THREE.AnimationMixer(inner);
     const actions: Body['actions'] = {};
     for (const [name, c] of Object.entries(clips)) actions[name] = mixer.clipAction(c);
@@ -755,7 +756,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
       pool.current.push(b);
     }
     warmed.current = false;
-    return () => { for (const b of pool.current) { b.root.removeFromParent(); b.lantern?.removeFromParent(); b.hood?.removeFromParent(); } pool.current.length = 0; };
+    return () => { for (const b of pool.current) { b.root.removeFromParent(); b.lantern?.removeFromParent(); b.hood?.removeFromParent(); } pool.current.length = 0; everyBody.clear(); };
   }, [models, clips]);
 
   const { gl, camera, scene } = useThree();
@@ -775,7 +776,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
     look.add(b.root); if (b.hood) look.add(b.hood);
     look.position.set(0, 0, -6);
     warmUp(gl, look, camera, scene, draw);
-    if (fades) {
+    if (fades && !calm) {
       seeThrough(b.root); if (b.hood) seeThrough(b.hood);
       warmUp(gl, look, camera, scene, draw);
       solid(b.root); if (b.hood) solid(b.hood);
@@ -783,10 +784,17 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
     look.remove(b.root); if (b.hood) look.remove(b.hood);
     parent?.add(b.root); if (b.hood) hoodParent?.add(b.hood);
   };
+  // An ending goes from place to place, and only shows infected standing or lying still: just their bodies are got ready
+  // in each, so the story is not kept waiting for ones that never come. The rest follow once the game is back in its menus.
+  const calm = useGame(s => {
+    const scene = sceneById(s.scene?.id);
+    if (scene) return !!scene.loads;
+    return s.phase === 'credits';
+  });
   useEffect(() => {
     if (!placed) return;
-    for (const b of pool.current) ready(b);
-  }, [fades, tone, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
+    for (const b of pool.current) if (!calm || STYLE.walker.bodies.includes(b.type)) ready(b);
+  }, [calm, fades, tone, placed, quality, models, clips, gl, camera, scene]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // A level with spitters, crawlers or soldiers: their gowns, skin, faces and armour are new materials, so build them and get the GPU
   // ready for them before the first one comes on, or it would stall the game for a moment.
@@ -796,7 +804,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
   useEffect(() => {
     if ((!spits && !crawls && !armoured) || !placed) return;
     // The fallen armour's pieces are in the scene already, hidden: given this quality's materials with the rest.
-    wear(fallen.current.group, tone, useGame.getState().quality === 'low');
+    wear(fallen.current.group, tone * cloth, useGame.getState().quality === 'low');
     for (const type of [...(spits ? SPITTERS : []), ...(crawls ? CRAWLERS : []), ...(armoured ? SOLDIERS : [])]) {
       if (pool.current.some(b => b.type === type)) continue;
       const b = make(type);
@@ -818,6 +826,7 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
     for (const z of engine.zombies) {
       if (z.kind.still || z.kind.boss) continue;   // drawn by Barrels, Pages and Boss
       const b = bodies.get(z.id) ?? take(z);
+      if (z.still) { if (!b.frozen) stopped(b, z); continue; }
       // Behind Rook: out of the tunnel Rook came down, toward Rook's back.
       const pz = z.behind ? BACK_START_Z + (BACK_END_Z - BACK_START_Z) * z.p : START_Z + (END_Z - START_Z) * z.p;
       let x = z.behind ? z.lane * BACK_WIDE : zombieX(z.lane, pz), turn = 0;
@@ -897,6 +906,47 @@ export function Zombies({ engine, indoors, fades, tone }: { engine: GameEngine; 
       if (b.root.position.y < -0.6) { dead.current.splice(i, 1); release(b); }
     }
   }, -2);
+
+  /** In a story scene, once the broadcast has stopped: standing where it stopped, its head down, or lying where it lay down. Posed once. */
+  function stopped(b: Body, z: Zombie) {
+    const { bones } = b, { pose, at } = z.still!;
+    const pz = at ? at[1] : START_Z + (END_Z - START_Z) * z.p, px = at ? at[0] : zombieX(z.lane, pz), facing = at ? at[2] : Math.atan2(-px, 1 - pz);
+    b.gentle = true;
+    b.root.position.set(px, 0, pz);
+    b.root.rotation.set(0, 0, 0);
+    // Out of the walk, into the model's own upright stance, and posed from there.
+    b.mixer.stopAllAction();
+    if (pose === 'lies') {
+      // Laid down, not shot down: flat on its back or its front, arms by its sides, a knee a little bent.
+      const dir = z.id % 3 === 0 ? 1 : -1;
+      b.root.rotation.x = dir * Math.PI / 2;
+      b.root.position.y = (dir > 0 ? 0.13 : 0.11) * b.scale;
+      for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+        v.set(k * 0.26, -0.03, -dir).normalize(); aimBone(bones[l + '_UpperArm']!, v);
+        v.set(k * (b.side * k > 0 ? 0.3 : -0.05), -0.02, -dir).normalize(); aimBone(bones[l + '_Forearm']!, v);
+        v.set(k * 0.1, b.side * k > 0 && dir < 0 ? 0.12 : 0, -dir).normalize(); aimBone(bones[l + '_Thigh']!, v);
+        v.set(k * 0.12, b.side * k > 0 && dir < 0 ? -0.12 : 0, -dir).normalize(); aimBone(bones[l + '_Calf']!, v);
+      }
+      turnAround(bones.Head!, Z, b.side * 0.35);
+    } else {
+      for (const [l, k] of [['L', 1], ['R', -1]] as const) {
+        v.set(k * 0.14, -1, 0.06).normalize(); aimBone(bones[l + '_UpperArm']!, v, 0.95);
+        v.set(k * 0.02, -1, 0.16).normalize(); aimBone(bones[l + '_Forearm']!, v, 0.95);
+        v.set(k * 0.1, -1, (b.side * k) * 0.06).normalize(); aimBone(bones[l + '_Thigh']!, v, 0.9);
+        v.set(0, -1, -0.06).normalize(); aimBone(bones[l + '_Calf']!, v, 0.9);
+      }
+      turnAround(bones.Spine1!, X, 0.16);
+      turnAround(bones.Head!, X, 0.5);
+      turnAround(bones.Head!, Z, b.side * 0.1);
+      // Its feet on the ground.
+      b.root.updateMatrixWorld(true);
+      b.root.position.y -= Math.min(bones.L_Foot!.getWorldPosition(hand).y, bones.R_Foot!.getWorldPosition(v).y) - 0.085 * b.scale;
+    }
+    b.root.rotation.y = facing;
+    b.root.updateMatrixWorld(true);
+    dress(b);
+    freeze(b, true);
+  }
 
   /** Adds the zombie look on top of the recorded walk: reaching arms and a lolling head. */
   function pose(b: Body, reachAmount: number) {

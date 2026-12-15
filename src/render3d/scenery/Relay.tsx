@@ -6,7 +6,9 @@ import { useGame } from '../../game/store';
 import { live } from '../../story/live';
 import { box, Instances, signTexture, useSurface, worldUv } from '../kit';
 import { seeded, stage } from '../shared';
+import { Deck } from './Deck';
 import { Kai } from './Kai';
+import { Left } from './Left';
 
 /*
  * Kai's relay station, at the near end of the bridge (level 9): the block house with a mast on its roof that Camp Ardent
@@ -138,43 +140,9 @@ function Tapes() {
   return <Instances geometry={shape} matrices={matrices} material={material} />;
 }
 
-/** The reel tape deck on the desk: two reels that turn while a scene plays it, the tape's loose end flapping round. */
-function Deck() {
-  const reels = useRef<(THREE.Group | null)[]>([]);
-  const { body, reel, full, tail, dark, film, metal } = useMemo(() => {
-    const parts: THREE.BufferGeometry[] = [], at = new THREE.Matrix4();
-    box(parts, at, '#8f9390', 0.72, 0.5, 0.2, 0, 0.25, 0);
-    box(parts, at, '#2a2c2b', 0.66, 0.1, 0.02, 0, 0.07, 0.105);
-    for (let i = 0; i < 5; i++) box(parts, at, i === 2 ? '#b3241b' : '#c9c9c2', 0.07, 0.04, 0.03, -0.2 + i * 0.1, 0.07, 0.12);
-    const rim = new THREE.TorusGeometry(0.135, 0.008, 6, 28), hub = new THREE.CylinderGeometry(0.04, 0.04, 0.02, 14).rotateX(Math.PI / 2);
-    const spokes = [0, 1, 2].map(k => new THREE.BoxGeometry(0.03, 0.12, 0.008).translate(0, 0.075, 0).rotateZ((k / 3) * Math.PI * 2));
-    return {
-      body: mergeGeometries(parts)!,
-      reel: mergeGeometries([rim, hub, ...spokes].map(g => g.toNonIndexed()))!,
-      full: new THREE.CylinderGeometry(0.115, 0.115, 0.014, 28).rotateX(Math.PI / 2),
-      tail: new THREE.BoxGeometry(0.012, 0.1, 0.012).translate(0.118, 0.04, 0),
-      dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2 }),
-      film: new THREE.MeshStandardMaterial({ color: '#2b1c14', roughness: 0.35 }),
-      metal: new THREE.MeshStandardMaterial({ color: '#a5a9a6', roughness: 0.4, metalness: 0.4 }),
-    };
-  }, []);
-  useFrame((_, dt) => { if (live.tape) for (const r of reels.current) if (r) r.rotation.z -= Math.min(dt, 0.05) * 4.2; });
-  return (
-    <group position={[VIEW.x + 0.75, DESK.y + 0.03, DESK.z - 0.06]}>
-      <mesh geometry={body} material={dark} />
-      {[-0.17, 0.17].map((x, i) => (
-        <group key={x} ref={g => { reels.current[i] = g; }} position={[x, 0.31, 0.12]}>
-          <mesh geometry={reel} material={metal} />
-          {i === 1 && <mesh geometry={full} material={film} position={[0, 0, -0.008]} />}
-          {i === 1 && <mesh geometry={tail} material={film} />}
-        </group>
-      ))}
-    </group>
-  );
-}
-
 /** The set's dials, lit; the list on the wall, every line ticked; the box with a name on it. */
 function Papers() {
+  const tapeBox = useRef<THREE.Group>(null);
   const { dials, list, label } = useMemo(() => {
     const draw = (w: number, h: number, fill: (g: CanvasRenderingContext2D) => void) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h; fill(c.getContext('2d')!);
@@ -219,6 +187,7 @@ function Papers() {
   // Lit until Rook turns the set off: inside (the door open), it is on while the tape runs.
   useFrame(() => {
     const off = useGame.getState().phase === 'scene' && live.open && !live.tape;
+    tapeBox.current!.visible = !(useGame.getState().phase === 'scene' && live.noFence);
     dials.emissiveIntensity = off ? 0 : 0.5;
     dials.color.set(off ? '#57564f' : '#b8b4aa');
   });
@@ -226,7 +195,8 @@ function Papers() {
     <>
       <mesh position={[VIEW.x - 1.5, DESK.y + 0.26, DESK.z + 0.105]} material={dials}><planeGeometry args={[1.06, 0.42]} /></mesh>
       <mesh position={[left + 0.18, 1.55, 7.3]} rotation-y={Math.PI / 2} material={list}><planeGeometry args={[0.72, 0.96]} /></mesh>
-      <group position={[VIEW.x + 1.3, DESK.y + 0.06, DESK.z + 0.2]} rotation-y={-0.2}>
+      {/* Rook took it along: in level 10's endings it is not there any more. */}
+      <group ref={tapeBox} position={[VIEW.x + 1.3, DESK.y + 0.06, DESK.z + 0.2]} rotation-y={-0.2}>
         <mesh><boxGeometry args={[0.3, 0.06, 0.3]} /><meshStandardMaterial color="#6d6556" roughness={0.9} /></mesh>
         <mesh position={[0, 0.032, 0.02]} rotation-x={-Math.PI / 2} material={label}><planeGeometry args={[0.27, 0.135]} /></mesh>
       </group>
@@ -265,10 +235,11 @@ export function Relay() {
       <mesh geometry={parts.plain} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.7} metalness={0.1} /></mesh>
       <mesh geometry={parts.inside} receiveShadow><meshStandardMaterial vertexColors roughness={0.9} envMapIntensity={0.4} /></mesh>
       <Tapes />
-      <Deck />
+      <Deck at={[VIEW.x + 0.75, DESK.y + 0.03, DESK.z - 0.06]} />
       <Papers />
       <Door />
       <Kai />
+      <Left door={[right + 0.1, 0.14, DOOR.z]} hook={[-15.3, 1.86, front + 0.19]} />
       <mesh position={[VIEW.x, VIEW.y + VIEW.h / 2, front]} material={glass}><planeGeometry args={[VIEW.w, VIEW.h]} /></mesh>
       <mesh position={[right, ROAD.y + ROAD.h / 2, ROAD.z]} rotation-y={Math.PI / 2} material={glass}><planeGeometry args={[ROAD.w, ROAD.h]} /></mesh>
       <pointLight ref={lamp} position={[VIEW.x + 0.1, 1.75, DESK.z + 0.5]} color="#ffbd7a" distance={5} decay={1.6} />

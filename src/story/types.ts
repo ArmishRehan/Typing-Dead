@@ -38,7 +38,17 @@ export interface Actor {
   behind?: boolean;
   /** A soldier's second word, once its armour is off. Shoot it twice to bring it down. */
   then?: string;
+  /**
+   * The broadcast has stopped (level 10's endings): it stands where it stopped, head down, or lies where it lay down.
+   * It never moves or says its word again, so no tag is shown. `at` puts it exactly there instead of at its lane and p.
+   */
+  still?: 'stands' | 'lies';
+  /** With `still`: metres across and along the field, and which way it faces (radians, 0 is toward Rook). */
+  at?: readonly [x: number, z: number, facing: number];
 }
+
+/** Theo in his own clothes (level 10's endings). booth: standing in its doorway. radio: his handset at his mouth. off: he lowers it. */
+export interface TheoPose { at: readonly [x: number, z: number, facing: number]; pose: 'booth' | 'radio' | 'off' }
 
 /** A spitter (from: its place in the shot's list) spits on another actor's word (to), covering some of its letters. */
 export interface SpitCue { at: number; from: number; to: number }
@@ -57,6 +67,7 @@ export type Cue =
   | 'tape'      // an old reel tape playing: a click and hiss, for `for` seconds
   | 'tunnel'    // wind down a subway tunnel, and water dripping, for `for` seconds
   | 'river'     // the river under the bridge, for `for` seconds
+  | 'birds'     // birds at sunrise, for `for` seconds
   | 'click'     // a switch turned off
   | 'shot'      // one rifle shot, heard from outside a building
   | 'heartbeat';
@@ -78,8 +89,19 @@ export interface Shot {
   lights?: boolean;
   /** A warm light close by, at this point: what lights a face in a dark place (Theo, in the booth's doorway). */
   lamp?: Point;
-  /** boss: the shot is set in the room where the level's boss is fought (the school hall), in the field's own coordinates. */
-  room?: 'boss';
+  /** The lamp is nearly white and the flashlight softer, so a face and colours show as they are (Theo in his own clothes). */
+  white?: boolean;
+  /**
+   * boss: the shot is set in the room where the level's boss is fought (the school hall, the tower's control room), in
+   * the field's own coordinates. yard: outside, at the foot of Halvorsen's tower (level 10).
+   */
+  room?: 'boss' | 'yard';
+  /**
+   * The tower's control room (level 10). air: he is on the air,
+   * every town's light red. dead: the glass broken, the board dark, nothing on the air.
+   * kai: Kai's tape on the air, every town's light white.
+   */
+  control?: 'air' | 'dead' | 'kai';
   /** The level's boss is there, on its stage: as it is before the fight (the Choir singing), or after it, fallen. */
   boss?: 'singing' | 'fallen';
   infected?: readonly Actor[];
@@ -90,8 +112,21 @@ export interface Shot {
   tape?: boolean;
   /** The relay station's door stands open (level 9). Shut otherwise. */
   open?: boolean;
-  /** Kai is in his relay station (level 9): at the window, looking at the tower, or turned round to Rook. */
-  kai?: 'window' | 'turned';
+  /**
+   * Kai is in his relay station (level 9): at the window, looking at the tower, or turned round to Rook.
+   * still: at the window in the endings, his head going down during the shot. gone: at the window, his head down.
+   */
+  kai?: 'window' | 'turned' | 'still' | 'gone';
+  /** The wedge Rook put under the relay station's door (level 9, SAVE). */
+  wedge?: boolean;
+  /** Where Kai is buried, above the river, and his coat hanging by his window (END). */
+  grave?: boolean;
+  /** Theo, in his own clothes. */
+  theo?: TheoPose;
+  /** Rook's barricade is not there. */
+  noFence?: boolean;
+  /** The school's front doors stand open on the sunrise. */
+  dawn?: boolean;
   lines?: readonly Line[];
   sounds?: readonly { at: number; play: Cue; for?: number }[];
   /** Large text in the middle of the screen, from `at` seconds. */
@@ -107,10 +142,21 @@ export interface Scene {
   title: string;
   /** Where it happens. A scene before a level must use that level's scenery. */
   scenery: SceneryName;
+  /** The place at sunrise, whatever time it is in play: the light in src/render3d/daylight.ts (the endings). */
+  light?: 'sunrise';
   shots: readonly Shot[];
   /** Asked over the end of the last shot, which holds until it is answered. The answer's own scene plays next. */
   choice?: Choice;
+  /** The scene that follows straight on, in another place: always the same one, or one for each answer to an earlier choice. */
+  next?: Scene | ByChoice;
+  /** It is the rest of the scene before it, moved to another place: skipping that one skips this one too. */
+  goesOn?: boolean;
+  /** Its place takes a while to load, mid-story: the words of its first shot, which is black, are up meanwhile, not an empty screen. */
+  loads?: boolean;
 }
+
+/** One scene for each answer to a choice made earlier, by the word that was typed. The first is played if it never was. */
+export interface ByChoice { choice: string; scenes: Readonly<Record<string, Scene>> }
 
 /**
  * A choice the player makes by typing one of the words, then confirming it. No timer, no default, and skipping the scene

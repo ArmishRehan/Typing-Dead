@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { Hud } from './components/Hud';
 import { Radio } from './components/Radio';
+import { Script } from './components/Script';
 import { Screens } from './components/Screens';
 import { StartCard } from './components/StartCard';
 import { TouchKeyboard } from './components/TouchKeyboard';
@@ -25,6 +26,7 @@ export function App() {
       <main id="stage">
         <Radio />
         {flat ? <GameCanvas /> : <Suspense fallback={null}><Game3D onFail={() => setFlat(true)} /></Suspense>}
+        <Script />
         <StartCard />
         <Screens />
       </main>

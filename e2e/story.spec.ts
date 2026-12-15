@@ -189,14 +189,14 @@ test('the pause screen shows the goal and the stars, with how far this game has 
 });
 
 test('every shot of every scene', async ({ page }, info) => {
-  test.setTimeout(540_000);   // a picture of each shot of each level's scenes: the list grows with every level
+  test.setTimeout(1_200_000);   // a picture of each shot of each level's scenes: the list grows with every level
   await seed(page, ['cabin', 'dead-road', 'gas-station'], []);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Endless hunt' })).toBeEnabled({ timeout: 60_000 });
   const scenes: { id: string; starts: number[] }[] = await page.evaluate(() => (window as any).storyScenes);
   for (const { id, starts } of scenes) {
     await page.evaluate(id => (window as any).deadKeys.getState().playScene(id, 'map'), id);
-    await expect(page.locator('.scene-loading')).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator('.scene-loading')).toBeHidden({ timeout: 90_000 });
     for (const [i, t] of starts.entries()) {
       await page.evaluate(t => (window as any).scenePlayer.seek(t), t + 1.4);
       await page.waitForTimeout(450);
@@ -210,6 +210,8 @@ test('every shot of every scene', async ({ page }, info) => {
       await expect.poll(() => state(page, s => s.scene?.id)).toBe('bridge-save');
       await page.evaluate(() => (window as any).deadKeys.getState().endScene());
     }
+    // A scene that goes straight on into another (level 10's endings) is left here: the other has its own turn.
+    await page.evaluate(() => { const s = (window as any).deadKeys.getState(); if (s.phase === 'scene') { s.toMenu(); s.openMap(); } });
     await expect(page.getByRole('heading', { name: 'The road south' })).toBeVisible();
   }
 });

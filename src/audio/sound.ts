@@ -127,6 +127,7 @@ let choirTurn = 0;
 let beeping: { stop(): void } | undefined, reel: { stop(): void } | undefined, draft: { stop(): void } | undefined, water: { stop(): void } | undefined;
 /** The choir singing now: only one ever sings, since two a little out of tune with each other sound broken. */
 let singing: { stop(): void } | undefined;
+let muttering: { stop(): void } | undefined;
 
 /**
  * A singing voice's tone, made once: every harmonic, falling away faster than a sawtooth's, as a throat's do.
@@ -229,6 +230,26 @@ export const story = {
     const s = looped(), low = filter('lowpass', 620, 0.3), swell = wobble(low.frequency, 0.21, 140);
     water = held(seconds, 0.13, [s, swell], out => s.connect(low).connect(out));
   },
+  /** Birds in the trees at sunrise, a few, not close: short falling and rising whistles with quiet between them. */
+  birds(seconds: number) {
+    if (!audio || muted) return;
+    const ctx = audio, o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), g2 = ctx.createGain(), start = ctx.currentTime;
+    for (const [osc, gain, base, loud, first] of [[o, g, 3100, 0.5, 0.2], [o2, g2, 4300, 0.22, 0.9]] as const) {
+      gain.gain.setValueAtTime(0, start);
+      for (let t = first; t < seconds - 0.8;) {
+        const notes = 2 + Math.floor(Math.random() * 3), pitch = base * (0.9 + Math.random() * 0.25);
+        for (let k = 0; k < notes && t < seconds - 0.4; k++) {
+          const at = start + t, long = 0.07 + Math.random() * 0.08;
+          osc.frequency.setValueAtTime(pitch * (k % 2 ? 1.12 : 1), at);
+          osc.frequency.exponentialRampToValueAtTime(pitch * (k % 2 ? 0.92 : 1.2), at + long);
+          gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(loud, at + long * 0.3); gain.gain.linearRampToValueAtTime(0, at + long);
+          t += long + 0.05;
+        }
+        t += 0.7 + Math.random() * 1.5;
+      }
+    }
+    held(seconds, 0.05, [o, o2], out => { o.connect(g).connect(out); o2.connect(g2).connect(out); });
+  },
   /** A switch on a radio turned off. */
   click() { noise(0.03, 0.35, 2600); tone('sine', 180, 90, 0.05, 0.12); },
   /** One rifle shot that a quiet scene turns on: louder and deeper than a shot in play, then its echo off the far bank, twice. */
@@ -243,6 +264,20 @@ export const story = {
     const v = 0.08 + near * 0.32, gap = 0.26 - near * 0.08;
     tone('sine', 66, 38, 0.16, v); setTimeout(() => tone('sine', 58, 34, 0.2, v * 0.8), gap * 1000);
   },
+  /**
+   * The Announcer, reading behind soundproof glass: a man's low murmur with every word taken out of it. Nobody can ever
+   * make out what he says, and neither can Rook. Only one ever plays.
+   */
+  reader(seconds: number) {
+    if (!audio || muted) return;
+    const ctx = audio, o = ctx.createOscillator(), thick = filter('lowpass', 260, 0.9), again = filter('lowpass', 330, 0.5), syllable = ctx.createGain(), phrase = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 96;
+    syllable.gain.value = 0.55; phrase.gain.value = 0.7;
+    const sources = [o, wobble(syllable.gain, 4.3, 0.32), wobble(syllable.gain, 2.9, 0.2), wobble(phrase.gain, 0.37, 0.28), wobble(o.frequency, 0.6, 7), wobble(o.frequency, 2.1, 4)];
+    muttering?.stop();
+    muttering = held(seconds, 0.16, sources, out => o.connect(thick).connect(again).connect(syllable).connect(phrase).connect(out));
+  },
+  readerStop() { muttering?.stop(); muttering = undefined; },
   /** Stops the choir, if it is singing: a boss fight paused, between songs, or over. */
   choirStop() { singing?.stop(); singing = undefined; },
   /**
@@ -438,14 +473,16 @@ export const sound = {
   saved() { tone('sine', 392, 392, 0.35, 0.1); setTimeout(() => tone('sine', 523.25, 523.25, 0.6, 0.09), 140); },
   /** Rook shot one of the living: a sour low chord under the gunshot. */
   survivorShot() { tone('sawtooth', 138, 130, 0.9, 0.09); tone('sawtooth', 146, 139, 0.9, 0.08); },
-  /** A boss phase starts: a low swell under the singing. */
   /** Rook pushes through the doors into the boss's room. */
   bossAhead() { noise(0.7, 0.35, 380); tone('sine', 90, 70, 0.6, 0.08); },
+  /** A boss phase starts: a low swell under the singing. */
   boss() { tone('sawtooth', 55, 58, 1.6, 0.08); tone('sine', 110, 110, 1.8, 0.12); },
   /** A whole phrase typed: the voices falter, sliding down out of tune. */
   bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06); tone('sawtooth', 220, 147, 1.1, 0.06); noise(0.3, 0.4, 1200); },
   /** The boss is beaten: the voices fall away to nothing. */
   bossDown() { for (const f of [330, 262, 220, 165]) tone('sawtooth', f, f / 3, 2.4, 0.045); tone('sine', 82, 40, 2.6, 0.2); },
+  /** The Announcer got to the end of his line: it goes out, as a thud through the glass and a piece of the fence going. */
+  bossRead() { tone('sine', 98, 49, 1.2, 0.3); noise(0.35, 0.5, 420); },
   /** A spitter draws its head back: a wet gurgle in the throat. Quiet: a warning, not an alarm. */
   spitAim() { tone('sawtooth', 70, 95, 0.5, 0.05); noise(0.45, 0.12, 420); },
   /** The spit leaves its mouth. */
@@ -462,4 +499,19 @@ export const sound = {
   // A soldier's armour breaks and falls: a bright metal crack, then the helmet hitting the ground. One short sound.
   armourOff() { noise(0.08, 0.32, 5200); tone('triangle', 1240, 1180, 0.22, 0.05); tone('triangle', 1710, 1650, 0.18, 0.035); setTimeout(() => { noise(0.12, 0.28, 1400); tone('triangle', 620, 560, 0.15, 0.04); }, 330); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
+};
+
+/** The fight with the Announcer (level 10): glass instead of voices. */
+export const glassSound = {
+  /** A line starts: the studio's light comes on, a relay and a low hum. */
+  boss() { noise(0.05, 0.3, 1800); tone('sine', 60, 60, 1.6, 0.14); },
+  /** A word hits the glass. */
+  crack() { noise(0.07, 0.4, 7500); tone('triangle', 2350, 1700, 0.09, 0.05); setTimeout(() => noise(0.12, 0.14, 6000), 60); },
+  /** A whole sentence typed: the pane groans and splits further. */
+  bossHurt() { noise(0.3, 0.45, 5200); tone('triangle', 1450, 620, 0.4, 0.05); setTimeout(() => noise(0.35, 0.22, 4200), 130); tone('sine', 110, 60, 0.7, 0.12); },
+  /** The last word: the glass goes, and rains down. */
+  shatter() {
+    noise(0.5, 1, 9000); tone('sine', 120, 40, 0.5, 0.35);
+    for (let i = 0; i < 14; i++) setTimeout(() => { const f = 1800 + Math.random() * 3200; tone('triangle', f, f * 0.8, 0.12 + Math.random() * 0.18, 0.035); noise(0.05, 0.1, 8000); }, 120 + i * 75 + Math.random() * 60);
+  },
 };

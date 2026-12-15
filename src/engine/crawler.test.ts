@@ -104,7 +104,7 @@ describe('crawlers', () => {
   it('only come in levels whose waves ask for them', () => {
     for (const level of LEVELS) {
       const asks = level.waves.some(w => w.crawlers);
-      expect(asks, level.id).toBe(level.id === 'the-subway');
+      expect(asks, level.id).toBe(['the-subway', 'the-tower'].includes(level.id));
     }
   });
 });

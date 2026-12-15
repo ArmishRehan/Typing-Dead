@@ -45,7 +45,7 @@ export default {
       },
       {
         length: 3.5, screen: 'black',
-        title: { text: 'Harrow Creek', sub: 'Level 4 is on its way', at: 0.3 },
+        title: { text: 'Harrow Creek', sub: 'Next', at: 0.3 },
       },
     ],
   },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../engine/config';
 import { LEVELS, levelById } from '../levels';
-import { cameraAt, lineAt, owedChoice, PAGES, picked, readingTime, SCENES, sceneById, sceneLength, scenesOf, shotAt, STORIES, storyOf, typeChoice, wordShot, wordsOf } from './index';
+import { afterSkip, cameraAt, endingsOf, lineAt, nextScene, owedChoice, PAGES, picked, readingTime, SCENES, sceneById, sceneLength, scenesOf, shotAt, STORIES, storyOf, typeChoice, wordShot, wordsOf } from './index';
 import type { Scene } from './types';
 
 /** Ids are kept in saves, which only accept these. */
@@ -19,7 +19,7 @@ describe('story files', () => {
   });
   it('tell the story of the levels so far: an intro, a scene after each, radio and pages', () => {
     expect(storyOf('cabin')?.before?.id).toBe('intro');
-    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'army-camp', 'the-bridge']) {
+    for (const id of ['cabin', 'dead-road', 'gas-station', 'harrow-creek', 'army-camp', 'the-bridge', 'the-tower']) {
       const s = storyOf(id)!;
       expect(s.after, id).toBeDefined();
       expect(s.radio?.length, id).toBeGreaterThan(0);
@@ -166,6 +166,54 @@ describe('the bridge', () => {
       for (const l of shot.lines ?? []) expect(l.who ?? '', l.text).not.toMatch(/broadcast/i);
     }
     for (const r of s.radio ?? []) expect(r.who ?? 'Kai').toMatch(/^(Kai|Theo)$/);
+  });
+});
+
+describe('the endings', () => {
+  const after = storyOf('the-tower')!.after!, chose = (pick: string) => ({ kai: { pick, at: 1 } });
+  /** Every scene watched through, from the fight's end to the credits. */
+  const whole = (pick: string) => { const out: Scene[] = []; for (let s: Scene | undefined = after; s; s = nextScene(s, chose(pick))) out.push(s); return out; };
+  const text = (scenes: Scene[]) => scenes.flatMap(s => s.shots.flatMap(x => x.lines ?? [])).map(l => l.text).join(' ');
+
+  it('follow the choice on the bridge, each to its own end', () => {
+    expect(whole('save').map(s => s.id)).toEqual(['tower-after', 'tower-save-town', 'tower-save', 'tower-save-school', 'tower-save-street']);
+    expect(whole('end').map(s => s.id)).toEqual(['tower-after', 'tower-end-town', 'tower-end', 'tower-end-school', 'tower-end-street']);
+  });
+  it('are skipped scene by scene, and a scene carried on in another place goes with it', () => {
+    const ids: string[] = [];
+    for (let s: Scene | undefined = after; s; s = afterSkip(s, chose('end'))) ids.push(s.id);
+    expect(ids).toEqual(['tower-after', 'tower-end', 'tower-end-school']);
+  });
+  it('are named on the map by the word that was typed', () => {
+    expect(endingsOf(after).map(e => [e.word, e.scene.id])).toEqual([['save', 'tower-save'], ['end', 'tower-end']]);
+    expect(endingsOf(storyOf('the-bridge')!.after)).toEqual([]);
+  });
+  it('both play the whole tape, fetch Theo in his own clothes, hear Ines and Otis, and finish at sunrise', () => {
+    for (const pick of ['save', 'end']) {
+      const scenes = whole(pick), who = scenes.flatMap(s => s.shots.flatMap(x => x.lines ?? [])).map(l => l.who);
+      expect(text(scenes), pick).toContain('You can stop listening now.');
+      expect(who, pick).toEqual(expect.arrayContaining(['Theo', 'Ines', 'Otis']));
+      expect(scenes.at(-1)!.light, pick).toBe('sunrise');
+      expect(scenes.some(s => s.shots.some(x => x.theo)), pick).toBe(true);
+      expect(scenes.flatMap(s => s.shots.flatMap(x => x.infected ?? [])).every(a => a.kind !== 'theo'), pick).toBe(true);
+      expect(scenes.at(-1)!.shots.at(-1)!.lines!.at(-1)!.text).toBe('Quiet is good.');
+    }
+  });
+  it('show Kai only where he was saved', () => {
+    expect(whole('save').some(s => s.shots.some(x => x.kai === 'still'))).toBe(true);
+    expect(whole('end').some(s => s.shots.some(x => x.kai))).toBe(false);
+    expect(whole('end').some(s => s.shots.some(x => x.grave))).toBe(true);
+  });
+});
+
+describe('the tower', () => {
+  it('never lets a word of the broadcast be heard: nobody reads it out, and there is no alert tone', () => {
+    const s = storyOf('the-tower')!;
+    for (const sc of scenesOf(s)) for (const shot of sc.shots) {
+      for (const c of shot.sounds ?? []) expect(c.play, sc.id).not.toMatch(/alert|static/);
+      for (const l of shot.lines ?? []) expect(l.who ?? '', l.text).not.toMatch(/broadcast|announcer/i);
+    }
+    for (const r of s.radio ?? []) expect(r.who).toBe('Theo');
   });
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { BOSS_CASE, enter, LEVEL_CASES, open, sample, state, throttle } from './perf';
+import { BOSS_CASE, enter, LEVEL_CASES, open, sample, state, throttle, TOWER_BOSS_CASE } from './perf';
 
 // Speed: every level and the boss fight with a full field of infected, and memory over several levels in a row.
 // Shared CI machines have no graphics card, so these are skipped there and run on a real computer:
@@ -13,7 +13,7 @@ test.setTimeout(15 * 60_000);
 /** Frames per second a level must keep, and the longest frame allowed (ms). */
 const TARGET = { laptop: { fps: 55, worst: 100 }, phone: { fps: 45, worst: 100 } };
 
-for (const c of [...LEVEL_CASES, BOSS_CASE]) {
+for (const c of [...LEVEL_CASES, BOSS_CASE, TOWER_BOSS_CASE]) {
   test(`smooth: ${c.name}`, async ({ page, hasTouch }, info) => {
     const phone = info.project.name !== 'laptop';
     // Slowing a laptop's processor 4× does not make it a phone: the browser then also waits on the graphics card about

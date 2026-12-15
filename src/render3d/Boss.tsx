@@ -7,21 +7,20 @@ import { useGame } from '../game/store';
 import { levelById } from '../levels';
 import { levelOfScene } from '../story';
 import { live } from '../story/live';
+import { Announcer } from './Announcer';
 import { applyMaterials } from './cheap';
 import { HALL } from './scenery/Hall';
-import { stage, warmUp } from './shared';
+import { bossSpots, stage, warmUp } from './shared';
 import { bake, conducting, PEOPLE_FILES, singing } from './people';
 
-/** Where the boss's words are pinned, by its zombie id: above its head, and where the word-bullets land. Read by the word tags. */
-export const bossSpots = new Map<number, { head: THREE.Vector3; chest: THREE.Vector3 }>();
-
 /**
- * Draws the level's boss, by its look. Only the Choir so far; the Announcer (level 10) adds its own look here.
+ * Draws the level's boss, by its look: the Choir here, the Announcer in Announcer.tsx.
  * In a story scene of a level with a boss, it is there too, shown when the shot asks for it (Shot.boss).
  */
 export function Boss({ engine }: { engine: GameEngine }) {
   const inScene = useGame(s => s.phase === 'scene' ? levelById(levelOfScene(s.scene?.id))?.boss?.look : undefined);
-  return (engine.plan.boss?.look ?? inScene) === 'choir' ? <Choir engine={engine} /> : null;
+  const look = engine.plan.boss?.look ?? inScene;
+  return look === 'choir' ? <Choir engine={engine} /> : look === 'announcer' ? <Announcer engine={engine} /> : null;
 }
 
 /** The woman's body. Ms Rowe wears a dark concert dress; the parents wear the choir's maroon robes. */
