@@ -41,5 +41,7 @@ export interface LevelDef extends Plan {
   /** A level with a boss is played in two parts: where its waves are ("The hallway"), then the boss's room. */
   wavesRoom?: string;
   scenery: SceneryName;
+  /** Seconds the player just sees the place after its opening scene, before the start card comes up. None if left out. */
+  lookAround?: number;
   stars: readonly [StarRule, StarRule, StarRule];
 }
