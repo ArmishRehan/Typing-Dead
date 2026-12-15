@@ -239,7 +239,7 @@ export function Relay() {
       <Papers />
       <Door />
       <Kai />
-      <Left door={[right + 0.1, 0.14, DOOR.z]} hook={[-15.3, 1.86, front + 0.19]} />
+      <Left hook={[-15.3, 1.86, front + 0.19]} />
       <mesh position={[VIEW.x, VIEW.y + VIEW.h / 2, front]} material={glass}><planeGeometry args={[VIEW.w, VIEW.h]} /></mesh>
       <mesh position={[right, ROAD.y + ROAD.h / 2, ROAD.z]} rotation-y={Math.PI / 2} material={glass}><planeGeometry args={[ROAD.w, ROAD.h]} /></mesh>
       <pointLight ref={lamp} position={[VIEW.x + 0.1, 1.75, DESK.z + 0.5]} color="#ffbd7a" distance={5} decay={1.6} />

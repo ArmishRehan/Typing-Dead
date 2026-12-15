@@ -8,8 +8,8 @@ import { box, signTexture } from '../kit';
 import { seeded } from '../shared';
 
 /*
- * What level 10's endings show at Kai's relay station, and nothing else ever does: the wedge Rook put under the door
- * (Shot.wedge), or the place above the river where Rook buried him and his coat on its hook by the window (Shot.grave).
+ * What level 10's endings show at Kai's relay station, and nothing else ever does:
+ * the place above the river where Rook buried him, and his coat on its hook by the window (Shot.grave).
  */
 
 /** Where Kai is buried: on the bank beside the station, its foot to the river. */
@@ -73,22 +73,17 @@ function coatShape() {
   return mergeGeometries(out.map(g => g.index ? g.toNonIndexed() : g))!;
 }
 
-export function Left({ door, hook }: { door: [number, number, number]; hook: [number, number, number] }) {
-  const wedge = useRef<THREE.Mesh>(null), rest = useRef<THREE.Group>(null);
-  const { block, grave, coat, board } = useMemo(() => {
-    // A door wedge cut from a plank: its thin end under the door.
-    const side = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.3, 0), new THREE.Vector2(0.3, 0.12)]);
-    const block = new THREE.ExtrudeGeometry(side, { depth: 0.11, bevelEnabled: false }).translate(-0.06, 0, -0.055);
-    return { block, grave: graveShape(), coat: coatShape(), board: signTexture([{ text: 'KAI', size: 150, color: '#241d16' }], 512, 256, '#a38a68') };
+export function Left({ hook }: { hook: [number, number, number] }) {
+  const rest = useRef<THREE.Group>(null);
+  const { grave, coat, board } = useMemo(() => {
+    return { grave: graveShape(), coat: coatShape(), board: signTexture([{ text: 'KAI', size: 150, color: '#241d16' }], 512, 256, '#a38a68') };
   }, []);
   useFrame(() => {
     const scene = useGame.getState().phase === 'scene';
-    wedge.current!.visible = scene && live.wedge;
     rest.current!.visible = scene && live.grave;
   });
   return (
     <>
-      <mesh ref={wedge} geometry={block} position={door} castShadow visible={false}><meshStandardMaterial color="#a8814f" roughness={0.9} /></mesh>
       <group ref={rest} visible={false}>
         <group position={[GRAVE.x, 0, GRAVE.z]} rotation-y={-0.12}>
           <mesh geometry={grave} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={1} /></mesh>

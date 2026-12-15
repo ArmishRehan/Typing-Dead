@@ -117,8 +117,6 @@ export interface Shot {
    * still: at the window in the endings, his head going down during the shot. gone: at the window, his head down.
    */
   kai?: 'window' | 'turned' | 'still' | 'gone';
-  /** The wedge Rook put under the relay station's door (level 9, SAVE). */
-  wedge?: boolean;
   /** Where Kai is buried, above the river, and his coat hanging by his window (END). */
   grave?: boolean;
   /** Theo, in his own clothes. */
