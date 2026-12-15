@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CONFIG } from '../engine/config';
 import { levelById, partsOf } from '../levels';
 import { useGame } from '../game/store';
 
@@ -13,7 +14,8 @@ export function StartCard() {
   useEffect(() => {
     let id = 0;
     const tick = () => {
-      setLeft(Math.ceil(engine.startIn));
+      // Any longer than the count is time to look around first, with no card.
+      setLeft(engine.startIn > CONFIG.getReady ? 0 : Math.ceil(engine.startIn));
       setAtBoss(!!engine.boss);
       id = requestAnimationFrame(tick);
     };

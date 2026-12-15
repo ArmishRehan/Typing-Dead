@@ -440,7 +440,7 @@ function leaveScene() {
   markSeen(scene.id);
   set({ scene: null, typed: null });
   if (scene.then === 'start') { set({ phase: 'map' }); get().start(); return; }
-  if (scene.then === 'level') { launch(false); return; }
+  if (scene.then === 'level') { launch(false, true); return; }
   if (scene.then === 'resume' && scene.engine) {
     // The scene at the boss's door has played: straight into the fight, in its room, after the start card.
     // Playing first, so the boss's song starts with it.
@@ -464,8 +464,8 @@ function leadIn(levelId: string): string | undefined {
   return before && storyOf(before.id)?.after?.id;
 }
 
-/** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. */
-function launch(fromCheckpoint: boolean) {
+/** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. afterScene: its opening scene just ended. */
+function launch(fromCheckpoint: boolean, afterScene = false) {
   wakeAudio();
   const s = useGame.getState(), { levelId, mode } = s, level = levelById(levelId)!, saved = checkpointOf(s);
   let resume: Checkpoint | undefined;
@@ -475,7 +475,8 @@ function launch(fromCheckpoint: boolean) {
   else if (saved) changeLevel(levelId, r => { const { checkpoint: _, ...rest } = r; return rest; });
   const engine = makeEngine(mode, level, resume, s.pages);
   // A moment to see where Rook is and what to do before anything comes (the start card).
-  engine.getReady(CONFIG.getReady);
+  // Straight out of its scene, a level can show the place on its own first, so the card does not follow right on the title.
+  engine.getReady(CONFIG.getReady + (afterScene ? level.lookAround ?? 0 : 0));
   useGame.setState({ phase: 'playing', endless: false, engine, hud: hudOf(engine), result: null });
 }
 

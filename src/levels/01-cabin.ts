@@ -9,6 +9,7 @@ export default {
   brief: 'Is anyone out there? My name is Kai. They are climbing the ridge toward your lights. Hold your fence, and keep this radio on.',
   goal: 'Survive 5 waves',
   scenery: 'cabin',
+  lookAround: 4,
   objective: { type: 'waves' },
   waves: [
     { count: 6, mix: { walker: 1 }, speed: 0.85, gap: 1.25 },
