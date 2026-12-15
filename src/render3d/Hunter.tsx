@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeRigidShadows, mergeShadows } from './speed';
-import { useGame } from '../game/store';
+import { inMenus, useGame } from '../game/store';
 import { aimHand, findBones, reachTo, turnAround } from './bones';
 import { copyBody, slim } from './slim';
 import { damp, HUNTER_Z, rand, stage } from './shared';
@@ -63,7 +63,7 @@ export function Hunter() {
     const { view, phase } = useGame.getState();
     // Story scenes can lower the rifle like the menu does, or leave Rook out of the shot.
     const scene = phase === 'scene';
-    const menu = phase === 'menu' || phase === 'save' || (scene && live.rook === 'rest');
+    const menu = inMenus(phase) || (scene && live.rook === 'rest');
     g.visible = !(scene && live.rook === 'hidden');
 
     // Turn towards the target.
@@ -94,7 +94,8 @@ export function Hunter() {
     turnAround(bones.L_Clavicle!, UP, -0.25); bones.L_Clavicle!.updateMatrixWorld(true);
     turnAround(bones.L_Thigh!, right, 0.18); turnAround(bones.R_Thigh!, right, -0.1);
     // Seen over the shoulder after a shot behind (level 7), Rook keeps a head.
-    const hide = view === 'first' && !menu && phase !== 'over' && !scene && !turned(useGame.getState().engine.lookBack);
+    // A shot with no camera of its own is seen through Rook's eyes: his head would be drawn round the picture.
+    const hide = scene ? live.eyes : view === 'first' && !menu && phase !== 'over' && !turned(useGame.getState().engine.lookBack);
     bones.Head!.scale.setScalar(hide ? 0.001 : 1);
 
     const m = gunObj.matrixWorld;

@@ -119,6 +119,7 @@ test('switches view, kills in both views, and can turn blood off', async ({ page
     }
   }
   await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByLabel('Blood').selectOption('off');
   await page.reload();
   expect(await state(page, s => s.blood)).toBe(false);

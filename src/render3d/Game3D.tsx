@@ -95,6 +95,8 @@ function Director({ engine }: { engine: GameEngine }) {
       wantPos.set(-1.15 + Math.sin(stage.time * 0.2) * 0.15, 1.5, -1.75);
       wantLook.set(tall ? 0 : 0.75, tall ? 1.0 : 1.35, HUNTER_Z + 0.4);
       fov = tall ? 52 : 46;
+      // On the level map the text has the left of a wide screen, so Rook stands at the right of it.
+      if (phase === 'map' && aspect > 1.5) wantLook.x = 2.5;
     } else if (view === 'first') {
       wantPos.set(0, 1.67 + Math.sin(stage.time * 1.7) * 0.006, HUNTER_Z - 0.06);
       wantLook.set((stage.aim.x / (HUNTER_Z - stage.aim.z)) * 2.8, 1.3, -9);

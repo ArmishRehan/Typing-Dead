@@ -113,6 +113,7 @@ test('scenes can be watched again from the map, and "skip all" plays none', asyn
   await page.goto('/');
   await tap(page, 'Continue the story', hasTouch);
   await tap(page, /^Level 3, Gas Station/, hasTouch);
+  await page.getByText('Scenes and journal pages').click();
   await expect(page.getByRole('button', { name: /A voice from Harrow Creek/ })).toBeVisible();
   await page.screenshot({ path: info.outputPath('map-story.png') });
   await tap(page, /A voice from Harrow Creek/, hasTouch);
@@ -183,7 +184,8 @@ test('the pause screen shows the goal and the stars, with how far this game has 
   await expect(missions).toContainText('Generator');
   await expect(missions).toContainText(/\d:\d\d left/);
   await expect(missions).toContainText('2 of 6 so far');
-  await expect(missions).toContainText('Journal pages here: 0 of 2 found');
+  await expect(missions).toContainText('Journal pages');
+  await expect(missions).toContainText('0 of 2 found');
   await expect(page.getByRole('button', { name: 'Keep hunting' })).toBeInViewport();
   await page.screenshot({ path: info.outputPath('paused.png'), fullPage: true });
 });
