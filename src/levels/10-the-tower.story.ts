@@ -120,9 +120,10 @@ const save = outside('tower-save-town', [{ at: 1, who: 'Kai', text: 'You can sto
   shots: [
     ...back,
     {
-      length: 4.6, rook: 'hidden', wedge: true, noFence: true,
-      camera: { pos: [-12.5, 0.85, 10.4], look: [-14.5, 0.3, 9.35], fov: 40 },
-      moveTo: { pos: [-12.7, 0.85, 10.3], look: [-14.5, 0.34, 9.35], fov: 40 },
+      // The station door, shut as Rook left it.
+      length: 4.6, rook: 'hidden', noFence: true,
+      camera: { pos: [-9.6, 1.75, 12.4], look: [-14.6, 1.5, 8.6], fov: 46 },
+      moveTo: { pos: [-10.6, 1.7, 11.8], look: [-14.6, 1.4, 8.8], fov: 44 },
     },
     {
       length: 4.4, rook: 'hidden', open: true, noFence: true, kai: 'window', fade: 0.2,

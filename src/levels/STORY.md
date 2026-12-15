@@ -270,7 +270,7 @@ finishes costs a fence section, though never the last one. The last word of the 
 you're hearing this, I listened too long. That's my mistake, not yours. You kept your radio on every night, so I was never alone. Tell Theo I heard every word
 he said. If you reach the tower, play this next part to everyone."* Rook puts it on the air: *"My name is Kai. You don't have to stay
 indoors any more."* What the county hears last is Kai, and not the message.
-- **SAVE** (*Morning*): outside the tower they stand still, and everywhere they lie down in the night. At first light Rook takes the wedge from the
+- **SAVE** (*Morning*): outside the tower they stand still, and everywhere they lie down in the night. At first light Rook opens the
   station door. Kai is at the window, where he always was; the sun comes up, and he goes still.
 - **END** (*The window*): Rook buries Kai above the river at first light, under a board with his name, and goes back to the station. His window, his coat. The
   tape's last line plays to the empty room: *"You can stop listening now."* (In SAVE that line is the end of what goes out on the air, seen from outside the tower, so nothing loads in the middle of the tape.)

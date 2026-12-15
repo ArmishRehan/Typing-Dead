@@ -46,7 +46,7 @@ function run(scene: Scene, ui: Ui, onEnd: () => void, debug: { seek?: (t: number
     live.tape = !!shot.tape;
     live.open = !!shot.open;
     live.kai = shot.kai ?? null;
-    live.wedge = !!shot.wedge; live.grave = !!shot.grave; live.dawn = !!shot.dawn; live.noFence = !!shot.noFence;
+    live.grave = !!shot.grave; live.dawn = !!shot.dawn; live.noFence = !!shot.noFence;
     live.theo = shot.theo ?? null;
     live.aim = shot.aim ? [...shot.aim] : null;
     // The flat backup has nothing to get ready.
@@ -214,7 +214,7 @@ export function SceneScreen() {
     return () => {
       stop();
       hush();
-      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, control: null, lamp: null, white: false, tape: false, open: false, kai: null, wedge: false, grave: false, dawn: false, noFence: false, theo: null, preparing: false });
+      Object.assign(live, { rook: 'aim', lights: false, aim: null, room: null, boss: null, control: null, lamp: null, white: false, tape: false, open: false, kai: null, grave: false, dawn: false, noFence: false, theo: null, preparing: false });
     };
   }, [scene]);   // the refs never change
 
