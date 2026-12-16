@@ -550,6 +550,10 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
   .overlay.menu .links { max-width: 340px; }
 }
 
+/* How to play, on the menu: as big as the main button and orange too, but outlined, so the story still comes first. */
+.primary.guide { background: rgb(64 34 15 / .96); color: var(--ember); box-shadow: inset 0 0 0 2px var(--ember); }
+.primary.guide:hover:not(:disabled) { background: rgb(98 53 23); }
+
 /* The practice for a new player: what to do, at the top, over the field. */
 #practice { position: absolute; z-index: 3; top: 12px; left: 0; right: 0; margin: 0 auto; width: min(560px, calc(100% - 20px)); padding: 12px 18px 4px; text-align: center; background: rgb(5 9 11 / .86); border: 1px solid var(--line); border-top: 3px solid var(--ember); border-radius: 10px; pointer-events: none; }
 #practice p { margin: 0; line-height: 1.4; text-wrap: balance; }
