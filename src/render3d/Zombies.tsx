@@ -36,6 +36,8 @@ const STYLE: Record<Exclude<KindName, 'barrel' | 'page' | 'boss'>, { bodies: num
   walker: { bodies: [0, 2, 3], walks: [{ clip: 'f_walk_injured', pace: 1.15 }, { clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   runner: { bodies: [1, 2], walks: [{ clip: 'm_run_injured', pace: 3 }], scale: 0.98 },
   brute: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.22 },
+  // The giant of an endless hunt: the brute's body, half as big again.
+  giant: { bodies: [4], walks: [{ clip: 'm_walk_bruised', pace: 0.8 }], scale: 1.75 },
   // Crawlers are posed low over the ground in code (crawlPose); the walk only keeps their bodies breathing.
   crawler: { bodies: CRAWLERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }], scale: 1 },
   soldier: { bodies: SOLDIERS, walks: [{ clip: 'm_walk_drunk', pace: 0.95 }, { clip: 'f_walk_injured', pace: 1.15 }], scale: 1.02 },

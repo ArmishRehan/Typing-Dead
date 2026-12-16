@@ -227,6 +227,12 @@ phone, and what they find put right; and a look at speed on slower phones, where
 - Leaderboards with scores checked on the server
 - Profile page with typing speed over time and the keys you miss most
 
+Built on 2026-12-16: **endless hunts** on all ten maps (a map opens when its level is cleared, and each has
+its own twist), chosen zombies with points to match, bronze, silver and gold medals for 5, 10 and 20 waves, a choice of three
+rewards every 5 waves, a giant with a whole sentence every 10, **today's hunt** with a day streak, ten **ranks** from lifetime
+kills, and **Your record** with typing speed by day and the letters missed most. No new models or sound files. Still to do:
+leaderboards, rifle looks from medals.
+
 **Done when:** there is a reason to return after the ending, and obviously fake scores are rejected.
 
 ### M10. Portfolio launch

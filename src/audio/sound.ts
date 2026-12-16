@@ -12,6 +12,30 @@ export function wakeAudio(): void {
 }
 export function setMuted(value: boolean): void { muted = value; }
 
+/** What a player can turn up or down. all: everything. voices: the infected, the choir and the Announcer. */
+export type SoundGroup = 'all' | 'shots' | 'voices' | 'effects' | 'music';
+/** How loud each group is to begin with, 0 to 1: just as the sounds were made. */
+export const LEVELS_OF_SOUND: Readonly<Record<SoundGroup, number>> = { all: 1, shots: 1, voices: 1, effects: 1, music: 1 };
+let volumes: Record<SoundGroup, number> = { ...LEVELS_OF_SOUND };
+const groups = new Map<SoundGroup, GainNode>();
+/** A slider's place as a gain: squared, so each step sounds as big as the last. */
+const gainOf = (v: number) => v * v;
+export function setVolumes(next: Record<SoundGroup, number>): void {
+  volumes = { ...next };
+  for (const [k, g] of groups) g.gain.setTargetAtTime(gainOf(volumes[k]), g.context.currentTime, 0.02);
+}
+/** Where a group's sounds go out: its own volume, then everything's, then the limiter. */
+function out(ctx: AudioContext, group: SoundGroup): AudioNode {
+  let g = groups.get(group);
+  if (!g) {
+    g = ctx.createGain();
+    g.gain.value = gainOf(volumes[group]);
+    g.connect(group === 'all' ? master(ctx) : out(ctx, 'all'));
+    groups.set(group, g);
+  }
+  return g;
+}
+
 let bus: AudioNode | null = null;
 /**
  * Every sound goes out through one limiter: a boss's choir, its echo, the shots and the background all at once are
@@ -29,20 +53,20 @@ function master(ctx: AudioContext): AudioNode {
   return bus;
 }
 
-function fade(volume: number, seconds: number): GainNode {
+function fade(volume: number, seconds: number, group: SoundGroup): GainNode {
   const g = audio!.createGain(), t = audio!.currentTime;
   g.gain.setValueAtTime(volume, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-  g.connect(master(audio!));
+  g.connect(out(audio!, group));
   return g;
 }
-function tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number) {
+function tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number, group: SoundGroup = 'effects') {
   if (!audio || muted) return;
   const t = audio.currentTime, o = audio.createOscillator();
   o.type = type;
   o.frequency.setValueAtTime(from, t);
   o.frequency.exponentialRampToValueAtTime(to, t + seconds);
-  o.connect(fade(volume, seconds));
+  o.connect(fade(volume, seconds, group));
   o.start(t); o.stop(t + seconds);
 }
 /** One second of noise, made once and reused, so fast typing creates little garbage. */
@@ -54,11 +78,11 @@ function noiseOf(ctx: AudioContext): AudioBuffer {
   }
   return noiseBuffer;
 }
-function noise(seconds: number, volume: number, lowpass: number) {
+function noise(seconds: number, volume: number, lowpass: number, group: SoundGroup = 'effects') {
   if (!audio || muted) return;
   const s = audio.createBufferSource(), f = audio.createBiquadFilter();
   s.buffer = noiseOf(audio); f.type = 'lowpass'; f.frequency.value = lowpass;
-  s.connect(f).connect(fade(volume, seconds));
+  s.connect(f).connect(fade(volume, seconds, group));
   s.start(audio.currentTime, Math.random() * 0.5, seconds);
 }
 
@@ -67,14 +91,14 @@ function noise(seconds: number, volume: number, lowpass: number) {
 const playing = new Set<{ stop(): void }>();
 
 /** A gain that fades in, holds, fades out and then cleans up after itself. */
-function held(seconds: number, volume: number, sources: AudioScheduledSourceNode[], into: (out: AudioNode) => void): { stop(): void } | undefined {
+function held(seconds: number, volume: number, sources: AudioScheduledSourceNode[], into: (out: AudioNode) => void, group: SoundGroup = 'effects'): { stop(): void } | undefined {
   if (!audio || muted) return undefined;
   const t = audio.currentTime, g = audio.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.15, seconds / 4));
   g.gain.setValueAtTime(volume, t + Math.max(0.2, seconds - 0.25));
   g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  g.connect(master(audio));
+  g.connect(out(audio, group));
   into(g);
   const handle = {
     stop() {
@@ -174,18 +198,18 @@ export const story = {
   /** Several infected close by, groaning over each other. */
   murmur(seconds: number) {
     if (!audio || muted) return;
-    const ctx = audio, out = ctx.createGain(), timers: number[] = [];
-    out.gain.value = 2.4;
-    out.connect(master(ctx));
-    for (let t = 0.2; t < seconds - 1.6; t += 1.1 + Math.random() * 1.2) timers.push(window.setTimeout(() => groan(ctx, out), t * 1000));
+    const ctx = audio, crowd = ctx.createGain(), timers: number[] = [];
+    crowd.gain.value = 2.4;
+    crowd.connect(out(ctx, 'voices'));
+    for (let t = 0.2; t < seconds - 1.6; t += 1.1 + Math.random() * 1.2) timers.push(window.setTimeout(() => groan(ctx, crowd), t * 1000));
     const handle = {
       stop() {
         for (const id of timers) clearTimeout(id);
-        out.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+        crowd.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
       },
     };
     playing.add(handle);
-    window.setTimeout(() => { playing.delete(handle); out.disconnect(); }, (seconds + 3.5) * 1000);
+    window.setTimeout(() => { playing.delete(handle); crowd.disconnect(); }, (seconds + 3.5) * 1000);
   },
   /** A generator coughing into life and running. */
   hum(seconds: number) {
@@ -196,7 +220,7 @@ export const story = {
     o.frequency.setValueAtTime(18, t); o.frequency.exponentialRampToValueAtTime(55, t + 1.4);
     o2.frequency.setValueAtTime(36, t); o2.frequency.exponentialRampToValueAtTime(110, t + 1.4);
     const shake = wobble(o.frequency, 9, 2);
-    held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); });
+    held(seconds, 0.12, [o, o2, shake], out => { o.connect(low); o2.connect(low); low.connect(out); }, 'music');
   },
   /** A heart monitor somewhere in the ward, beeping slowly. Only one ever plays: a second call takes over from the first. */
   monitor(seconds: number) {
@@ -206,7 +230,7 @@ export const story = {
     o.type = 'sine'; o.frequency.value = 988;
     gate.gain.setValueAtTime(0, t);
     for (let k = t + 0.3; k < t + seconds - 0.3; k += 1.15) { gate.gain.setValueAtTime(1, k); gate.gain.setValueAtTime(0, k + 0.11); }
-    beeping = held(seconds, 0.035, [o], out => o.connect(gate).connect(out));
+    beeping = held(seconds, 0.035, [o], out => o.connect(gate).connect(out), 'music');
   },
   /** An old reel tape playing: a click, then hiss under the voices. Only one ever plays. */
   tape(seconds: number) {
@@ -214,21 +238,21 @@ export const story = {
     reel?.stop();
     noise(0.05, 0.5, 4000);
     const s = looped(), band = filter('bandpass', 3200, 0.6), drift = wobble(band.frequency, 0.7, 300);
-    reel = held(seconds, 0.05, [s, drift], out => s.connect(band).connect(out));
+    reel = held(seconds, 0.05, [s, drift], out => s.connect(band).connect(out), 'music');
   },
   /** Wind down a subway tunnel, low and slow. Only one ever plays: a second call takes over. */
   tunnel(seconds: number) {
     if (!audio || muted) return;
     draft?.stop();
     const wind = looped(), low = filter('lowpass', 260, 0.7), swell = wobble(low.frequency, 0.13, 90);
-    draft = held(seconds, 0.16, [wind, swell], out => { wind.connect(low).connect(out); });
+    draft = held(seconds, 0.16, [wind, swell], out => { wind.connect(low).connect(out); }, 'music');
   },
   /** The river going by under the bridge, low and steady. Only one ever plays. */
   river(seconds: number) {
     if (!audio || muted) return;
     water?.stop();
     const s = looped(), low = filter('lowpass', 620, 0.3), swell = wobble(low.frequency, 0.21, 140);
-    water = held(seconds, 0.13, [s, swell], out => s.connect(low).connect(out));
+    water = held(seconds, 0.13, [s, swell], out => s.connect(low).connect(out), 'music');
   },
   /** Birds in the trees at sunrise, a few, not close: short falling and rising whistles with quiet between them. */
   birds(seconds: number) {
@@ -248,15 +272,15 @@ export const story = {
         t += 0.7 + Math.random() * 1.5;
       }
     }
-    held(seconds, 0.05, [o, o2], out => { o.connect(g).connect(out); o2.connect(g2).connect(out); });
+    held(seconds, 0.05, [o, o2], out => { o.connect(g).connect(out); o2.connect(g2).connect(out); }, 'music');
   },
   /** A switch on a radio turned off. */
   click() { noise(0.03, 0.35, 2600); tone('sine', 180, 90, 0.05, 0.12); },
   /** One rifle shot that a quiet scene turns on: louder and deeper than a shot in play, then its echo off the far bank, twice. */
   shot() {
-    noise(0.16, 1, 5200); noise(0.5, 1.3, 1100); tone('sine', 120, 32, 0.75, 0.9);
-    setTimeout(() => { noise(0.45, 0.38, 700); tone('sine', 85, 34, 0.45, 0.22); }, 420);
-    setTimeout(() => noise(0.5, 0.16, 480), 900);
+    noise(0.16, 1, 5200, 'shots'); noise(0.5, 1.3, 1100, 'shots'); tone('sine', 120, 32, 0.75, 0.9, 'shots');
+    setTimeout(() => { noise(0.45, 0.38, 700, 'shots'); tone('sine', 85, 34, 0.45, 0.22, 'shots'); }, 420);
+    setTimeout(() => noise(0.5, 0.16, 480, 'shots'), 900);
   },
   heartbeat() { tone('sine', 70, 40, 0.18, 0.4); setTimeout(() => tone('sine', 60, 35, 0.22, 0.3), 260); },
   /** Rook's heart, as one behind him comes closer: `near` from 0 (just appeared) to 1 (at his back). */
@@ -275,7 +299,7 @@ export const story = {
     syllable.gain.value = 0.55; phrase.gain.value = 0.7;
     const sources = [o, wobble(syllable.gain, 4.3, 0.32), wobble(syllable.gain, 2.9, 0.2), wobble(phrase.gain, 0.37, 0.28), wobble(o.frequency, 0.6, 7), wobble(o.frequency, 2.1, 4)];
     muttering?.stop();
-    muttering = held(seconds, 0.16, sources, out => o.connect(thick).connect(again).connect(syllable).connect(phrase).connect(out));
+    muttering = held(seconds, 0.16, sources, out => o.connect(thick).connect(again).connect(syllable).connect(phrase).connect(out), 'voices');
   },
   readerStop() { muttering?.stop(); muttering = undefined; },
   /** Stops the choir, if it is singing: a boss fight paused, between songs, or over. */
@@ -337,7 +361,7 @@ export const story = {
     wet.gain.value = 0.8; dry.gain.value = 0.5;
     mouth.connect(soft);
     singing?.stop();
-    singing = held(seconds, VOLUME, sources, out => { soft.connect(dry).connect(out); soft.connect(echo).connect(wet).connect(out); });
+    singing = held(seconds, VOLUME, sources, out => { soft.connect(dry).connect(out); soft.connect(echo).connect(wet).connect(out); }, 'voices');
   },
 };
 
@@ -418,39 +442,43 @@ export const ambience = {
   /** Fades in. Does nothing if it is already playing, sound is off, or the browser has not allowed sound yet. */
   start() {
     if (!audio || muted || bed) return;
-    const ctx = audio, t = ctx.currentTime, out = ctx.createGain();
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(1, t + 3);
-    out.connect(master(ctx));
+    const ctx = audio, t = ctx.currentTime, quiet = ctx.createGain(), far = ctx.createGain();
+    for (const [g, group] of [[quiet, 'music'], [far, 'voices']] as const) {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(1, t + 3);
+      g.connect(out(ctx, group));
+    }
 
     const d1 = ctx.createOscillator(), d2 = ctx.createOscillator(), low = filter('lowpass', 200), drone = ctx.createGain();
     d1.frequency.value = 55; d2.type = 'triangle'; d2.frequency.value = 55.6;
     drone.gain.value = 0.04;
     const swell = wobble(drone.gain, 0.06, 0.018);
-    d1.connect(low); d2.connect(low); low.connect(drone).connect(out);
+    d1.connect(low); d2.connect(low); low.connect(drone).connect(quiet);
 
     const wind = looped(), band = filter('bandpass', 420, 0.7), air = ctx.createGain();
     air.gain.value = 0.022;
     const gust = wobble(band.frequency, 0.05, 90), breath = wobble(air.gain, 0.09, 0.01);
-    wind.connect(band).connect(air).connect(out);
+    wind.connect(band).connect(air).connect(quiet);
 
     const sources = [d1, d2, swell, wind, gust, breath];
     for (const s of sources) s.start(t);
     let timer = 0;
-    const next = (wait: number) => { timer = window.setTimeout(() => { groan(ctx, out); next(7000 + Math.random() * 12000); }, wait); };
+    const next = (wait: number) => { timer = window.setTimeout(() => { groan(ctx, far); next(7000 + Math.random() * 12000); }, wait); };
     next(4000 + Math.random() * 5000);
-    const stopMusic = music(ctx, out);
+    const stopMusic = music(ctx, quiet);
 
     bed = {
       stop() {
         clearTimeout(timer);
         stopMusic();
         const now = ctx.currentTime;
-        out.gain.cancelScheduledValues(now);
-        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
-        out.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+        for (const g of [quiet, far]) {
+          g.gain.cancelScheduledValues(now);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+        }
         for (const s of sources) s.stop(now + 1.3);
-        setTimeout(() => out.disconnect(), 1500);
+        setTimeout(() => { quiet.disconnect(); far.disconnect(); }, 1500);
       },
     };
   },
@@ -461,11 +489,11 @@ export const ambience = {
 export const sound = {
   key() { noise(0.04, 0.25, 3500); },
   miss() { tone('square', 150, 90, 0.1, 0.06); },
-  shot() { noise(0.28, 0.7, 2200); tone('triangle', 180, 40, 0.18, 0.35); },
+  shot() { noise(0.28, 0.7, 2200, 'shots'); tone('triangle', 180, 40, 0.18, 0.35, 'shots'); },
   bite() { noise(0.4, 0.8, 500); tone('sawtooth', 110, 35, 0.4, 0.2); },
   wave() { tone('sine', 196, 98, 0.9, 0.2); },
   over() { tone('sawtooth', 160, 30, 1.3, 0.2); },
-  blast() { noise(0.5, 1, 900); noise(0.45, 0.8, 260); tone('sine', 70, 28, 1.1, 0.6); },
+  blast() { noise(0.5, 1, 900, 'shots'); noise(0.45, 0.8, 260, 'shots'); tone('sine', 70, 28, 1.1, 0.6, 'shots'); },
   checkpoint() { tone('sine', 330, 330, 0.25, 0.12); tone('sine', 440, 440, 0.5, 0.1); },
   /** A journal page picked up: paper. */
   page() { noise(0.2, 0.35, 7000); setTimeout(() => noise(0.12, 0.25, 6000), 110); },
@@ -478,13 +506,13 @@ export const sound = {
   /** A boss phase starts: a low swell under the singing. */
   boss() { tone('sawtooth', 55, 58, 1.6, 0.08); tone('sine', 110, 110, 1.8, 0.12); },
   /** A whole phrase typed: the voices falter, sliding down out of tune. */
-  bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06); tone('sawtooth', 220, 147, 1.1, 0.06); noise(0.3, 0.4, 1200); },
+  bossHurt() { tone('sawtooth', 262, 196, 0.9, 0.06, 'voices'); tone('sawtooth', 220, 147, 1.1, 0.06, 'voices'); noise(0.3, 0.4, 1200); },
   /** The boss is beaten: the voices fall away to nothing. */
-  bossDown() { for (const f of [330, 262, 220, 165]) tone('sawtooth', f, f / 3, 2.4, 0.045); tone('sine', 82, 40, 2.6, 0.2); },
+  bossDown() { for (const f of [330, 262, 220, 165]) tone('sawtooth', f, f / 3, 2.4, 0.045, 'voices'); tone('sine', 82, 40, 2.6, 0.2); },
   /** The Announcer got to the end of his line: it goes out, as a thud through the glass and a piece of the fence going. */
   bossRead() { tone('sine', 98, 49, 1.2, 0.3); noise(0.35, 0.5, 420); },
   /** A spitter draws its head back: a wet gurgle in the throat. Quiet: a warning, not an alarm. */
-  spitAim() { tone('sawtooth', 70, 95, 0.5, 0.05); noise(0.45, 0.12, 420); },
+  spitAim() { tone('sawtooth', 70, 95, 0.5, 0.05, 'voices'); noise(0.45, 0.12, 420, 'voices'); },
   /** The spit leaves its mouth. */
   spit() { noise(0.16, 0.3, 1500); tone('sine', 320, 120, 0.14, 0.05); },
   /** It lands on a word. */
@@ -498,6 +526,19 @@ export const sound = {
   behindClose() { noise(0.14, 0.4, 900); setTimeout(() => noise(0.14, 0.4, 800), 160); tone('sawtooth', 92, 70, 0.5, 0.06); },
   // A soldier's armour breaks and falls: a bright metal crack, then the helmet hitting the ground. One short sound.
   armourOff() { noise(0.08, 0.32, 5200); tone('triangle', 1240, 1180, 0.22, 0.05); tone('triangle', 1710, 1650, 0.18, 0.035); setTimeout(() => { noise(0.12, 0.28, 1400); tone('triangle', 620, 560, 0.15, 0.04); }, 330); },
+  /** A wave of an endless hunt is over: two soft notes. */
+  cleared() { tone('sine', 294, 294, 0.3, 0.06); },
+  /** A reward to choose, and one taken. */
+  offer() { tone('sine', 392, 392, 0.4, 0.09); setTimeout(() => tone('sine', 494, 494, 0.6, 0.08), 120); },
+  perk() { noise(0.05, 0.3, 1800); tone('triangle', 330, 494, 0.35, 0.12); },
+  medal() { tone('triangle', 392, 392, 0.4, 0.12); setTimeout(() => tone('triangle', 587, 587, 0.9, 0.11), 150); },
+  /** A giant comes on: the ground shakes twice under a long low groan. */
+  giant() { tone('sine', 55, 30, 0.7, 0.5); setTimeout(() => tone('sine', 52, 28, 0.8, 0.5), 600); tone('sawtooth', 70, 42, 2.2, 0.09, 'voices'); },
+  giantDown() { noise(0.6, 0.8, 300); tone('sine', 60, 26, 1.2, 0.5); tone('sawtooth', 88, 34, 1.4, 0.08, 'voices'); },
+  /** The fence goes back up. */
+  revived() { noise(0.4, 0.6, 900); tone('triangle', 196, 392, 0.7, 0.14); },
+  /** The barbed wire holds one. */
+  blocked() { noise(0.2, 0.4, 5200); tone('triangle', 900, 700, 0.18, 0.05); },
   won() { tone('triangle', 262, 262, 0.5, 0.15); tone('triangle', 392, 392, 0.9, 0.12); tone('sine', 523, 523, 1.4, 0.1); },
 };
 
@@ -515,3 +556,13 @@ export const glassSound = {
     for (let i = 0; i < 14; i++) setTimeout(() => { const f = 1800 + Math.random() * 3200; tone('triangle', f, f * 0.8, 0.12 + Math.random() * 0.18, 0.035); noise(0.05, 0.1, 8000); }, 120 + i * 75 + Math.random() * 60);
   },
 };
+
+/** A short sound of one group, so a player can hear how loud it is while setting it. */
+export function tryOut(group: SoundGroup): void {
+  wakeAudio();
+  if (!audio || muted) return;
+  if (group === 'voices') { const g = audio.createGain(); g.gain.value = 3; g.connect(out(audio, 'voices')); groan(audio, g); }
+  else if (group === 'music') for (const f of [110, 130.81, 164.81]) tone('triangle', f, f, 1.6, 0.06, 'music');
+  else if (group === 'effects') { sound.key(); setTimeout(() => sound.key(), 110); setTimeout(() => sound.key(), 210); }
+  else sound.shot();
+}

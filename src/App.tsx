@@ -4,6 +4,7 @@ import { GameCanvas } from './components/GameCanvas';
 import { Hud } from './components/Hud';
 import { Radio } from './components/Radio';
 import { Script } from './components/Script';
+import { Reward } from './components/Reward';
 import { Screens } from './components/Screens';
 import { StartCard } from './components/StartCard';
 import { TouchKeyboard } from './components/TouchKeyboard';
@@ -28,6 +29,7 @@ export function App() {
         {flat ? <GameCanvas /> : <Suspense fallback={null}><Game3D onFail={() => setFlat(true)} /></Suspense>}
         <Script />
         <StartCard />
+        <Reward />
         <Screens />
       </main>
       <TouchKeyboard />

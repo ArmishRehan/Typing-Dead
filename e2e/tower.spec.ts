@@ -226,6 +226,7 @@ for (const pick of ['save', 'end'] as const) test(`the Tower, played to its ${pi
   for (let n = 1; n <= 10; n++) await expect(page.getByRole('button', { name: new RegExp(`^Level ${n},`) })).toBeEnabled();
   await tap(page, hasTouch, '‹ Menu');
   await tap(page, hasTouch, /Endless/);
+  await tap(page, hasTouch, 'Start the hunt');
   await until(page, 'endless play starting', 60, () => { const s = (window as any).deadKeys.getState(); return s.phase === 'playing' && s.endless; });
 });
 

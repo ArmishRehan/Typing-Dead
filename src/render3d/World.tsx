@@ -348,9 +348,13 @@ function Ready({ name, release }: { name: SceneryName; release: React.RefObject<
   return null;
 }
 
+/** How far the barricade is lowered in an endless hunt with crawlers, in a place made without them. */
+const LOW_FENCE = 0.38;
+
 /** Takes nothing from the game, so a new game (each shot of a story scene) does not build it again. */
 export const World = memo(function World() {
   const quality = useGame(s => s.quality), name = useGame(sceneryOf), menu = useGame(s => inMenus(s.phase));
+  const crawls = useGame(s => (s.endless || s.phase === 'hunt') && s.engine.plan.waves.some(w => w.crawlers));
   const theo = useGame(s => s.phase === 'scene' && !!sceneById(s.scene?.id)?.shots.some(sh => sh.theo));
   const gl = useThree(s => s.gl), release = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
@@ -364,7 +368,7 @@ export const World = memo(function World() {
       <Sky size={quality === 'high' ? 1024 : 768} fog={place.fog} dark={shade} day={place.day} />
       <Lights shadow={q.shadow} low={quality === 'low'} menuLamp={place.menuLamp} dark={!!place.dark} shade={shade} sky={place.sky ?? 1} day={place.day} />
       <Upcoming lights={next => <><Lights shadow={q.shadow} low={quality === 'low'} menuLamp={next.menuLamp} dark={!!next.dark} shade={!!next.dark} sky={next.sky ?? 1} day={next.day} /><Fence sink={next.lowFence ?? 0} out={!!next.day} /></>} />
-      <Fence sink={place.lowFence ?? 0} out={!!place.day} />
+      <Fence sink={place.lowFence ?? (crawls ? LOW_FENCE : 0)} out={!!place.day} />
       {place.day && quality === 'low' && <MovingShade />}
       {!place.indoors && !place.day && <Rain count={q.rain} />}
       {!place.indoors && !place.noMist && <Mist count={q.mist} />}

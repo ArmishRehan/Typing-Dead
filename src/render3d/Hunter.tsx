@@ -77,9 +77,9 @@ export function Hunter() {
     // Rifle against the right shoulder.
     const gunObj = rifle.current!;
     const kick = stage.recoil;
-    gunObj.position.set(menu ? -0.1 : -0.155, (menu ? 1.22 : 1.435) + breath + kick * 0.025, (menu ? 0.42 : 0.56) - kick * 0.09);
+    gunObj.position.set(menu ? -0.08 : -0.155, (menu ? 1.15 : 1.435) + breath + kick * 0.025, (menu ? 0.42 : 0.56) - kick * 0.09);
     gunObj.rotation.set(0, -Math.PI / 2, s.pitch + kick * 0.11, 'YXZ');
-    if (menu) gunObj.rotation.set(0, -Math.PI / 2 - 0.5, -0.35, 'YXZ');
+    if (menu) gunObj.rotation.set(0, -Math.PI / 2 + 1.1, -0.3, 'YXZ');
 
     // Body: start from the rest pose, then turn the chest and bring the hands to the rifle.
     for (const [b, rot] of rest) b.quaternion.copy(rot);

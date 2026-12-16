@@ -49,7 +49,7 @@ export function MovingShade() {
     for (const z of engine.zombies) {
       if (z.doomed || n >= MOST) continue;
       const at = START_Z + (END_Z - START_Z) * z.p;
-      put(zombieX(z.lane, at), at, z.kind.name === 'brute' ? 1.35 : z.kind.still ? 0.9 : 1.05);
+      put(zombieX(z.lane, at), at, z.kind.giant ? 1.9 : z.kind.name === 'brute' ? 1.35 : z.kind.still ? 0.9 : 1.05);
     }
     m.count = n;
     m.instanceMatrix.needsUpdate = true;

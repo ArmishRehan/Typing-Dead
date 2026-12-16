@@ -47,7 +47,8 @@ function Director({ engine }: { engine: GameEngine }) {
     const stopEvents = connectEvents(engine);
     const stopShots = engine.on(e => {
       if (e.type === 'shot') { stage.recoil = 1; stage.flash = 1; stage.shake = Math.max(stage.shake, 0.25); }
-      if (e.type === 'bite') stage.shake = 1;
+      if (e.type === 'bite' && !e.blocked) stage.shake = 1;
+      if (e.type === 'giant') stage.shake = 0.7;
       // A shot behind: where Rook turns to, on the cut to the view behind.
       if (e.type === 'shot' && e.bullet.zombie.behind) behindSpot(e.bullet.zombie.lane, e.bullet.zombie.p, stage.back, 1.1);
     });
@@ -96,7 +97,7 @@ function Director({ engine }: { engine: GameEngine }) {
       wantLook.set(tall ? 0 : 0.75, tall ? 1.0 : 1.35, HUNTER_Z + 0.4);
       fov = tall ? 52 : 46;
       // On the level map the text has the left of a wide screen, so Rook stands at the right of it.
-      if (phase === 'map' && aspect > 1.5) wantLook.x = 2.5;
+      if ((phase === 'map' || phase === 'hunt') && aspect > 1.5) wantLook.x = 2.5;
     } else if (view === 'first') {
       wantPos.set(0, 1.67 + Math.sin(stage.time * 1.7) * 0.006, HUNTER_Z - 0.06);
       wantLook.set((stage.aim.x / (HUNTER_Z - stage.aim.z)) * 2.8, 1.3, -9);

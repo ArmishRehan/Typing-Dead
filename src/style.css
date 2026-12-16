@@ -31,9 +31,9 @@ button:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
 .stat b { font-size: clamp(16px, 2.4vw, 22px); font-variant-numeric: tabular-nums; }
 .stat.fence { margin-left: auto; }
 /* Nothing to report before a game starts. */
-:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits) #hud > .stat { visibility: hidden; }
-:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits) #hud > .icon:not(.mute) { display: none; }
-:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits) #behind { display: none; }
+:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits, .phase-hunt, .phase-record) #hud > .stat { visibility: hidden; }
+:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits, .phase-hunt, .phase-record) #hud > .icon:not(.mute) { display: none; }
+:is(.phase-menu, .phase-map, .phase-save, .phase-journal, .phase-credits, .phase-hunt, .phase-record) #behind { display: none; }
 /* During a story scene only the sound button stays: the bar becomes the top of the letterbox. */
 .phase-scene #hud > :not(.mute) { visibility: hidden; }
 #hud-lives { display: flex; gap: 3px; align-items: center; height: 1.15em; }
@@ -410,12 +410,12 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
   .brief h3 { font-size: 34px; }
   .story { font-size: 16px; line-height: 1.45; }
   blockquote { font-size: 15px; }
-  .mission .rules { grid-template-columns: 1fr; }
+  .mission .rules, .mission .medal-rules { grid-template-columns: 1fr; }
   /* The levels are a strip of numbers with their stars. The chosen one's name is the heading below. */
   .trail { flex-direction: row; gap: 4px; overflow: auto hidden; margin: 0 -16px; padding: 0 16px; position: relative; }
   .trail li { flex: none; }
   .stop { grid-template-columns: 1fr; justify-items: center; gap: 2px; width: 52px; min-height: 52px; padding: 6px 2px; }
-  .stop > span:not(.stars), .stop em { display: none; }
+  .stop > span:not(.stars, .medals), .stop em { display: none; }
   .stop b { font-size: 19px; color: var(--bone); }
   .stop .stars { font-size: 11px; gap: 0; }
   .go { padding: 0 0 14px; gap: 12px; }
@@ -445,6 +445,135 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
   .stars.big { font-size: 30px; }
   .overlay.cleared .rules { display: none; }
 }
+
+/* Endless hunts: the setup screen (laid out like the level map), medals, and the reward after every fifth wave. */
+.medals { display: inline-flex; gap: 4px; }
+.medal { --c: transparent; display: inline-block; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid #4c686b; background: var(--c); }
+.medal.bronze { --c: #b8713c; border-color: #e0a06c; }
+.medal.silver { --c: #97a5ac; border-color: #dfe8ec; }
+.medal.gold { --c: #d9a021; border-color: #ffe08a; }
+.tally { margin: 0; color: var(--dim); }
+.tally b { color: var(--ember); }
+.overlay.hunt .brief h3 { margin-top: 0; }
+.overlay.hunt .hint.small { max-width: none; text-wrap: pretty; }
+.worth { color: var(--ember); white-space: nowrap; }
+/* A giant's long sentence would show through the words of these screens. */
+:is(.phase-over, .phase-paused) .word.giant { visibility: hidden; }
+.modes.kinds { align-self: flex-start; }
+.modes.kinds button { padding: 8px 18px; }
+.foes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.foes button { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; width: 100%; min-height: 52px; padding: 8px 12px; text-align: left; background: rgb(5 9 11 / .6); border: 1px solid var(--line); border-radius: 8px; color: #c3cdc2; }
+.foes button span { grid-column: 1; font-size: 14px; color: var(--dim); }
+.foes button em { grid-column: 2; grid-row: 1 / 3; align-self: center; font-style: normal; font-size: 14px; color: var(--dim); }
+.foes button:hover:not(:disabled) { border-color: var(--dim); }
+.foes button:focus-visible { outline-offset: -2px; }
+.foes button[aria-pressed="true"] { border-color: var(--ember); background: rgb(255 138 61 / .13); color: #fff; }
+.foes button[aria-pressed="true"] em { color: var(--ember); font-weight: 700; }
+.foes button:disabled { opacity: .5; cursor: default; }
+.mission .medal-rules { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.rules .medal { margin-right: 8px; align-self: center; }
+.missions li .medal { align-self: center; }
+.medal-line { margin: 0; display: flex; align-items: center; gap: 12px; color: var(--dim); }
+.medal-line b { color: var(--ember); }
+.medal-line .medal { width: 18px; height: 18px; }
+#reward { position: absolute; inset: 0; z-index: 3; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 16px; text-align: center; background: rgb(5 9 11 / .74); animation: reward-in .25s ease-out; }
+@keyframes reward-in { from { opacity: 0; } }
+#reward > * { flex-shrink: 0; }
+#reward h2 { font-size: clamp(26px, 5vw, 44px); }
+#reward ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; width: min(100%, 820px); }
+#reward button { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 16px; background: rgb(14 26 28 / .96); border: 1px solid var(--line); border-radius: 12px; line-height: 1.35; }
+#reward button:disabled { cursor: default; }
+#reward button:hover:not(:disabled), #reward button.on { border-color: var(--ember); background: rgb(34 34 28 / .98); }
+#reward .type-word { font-size: 26px; letter-spacing: .04em; color: var(--bone); border-bottom: 3px solid var(--ember); line-height: 1.2; }
+#reward .type-word i { font-style: normal; color: var(--ember); }
+#reward button strong { font-size: 17px; }
+#reward button span { color: var(--dim); font-size: 15px; text-wrap: balance; }
+.medal-won { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+.medal-won .medal { width: 22px; height: 22px; }
+.medal-won.bronze .medal { --c: #b8713c; border-color: #e0a06c; } .medal-won.silver .medal { --c: #97a5ac; border-color: #dfe8ec; } .medal-won.gold .medal { --c: #d9a021; border-color: #ffe08a; }
+.medal-won small { font-weight: 400; color: var(--dim); font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { #reward { animation: none; } }
+@media (max-width: 799px) and (min-height: 481px) {
+  .foes, .mission .medal-rules { grid-template-columns: 1fr; }
+  .foes button { min-height: 48px; }
+  .overlay.hunt .stop .medals { gap: 2px; }
+  .overlay.hunt .stop .medal { width: 9px; height: 9px; border-width: 1.5px; }
+  #reward { gap: 10px; padding: 10px 14px; }
+  #reward ul { grid-template-columns: 1fr; gap: 8px; }
+  #reward button { display: grid; grid-template-columns: 96px 1fr; gap: 0 12px; text-align: left; justify-items: start; align-items: center; padding: 10px 14px; }
+  #reward .type-word { grid-row: 1 / 3; font-size: 21px; }
+  #reward button span { font-size: 14px; text-wrap: wrap; }
+}
+@media (max-height: 480px) {
+  .medals { gap: 3px; } .medal { width: 11px; height: 11px; }
+  .modes.kinds button { padding: 4px 14px; min-height: 36px; font-size: 14px; }
+  .foes { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .foes button { min-height: 44px; padding: 4px 10px; font-size: 14px; }
+  .foes button span { font-size: 12px; }
+  #reward { gap: 6px; padding: 6px 14px; }
+  #reward h2 { font-size: 22px; }
+  #reward ul { gap: 8px; }
+  #reward button { padding: 8px 10px; gap: 3px; }
+  #reward .type-word { font-size: 19px; border-bottom-width: 2px; }
+  #reward button strong { font-size: 14px; }
+  #reward button span { font-size: 12.5px; line-height: 1.25; }
+  .medal-won { font-size: 15px; } .medal-won .medal { width: 15px; height: 15px; }
+}
+
+/* Your record: rank, typing speed and letters to practise. Laid out like the save screen. */
+.record .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.record .card h3 { margin: 0; font: 400 24px/1.1 var(--title); }
+.record .card p { margin: 0; max-width: none; }
+.rank-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.rank-bar i { display: block; height: 100%; background: var(--ember); border-radius: 4px; }
+.speed { list-style: none; margin: 4px 0 0; padding: 0; display: flex; align-items: flex-end; gap: 4px; height: 150px; }
+.speed li { flex: 1 1 0; max-width: 64px; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; font-size: 12px; }
+.speed b { font-variant-numeric: tabular-nums; }
+.speed i { width: 100%; background: var(--ember); border-radius: 3px 3px 0 0; flex: none; }
+.speed span { color: var(--dim); white-space: nowrap; font-size: 10px; }
+/* Many days: the dates of the first and the last are enough. */
+.speed li:nth-child(n+2):nth-last-child(n+2) span { visibility: hidden; }
+.letters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.letters li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--dim); }
+.letters b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: var(--bone); color: var(--ink); font-size: 16px; }
+.new-rank { margin: 0; padding: 6px 16px; border: 1px solid var(--ember); border-radius: 8px; }
+.new-rank b { color: var(--ember); }
+@media (max-height: 480px) {
+  .record .card { padding: 8px 12px; gap: 4px; } .record .card h3 { font-size: 20px; }
+  .speed { height: 96px; }
+  .new-rank { padding: 2px 12px; font-size: 14px; }
+  .overlay.menu .links { max-width: 340px; }
+}
+
+/* How loud each group of sounds is (in the settings). */
+.volumes { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; min-width: 0; }
+.volumes legend { float: left; grid-column: 1 / -1; padding: 0; font-size: 14px; color: var(--dim); }
+.volumes legend button { background: none; border: 0; padding: 0; color: var(--ember); text-decoration: underline; }
+.volumes label { display: grid; grid-template-columns: 76px minmax(0, 1fr) 40px; align-items: center; gap: 8px; min-height: 34px; font-size: 14px; }
+.volumes label:first-of-type { grid-column: 1 / -1; }
+.volumes output { text-align: right; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.volumes input { appearance: none; -webkit-appearance: none; width: 100%; min-width: 0; height: 30px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+.volumes input::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--ember) var(--v), var(--line) var(--v)); }
+.volumes input::-moz-range-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--ember) var(--v), var(--line) var(--v)); }
+.volumes input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--bone); border: 0; }
+.volumes input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--bone); border: 0; }
+.volumes input:focus-visible { outline: 2px solid var(--bone); outline-offset: 1px; border-radius: 4px; }
+@media (min-width: 800px) and (min-height: 481px) {
+  .overlay.menu.open { gap: 10px; }
+  .overlay.menu.open h1 { font-size: 52px; }
+  .overlay.menu.open .panel { width: 520px; gap: 10px; }
+  .overlay.menu.open .settings { grid-template-columns: repeat(4, 1fr); }
+  .overlay.menu.open .settings select { font-size: 14px; padding: 0 4px; }
+}
+@media (max-width: 480px) { .volumes { grid-template-columns: 1fr; } }
+@media (max-height: 480px) { .volumes { padding-top: 6px; } .volumes label { min-height: 30px; } }
+
+/* A giant's sentence (endless hunts): its whole length is shown, over two or three lines. */
+.word.phrase.giant { flex-wrap: wrap; justify-content: center; max-width: min(340px, 86vw); gap: .1em .5em; white-space: normal; box-shadow: inset 0 0 0 3px #c0392b; background: rgb(24 8 6 / .93); }
+.word.phrase.giant span { white-space: nowrap; padding-bottom: 2px; }
+.word.phrase.giant.locked { background: rgb(52 16 10 / .97); box-shadow: inset 0 0 0 3px #ff8a5c, 0 0 14px rgb(255 110 60 / .5); }
+
+@media (max-height: 480px) { .word.phrase.giant { max-width: min(620px, 80vw); } }
 
 /* Save screen and lifetime stats */
 .tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }

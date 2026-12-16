@@ -12,6 +12,7 @@ const LOOKS: Record<KindName, Look> = {
   walker: { size: 1, skin: '#8fa864', cloth: '#4b5a6e' },
   runner: { size: 0.82, skin: '#c2b56a', cloth: '#8a3b34' },
   brute: { size: 1.35, skin: '#6f9a80', cloth: '#3c3350' },
+  giant: { size: 1.9, skin: '#6f9a80', cloth: '#2c2438' },
   spitter: { size: 0.95, skin: '#9cb85a', cloth: '#9fb8c8' },
   crawler: { size: 0.55, skin: '#8fa07e', cloth: '#4a4a52' },
   soldier: { size: 1.05, skin: '#8fa864', cloth: '#4a5236' },

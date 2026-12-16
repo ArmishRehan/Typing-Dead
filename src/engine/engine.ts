@@ -1,8 +1,9 @@
 import { CONFIG, KINDS, MODES } from './config';
+import { GIANT_EVERY, PERKS, REWARD_EVERY, type Perk } from './endless';
 import { swing, visibility } from './flashlight';
 import { accuracy, multiplier, wordScore, wpm } from './scoring';
-import type { BossPhase, Bullet, Checkpoint, GameEvent, Kind, KindName, ModeName, Plan, PoolName, WaveSpec, Zombie } from './types';
-import { PHRASES, WORDS } from './words';
+import type { BossPhase, Bullet, Checkpoint, GameEvent, Kind, KindName, ModeName, PerkName, Plan, PoolName, WaveSpec, Zombie } from './types';
+import { PHRASES, SENTENCES, WORDS } from './words';
 
 export interface EngineOptions {
   mode: ModeName;
@@ -86,6 +87,22 @@ export class GameEngine {
   /** Seconds left before play begins, while the start card shows what comes next: nothing moves and typing waits. */
   startIn = 0;
 
+  /** Each letter's hits and misses while it was the next one wanted. The first letter of a word has no misses: nobody knows which word was meant. */
+  readonly letters: Record<string, [hits: number, misses: number]> = {};
+  /** What the checkpoint this game began from already counted, so the lifetime counts do not count it twice. */
+  readonly resumed: Readonly<Pick<Checkpoint, 'kills' | 'hits' | 'strokes' | 'activeTime'>>;
+
+  /** Waves of an endless hunt that are over. */
+  cleared = 0;
+  /** The rewards to choose from, while the hunt stops for one. Typing goes to them meanwhile. */
+  offer: readonly Perk[] | null = null;
+  /** Rewards taken, and how often. */
+  readonly perks: Partial<Record<PerkName, number>> = {};
+  /** Bites the barbed wire will still hold, times the fence can still go back up, and the last wave of double points. */
+  guard = 0;
+  revives = 0;
+  doubleUntil = -1;
+
   private toSpawn = 0;
   /** Survivors still to run in this wave, and how many of the zombies still to come are spitters. */
   private survivorsLeft = 0;
@@ -115,6 +132,7 @@ export class GameEngine {
     this.words = options.words ?? WORDS;
     if (this.plan.objective.type === 'hold') this.holdLeft = this.plan.objective.seconds;
     const r = options.resume;
+    this.resumed = r ?? { kills: 0, hits: 0, strokes: 0, activeTime: 0 };
     if (r) {
       Object.assign(this, { score: r.score, lives: r.lives, kills: r.kills, hits: r.hits, strokes: r.strokes,
         activeTime: r.activeTime, bestStreak: r.bestStreak, blastKills: r.blastKills, holdLeft: r.holdLeft,
@@ -134,7 +152,9 @@ export class GameEngine {
     return () => { this.listeners.delete(listener); };
   }
 
-  get multiplier() { return multiplier(this.streak); }
+  get multiplier() { return multiplier(this.streak * (this.perks.keen ? 2 : 1)); }
+  /** What every point is worth: the difficulty, the hunt's own rules and double points. */
+  private get worth() { return MODES[this.modeName].score * (this.plan.points ?? 1) * (this.wave <= this.doubleUntil ? 2 : 1); }
   get wpm() { return wpm(this.hits, this.activeTime); }
   get accuracy() { return accuracy(this.hits, this.strokes); }
   get target(): Zombie | undefined { return this.typed ? this.match(this.typed) : undefined; }
@@ -160,6 +180,7 @@ export class GameEngine {
   /** The zombie (or barrel) closest to the fence whose word starts with this text. A resting boss cannot be aimed at. */
   match(text: string): Zombie | undefined {
     let found: Zombie | undefined;
+    if (this.offer) return undefined;
     for (const z of this.zombies) {
       if (!z.doomed && z.word.startsWith(text) && (!found || z.p > found.p) && !(z.kind.boss && this.bossResting) && z.armour?.stage !== 'cracking') found = z;
     }
@@ -170,16 +191,20 @@ export class GameEngine {
 
   type(letter: string): void {
     if (this.over || this.startIn > 0) return;
+    if (this.offer) { this.typeOffer(letter); return; }
     // Nothing to aim at (a boss between phases cannot be): no penalty.
     if (!this.zombies.some(z => !z.doomed && !(z.kind.boss && this.bossResting) && z.armour?.stage !== 'cracking')) return;
     this.strokes++;
     const found = this.match(this.typed + letter);
     if (!found) {
-      this.streak = 0;
+      const wanted = this.target?.word[this.typed.length];
+      if (wanted) (this.letters[wanted] ??= [0, 0])[1]++;
+      if (!this.perks.focus) this.streak = 0;
       this.emit({ type: 'miss' });
       return;
     }
     if (!this.typed) this.wordStart = this.clock;
+    else (this.letters[letter] ??= [0, 0])[0]++;
     this.typed += letter;
     this.beamGoal = found.lane;   // the light swings onto the word being typed, and stays after the shot
     this.hits++;
@@ -225,12 +250,13 @@ export class GameEngine {
     if (zombie.behind) this.lookBack = CONFIG.behind.look;
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
-    const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, MODES[this.modeName].score);
+    const points = wordScore(zombie.word.length, this.clock - this.wordStart, this.multiplier, this.worth);
     this.score += points;
     const bullet: Bullet = armour ? { zombie, points, t: 0, armour: true } : part ? { zombie, points, t: 0, part } : { zombie, points, t: 0 };
     this.bullets.push(bullet);
     this.emit({ type: 'shot', bullet });
     if (zombie.kind.boss) this.hurtBoss();
+    if (zombie.kind.giant && !part) this.giantDown(zombie);
     // That word is done for good, and the next can be typed at once: nobody waits for the bullet.
     if (zombie.phrase) { zombie.phrase.said++; if (part) zombie.word = zombie.phrase.words[zombie.phrase.said]!; }
   }
@@ -244,7 +270,7 @@ export class GameEngine {
   /* ----- time ----- */
 
   update(dt: number): void {
-    if (this.over) return;
+    if (this.over || this.offer) return;
     if (this.startIn > 0) {
       this.startIn = Math.max(0, this.startIn - dt);
       // A checkpoint in a boss fight comes back in the boss's room: the boss is already there while the card counts down.
@@ -260,6 +286,7 @@ export class GameEngine {
     this.updateBlots();
     this.updateBeam(dt);
     this.updateBullets(dt);
+    if (this.lives <= 0 && this.revives > 0) this.revive();
     if (this.lives <= 0) {
       this.over = true;
       this.emit({ type: 'over' });
@@ -274,7 +301,8 @@ export class GameEngine {
   }
 
   private spec(n: number): WaveSpec {
-    const { waves } = this.plan;
+    const { waves, wave } = this.plan;
+    if (wave) return wave(n);
     if (!waves.length) return endlessWave(n);
     if (n <= waves.length) return waves[n - 1]!;
     // A hold level outlasts its list: the last wave again, a little faster each time.
@@ -301,6 +329,11 @@ export class GameEngine {
       if (this.finished()) {
         if (this.plan.boss) this.atDoor(dt); else this.win();
         return;
+      }
+      if (objective.type === 'endless' && this.wave > this.cleared) {
+        this.cleared = this.wave;
+        this.emit({ type: 'cleared', wave: this.wave });
+        if (this.plan.rewards && this.wave % REWARD_EVERY === 0 && this.makeOffer()) return;
       }
       this.breakFor -= dt;
       if (this.breakFor <= 0) this.startWave(this.wave + 1);
@@ -333,8 +366,9 @@ export class GameEngine {
     this.spawnIn = 1;
     this.breakFor = 1.2;
     let barrels = this.zombies.filter(z => z.kind.blast && !z.doomed).length;
-    for (let i = 0; i < (spec.barrels ?? 0) && barrels < CONFIG.maxBarrels; i++) if (this.placeBarrel()) barrels++;
+    for (let i = 0; i < (spec.barrels ?? 0) + (this.perks.barrel ?? 0) && barrels < CONFIG.maxBarrels; i++) if (this.placeBarrel()) barrels++;
     for (const page of this.plan.pages ?? []) if (page.wave === n) this.placePage(page.id, page.word);
+    if (spec.giant) this.placeGiant();
     this.emit({ type: 'wave', wave: n });
     if (this.plan.checkpoints.includes(n)) this.emit({ type: 'checkpoint', wave: n });
   }
@@ -365,6 +399,7 @@ export class GameEngine {
       if (z.kind.survivor) { this.reachSafety(z); continue; }
       if (z.kind.spits) this.spitterGone(z, false);
       if (z.behind) this.behindBit++;
+      if (this.guard > 0) { this.guard--; this.emit({ type: 'bite', zombie: z, blocked: true }); continue; }
       this.loseFence(z.kind.damage);
       this.streak = 0;
       this.emit({ type: 'bite', zombie: z });
@@ -384,7 +419,7 @@ export class GameEngine {
     this.saved++;
     const before = this.lives;
     this.lives = Math.min(CONFIG.lives, this.lives + CONFIG.survivorMends);
-    const points = Math.round(CONFIG.survivorPoints * MODES[this.modeName].score);
+    const points = Math.round(CONFIG.survivorPoints * this.worth);
     this.score += points;
     this.emit({ type: 'saved', zombie: z, points, mended: this.lives > before });
   }
@@ -399,7 +434,7 @@ export class GameEngine {
       if (b.armour) { if (this.zombies.includes(b.zombie)) this.strip(b.zombie); continue; }
       // One word of a phrase: it reels, and comes on with the rest of it.
       if (b.part) {
-        if (b.zombie.phrase) b.zombie.phrase.reel = CONFIG.phrase.reel;
+        if (b.zombie.phrase) b.zombie.phrase.reel = b.zombie.kind.giant ? CONFIG.giant.reel : CONFIG.phrase.reel;
         this.emit({ type: 'phraseHit', bullet: b });
         continue;
       }
@@ -416,7 +451,7 @@ export class GameEngine {
   private explode(barrel: Zombie): void {
     // Pages are paper on a stake: the blast passes over them.
     // Survivors are never caught: the blast is the player's choice, and losing them to it would feel unfair.
-    const near = this.zombies.filter(z => !z.doomed && !z.kind.pickup && !z.kind.survivor && distance(z, barrel) < CONFIG.blastRadius);
+    const near = this.zombies.filter(z => !z.doomed && !z.kind.pickup && !z.kind.survivor && !z.kind.giant && distance(z, barrel) < CONFIG.blastRadius);
     // A soldier still in armour is not killed by a blast: its armour is blown off instead.
     const shielded = near.filter(z => z.armour && z.armour.stage !== 'off');
     for (const z of shielded) this.strip(z);
@@ -434,7 +469,7 @@ export class GameEngine {
       this.kills++;
       this.blastKills++;
       // Paid like a slowly typed word: the blast did the work.
-      const points = wordScore(z.word.length, 1e3, this.multiplier, MODES[this.modeName].score);
+      const points = wordScore(z.word.length, 1e3, this.multiplier, this.worth);
       this.score += points;
       this.emit({ type: 'kill', bullet: { zombie: z, points, t: 1 } });
     }
@@ -735,10 +770,10 @@ export class GameEngine {
     let kind = survivor ? KINDS.survivor : spitter ? KINDS.spitter : crawler ? KINDS.crawler : armoured ? KINDS.soldier : phrased ? KINDS.walker : this.chooseKind(spec);
     // From behind: walkers and runners only. A brute in a narrow tunnel, unseen, would be unfair.
     if (behind && kind.name === 'brute') kind = KINDS.walker;
-    const phrase = phrased ? this.choosePhrase() : undefined;
+    const phrase = phrased ? this.choosePhrase(PHRASES) : undefined;
     const word = phrased ? phrase?.[0] : this.chooseWord(kind.pool);
     if (!word) return false;
-    const speed = ((kind.speed * (spec.speed ?? 1) * (behind ? CONFIG.behind.pace : phrased ? CONFIG.phrase.pace : 1)) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
+    const speed = ((kind.speed * (spec.speed ?? 1) * (behind ? CONFIG.behind.pace : phrased ? CONFIG.phrase.pace : 1) * this.drag) / MODES[this.modeName].cross) * this.between(0.93, 1.07);
     const lane = behind ? this.between(-CONFIG.behind.lanes, CONFIG.behind.lanes) : this.chooseLane();
     const z: Zombie = { id: this.nextId++, kind, word, lane, speed, p: 0, doomed: false, born: this.clock };
     if (behind) z.behind = true;
@@ -781,6 +816,76 @@ export class GameEngine {
       if (gap > bestGap) { bestGap = gap; lane = l; p = q; }
     }
     return [lane, p];
+  }
+
+  /* ----- endless hunts: giants and rewards ----- */
+
+  /** How much slower Heavy legs makes everyone. */
+  private get drag(): number { return CONFIG.perk.slow ** (this.perks.slow ?? 0); }
+
+  /** The giant of every tenth wave: first on, down the middle, and a little quicker each time. */
+  private placeGiant(): void {
+    const words = this.choosePhrase(SENTENCES);
+    if (!words) return;
+    const c = CONFIG.giant, pace = c.pace + c.faster * (this.wave / GIANT_EVERY - 1);
+    const z: Zombie = { id: this.nextId++, kind: KINDS.giant, word: words[0]!, lane: this.between(-0.2, 0.2), speed: pace * this.drag / MODES[this.modeName].cross, p: 0, doomed: false, born: this.clock, phrase: { words, said: 0, reel: 0 } };
+    this.zombies.push(z);
+    this.emit({ type: 'giant', zombie: z });
+  }
+  private giantDown(z: Zombie): void {
+    const before = this.lives, points = Math.round(CONFIG.giant.points * this.worth);
+    this.score += points;
+    if (this.lives < CONFIG.lives) this.lives++;
+    this.emit({ type: 'giantDown', zombie: z, points, mended: this.lives > before });
+  }
+
+  /** Three rewards that would do something now, at random. False if there is none. */
+  private makeOffer(): boolean {
+    const useful = (p: Perk) => (this.perks[p.name] ?? 0) < p.most
+      && (p.name !== 'mend' || this.lives < CONFIG.lives) && (p.name !== 'guard' || this.guard === 0)
+      && (p.name !== 'revive' || this.revives === 0) && (p.name !== 'double' || this.doubleUntil <= this.wave);
+    const left = PERKS.filter(useful), out: Perk[] = [];
+    while (out.length < 3 && left.length) out.push(...left.splice(Math.floor(this.random() * left.length), 1));
+    if (!out.length) return false;
+    this.typed = '';
+    this.offer = out;
+    this.emit({ type: 'offer' });
+    return true;
+  }
+  /** Typing while a reward is being chosen: only letters of one of the three words count, and nothing is lost by a wrong one. */
+  private typeOffer(letter: string): void {
+    const text = this.typed + letter, perk = this.offer!.find(p => p.word.startsWith(text));
+    if (!perk) return;
+    this.typed = text;
+    if (text === perk.word) this.takePerk(perk.name); else this.emit({ type: 'key' });
+  }
+  /** Takes one of the rewards on offer, and the hunt goes on. */
+  takePerk(name: PerkName): void {
+    if (!this.offer?.some(p => p.name === name)) return;
+    const c = CONFIG.perk;
+    this.offer = null;
+    this.typed = '';
+    this.perks[name] = (this.perks[name] ?? 0) + 1;
+    if (name === 'mend') this.lives = Math.max(this.lives, Math.min(CONFIG.lives, this.lives + c.mend));
+    if (name === 'guard') this.guard = c.guard;
+    if (name === 'revive') this.revives = 1;
+    if (name === 'double') this.doubleUntil = this.wave + c.double;
+    this.breakFor = 1.2;
+    this.emit({ type: 'perk', perk: name });
+  }
+  /** The fence goes back up, and everyone who was at it goes still. A giant only falls back. */
+  private revive(): void {
+    this.revives--;
+    this.lives = CONFIG.perk.revive;
+    this.typed = '';
+    for (const z of this.zombies) {
+      if (z.doomed || z.kind.still || z.kind.survivor) continue;
+      if (z.kind.giant) { z.p = Math.min(z.p, 0.3); continue; }
+      z.doomed = true;
+      if (z.kind.spits) this.spitterGone(z, false);
+      this.bullets.push({ zombie: z, points: 0, t: 1, quiet: true });
+    }
+    this.emit({ type: 'revived' });
   }
 
   /* ----- story scenes ----- */
@@ -831,8 +936,8 @@ export class GameEngine {
    * A phrase that can be typed whatever happens: no word of it may start, or be started by, anything on the field. If it
    * can be helped, its first word starts with a letter nothing else does.
    */
-  private choosePhrase(): string[] | undefined {
-    const ok = PHRASES.map(p => p.split(' ')).filter(words => !words.some(w => this.clashes(w)));
+  private choosePhrase(phrases: readonly string[]): string[] | undefined {
+    const ok = phrases.map(p => p.split(' ')).filter(words => !words.some(w => this.clashes(w)));
     const initials = new Set(this.liveWords().map(w => w[0]));
     const fresh = ok.filter(words => !initials.has(words[0]![0]));
     const from = fresh.length ? fresh : ok;

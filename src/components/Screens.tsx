@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameEngine } from '../engine/engine';
+import { MEDALS } from '../engine/endless';
 import type { ModeName } from '../engine/types';
+import { DAY_WAVES } from '../game/daily';
+import { medalsOf } from '../game/hunt';
 import { checkpointName, earnedRules, partsOf, phaseLabel, isUnlocked, LEVELS, levelById, nextLevel, starLabel, type LevelDef, type StarRule } from '../levels';
 import { canStart, checkpointOf, useGame, type QualityChoice } from '../game/store';
 import { SaveScreen } from './SaveScreen';
 import { Journal } from './Journal';
 import { SceneScreen } from './SceneScreen';
+import { Hunt, HuntSoFar, Medals } from './Hunt';
+import { Record } from './Record';
+import { Volumes } from './Volumes';
 import { Credits, OtherEnding } from './Credits';
 import { endingsOf, PAGES, picked, storyOf } from '../story';
 
 const MODE_LABELS: [ModeName, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
 
-function MainButton({ onClick, children, disabled = false }: { onClick(): void; children: string; disabled?: boolean }) {
+export function MainButton({ onClick, children, disabled = false }: { onClick(): void; children: string; disabled?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!disabled) ref.current?.focus({ preventScroll: true }); }, [disabled]);
   return <button ref={ref} className="primary" onClick={onClick} disabled={disabled}>{children}</button>;
@@ -51,7 +57,7 @@ function Settings() {
   );
 }
 
-function Modes() {
+export function Modes() {
   const mode = useGame(s => s.mode);
   return (
     <div className="modes" role="group" aria-label="Difficulty">
@@ -71,7 +77,7 @@ function Stars({ count, of = 3, big = false }: { count: number; of?: number; big
 
 function Menu() {
   const ready = useGame(s => s.ready), best = useGame(s => s.best), started = useGame(s => Object.keys(s.progress).length > 0);
-  const { openMap, startEndless, openSave, openCredits } = useGame.getState();
+  const { openMap, openHunt, openSave, openCredits, openRecord } = useGame.getState();
   const finished = useGame(s => (s.progress[LEVELS[LEVELS.length - 1]!.id]?.stars ?? 0) > 0);
   const sceneReady = useGame(canStart);
   const [settings, setSettings] = useState(false);
@@ -83,16 +89,17 @@ function Menu() {
       <div className="menu-buttons">
         {ready ? <MainButton onClick={openMap}>{finished ? 'Play any level' : started ? 'Continue the story' : 'Start the story'}</MainButton>
           : <button className="primary" disabled>Loading the forest…</button>}
-        <button className="secondary" onClick={startEndless} disabled={!ready || !sceneReady}>Endless hunt</button>
+        <button className="secondary" onClick={openHunt} disabled={!ready || !sceneReady}>Endless hunt</button>
         {best > 0 && <p className="hint">Endless best: <b>{best.toLocaleString()}</b></p>}
       </div>
       <nav className="links" aria-label="More">
         <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
+        <button onClick={openRecord}>Your record</button>
         <button onClick={() => openSave('save')}>Save game</button>
         <button onClick={() => openSave('load')}>Load game</button>
         {finished && <button onClick={openCredits}>Credits</button>}
       </nav>
-      {settings && <div className="panel"><div className="difficulty"><span>Difficulty</span><Modes /></div><Settings /><Keys /></div>}
+      {settings && <div className="panel"><div className="difficulty"><span>Difficulty</span><Modes /></div><Settings /><Volumes /><Keys /></div>}
     </section>
   );
 }
@@ -250,44 +257,50 @@ function Missions({ level }: { level: LevelDef }) {
 
 function Paused() {
   const endless = useGame(s => s.endless), checkpoint = useGame(checkpointOf), level = useGame(s => levelById(s.levelId));
-  const { resume, toMenu, openMap } = useGame.getState();
+  const { resume, openHunt, openMap } = useGame.getState();
   const [settings, setSettings] = useState(false);
   return (
     <section className="overlay paused">
       <h2>Paused</h2>
-      {!endless && level && <Missions level={level} />}
+      {endless ? <HuntSoFar /> : level && <Missions level={level} />}
       <MainButton onClick={resume}>Keep hunting</MainButton>
       <nav className="links" aria-label="More">
         <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
-        {endless ? <button onClick={toMenu}>Quit to menu</button> : <button onClick={openMap}>Quit to the map</button>}
+        {endless ? <button onClick={openHunt}>End the hunt</button> : <button onClick={openMap}>Quit to the map</button>}
       </nav>
-      {settings && <div className="panel"><Settings /><Keys /></div>}
-      {!endless && <p className="hint small">{checkpoint
+      {settings && <div className="panel"><Settings /><Volumes /><Keys /></div>}
+      {endless ? <p className="hint small">Your score and medals are kept if you end it.</p> : <p className="hint small">{checkpoint
         ? `Checkpoint saved at ${checkpointName(level, checkpoint)}. If you quit, you can carry on from there.`
         : 'No checkpoint yet. If you quit now, the level starts over.'}</p>}
     </section>
   );
 }
 
+const NewRank = ({ title }: { title?: string }) => title ? <p className="new-rank">New rank: <b>{title}</b></p> : null;
+
 function GameOver() {
-  const r = useGame(s => s.result), best = useGame(s => s.best), checkpoint = useGame(checkpointOf);
-  const { retry, toMenu, openMap, goNext, openCredits } = useGame.getState();
+  const r = useGame(s => s.result), hunt = useGame(s => s.hunt), record = useGame(s => s.hunts[s.hunt.map]), today = useGame(s => s.daily.day === s.hunt.day ? s.daily.best : 0), checkpoint = useGame(checkpointOf);
+  const { retry, openHunt, openMap, goNext, openCredits } = useGame.getState();
   if (!r) return null;
   const level = levelById(r.level);
   const rows: [string, string | number][] = [
     ['Speed', r.wpm + ' WPM'], ['Accuracy', r.accuracy + '%'], ['Kills', r.kills], ['Best streak', r.streak],
-    level ? ['Wave', level.objective.type === 'waves' ? `${r.wave} of ${level.waves.length}` : r.wave] : ['Wave', r.wave],
-    level ? ['Stars', `${r.stars.filter(Boolean).length} of 3`] : ['Best score', best.toLocaleString()],
+    level ? ['Wave', level.objective.type === 'waves' ? `${r.wave} of ${level.waves.length}` : r.wave] : ['Waves survived', r.waves ?? 0],
+    level ? ['Stars', `${r.stars.filter(Boolean).length} of 3`] : [hunt.day ? 'Best today' : 'Best here', (hunt.day ? Math.max(today, r.score) : (hunt.own ? record?.ownBest : record?.best) ?? 0).toLocaleString()],
   ];
   const stats = <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 
   if (!level) return (
     <section className="overlay">
+      <p className="kicker">{hunt.day ? "Today's hunt" : 'Endless hunt'} · {levelById(hunt.map)!.title}</p>
       <h2>{r.record ? 'New best score' : 'They got through'}</h2>
       <p className="final">{r.score.toLocaleString()}</p>
+      <NewRank title={r.rank} />
+      {hunt.day && <p className="medal-line">{r.dayStreak ? <b>{r.dayStreak > 1 ? `${r.dayStreak} days in a row` : 'Today counts. Come back tomorrow for day 2'}</b> : <span>Survive {DAY_WAVES} waves to make today count</span>}</p>}
+      {!hunt.own && <p className="medal-line"><Medals count={medalsOf(record)} />{medalsOf(record) > (r.medals ?? 3) ? <b>New medal: {MEDALS[medalsOf(record) - 1]!.title}</b> : medalsOf(record) < 3 ? <span>{MEDALS[medalsOf(record)]!.title}: survive {MEDALS[medalsOf(record)]!.waves} waves</span> : <span>All medals won here</span>}</p>}
       {stats}
       <MainButton onClick={() => retry()}>Hunt again</MainButton>
-      <button className="ghost" onClick={toMenu}>Back to menu</button>
+      <button className="ghost" onClick={openHunt}>Change the hunt</button>
     </section>
   );
 
@@ -296,6 +309,7 @@ function GameOver() {
       <p className="kicker">Level {level.number} · {level.title}</p>
       <h2>The fence fell</h2>
       <p className="final">{r.score.toLocaleString()}</p>
+      <NewRank title={r.rank} />
       {stats}
       {checkpoint ? <>
         <MainButton onClick={() => retry(true)}>{`Retry from ${checkpointName(level, checkpoint)}`}</MainButton>
@@ -316,6 +330,7 @@ function GameOver() {
       </ul>
       <p className="final">{r.score.toLocaleString()}</p>
       {r.record && <p className="hint"><b>New best for this level</b></p>}
+      <NewRank title={r.rank} />
       {stats}
       {next ? <MainButton onClick={goNext}>{`Next: ${next.title}`}</MainButton>
         : <MainButton onClick={openCredits}>Credits</MainButton>}
@@ -329,6 +344,8 @@ export function Screens() {
   const phase = useGame(s => s.phase), scene = useGame(s => s.scene?.id);
   if (phase === 'menu') return <Menu />;
   if (phase === 'map') return <LevelMap />;
+  if (phase === 'hunt') return <Hunt />;
+  if (phase === 'record') return <Record />;
   if (phase === 'paused') return <Paused />;
   if (phase === 'over') return <GameOver />;
   if (phase === 'save') return <SaveScreen />;
