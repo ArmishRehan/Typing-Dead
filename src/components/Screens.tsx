@@ -89,12 +89,12 @@ function Menu() {
       <div className="menu-buttons">
         {ready ? <MainButton onClick={openMap}>{finished ? 'Play any level' : started ? 'Continue the story' : 'Start the story'}</MainButton>
           : <button className="primary" disabled>Loading the forest…</button>}
+        <button className="primary guide" onClick={openPractice} disabled={!ready}>How to play</button>
         <button className="secondary" onClick={openHunt} disabled={!ready || !sceneReady}>Endless hunt</button>
         {best > 0 && <p className="hint">Endless best: <b>{best.toLocaleString()}</b></p>}
       </div>
       <nav className="links" aria-label="More">
         <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
-        <button onClick={openPractice} disabled={!ready}>How to play</button>
         <button onClick={openRecord}>Your record</button>
         <button onClick={() => openSave('save')}>Save game</button>
         <button onClick={() => openSave('load')}>Load game</button>
