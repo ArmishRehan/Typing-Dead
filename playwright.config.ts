@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`, channel,
     launchOptions: process.env.CI ? {} : { args: ['--enable-gpu', '--use-angle=d3d11'] },
     screenshot: 'only-on-failure',
+    // Every test begins as someone who has had the practice for new players. practice.spec.ts begins without.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${port}`, localStorage: [{ name: 'deadkeys.practised', value: '1' }] }] },
   },
   webServer: {
     // The "e2e" build exposes the session to tests; the real build does not.

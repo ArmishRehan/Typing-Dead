@@ -311,6 +311,7 @@ export class GameEngine {
   }
 
   private updateWave(dt: number): void {
+    if (this.plan.practice) return;
     if (this.boss) { this.updateBoss(dt); return; }
     const { objective } = this.plan;
     if (objective.type === 'hold' && this.wave > 0) {

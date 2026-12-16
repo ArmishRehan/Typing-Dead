@@ -113,6 +113,13 @@ test("today's hunt: counts after three waves, and leaves the player's own setup 
   await page.goto('/');
   await tap(page, hasTouch, 'Endless hunt');
   await tap(page, hasTouch, 'Hunt at Gas Station');
+  // A random mix: somewhere else, with chosen zombies, ready to play. The place asked for before is picked again after.
+  await tap(page, hasTouch, 'Random mix');
+  await expect(page.getByRole('button', { name: 'Choose zombies' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await state(page, s => s.hunt.map !== 'gas-station' && s.hunt.foes.length > 0)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Random mix' })).toBeInViewport({ ratio: 1 });
+  await tap(page, hasTouch, 'Hunt at Gas Station');
+  const own = await state(page, s => s.hunt.foes.length);
   await tap(page, hasTouch, "Today's hunt");
   await expect(page.getByRole('article')).toContainText('Survive 3 waves to make today count');
   await tap(page, hasTouch, 'Start the hunt');
@@ -125,8 +132,17 @@ test("today's hunt: counts after three waves, and leaves the player's own setup 
   await expect(page.getByRole('list', { name: 'Day streak' })).toContainText('In a row: 1 day');
   await expect(page.getByRole('region', { name: 'Records' })).toContainText('777');
   await tap(page, hasTouch, 'Classic');
-  expect(await state(page, s => [s.hunt.map, s.hunt.own, s.hunt.foes.length])).toEqual(['gas-station', false, 2]);
+  // The difficulty is set once, in the settings.
+  await expect(page.getByRole('button', { name: 'Hard' })).toHaveCount(0);
+  expect(await state(page, s => [s.hunt.map, s.hunt.own, s.hunt.foes.length])).toEqual(['gas-station', false, own]);
   expect(await state(page, s => s.hunts)).toEqual({});
+  await tap(page, hasTouch, '‹ Menu');
+  await tap(page, hasTouch, 'Your record');
+  const daily = page.getByRole('region', { name: 'Daily hunts' });
+  await expect(daily).toContainText('Days in a row1');
+  await expect(daily).toContainText('Days done1');
+  await expect(daily).toContainText('Today is done');
+  await expect(daily.locator('.day-dots .done')).toHaveCount(1);
 });
 
 test('the record: rank, speed and letters, and a retry from a checkpoint counts nothing twice', async ({ page, hasTouch }, info) => {

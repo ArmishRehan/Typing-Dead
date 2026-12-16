@@ -65,6 +65,20 @@ export function validHunt(raw: Partial<HuntChoice> | null | undefined, progress:
   };
 }
 
+/** A random place and a random mix of one to five kinds, from what is open. Never the same as the hunt before it. */
+export function randomHunt(old: HuntChoice, progress: Progress, random: () => number = Math.random): HuntChoice {
+  const maps = LEVELS.filter(l => mapOpen(l, progress)), open = FOES.filter(f => foeOpen(f, progress)).map(f => f.name);
+  const pick = <T,>(list: readonly T[]) => list[Math.floor(random() * list.length)]!;
+  // With more than one place open, it is always somewhere else.
+  const map = maps.length > 1 ? pick(maps.filter(l => l.id !== old.map)).id : maps[0]!.id;
+  for (;;) {
+    const left = [...open], foes: FoeName[] = [], many = 1 + Math.floor(random() * Math.min(5, open.length));
+    while (foes.length < many) foes.push(...left.splice(Math.floor(random() * left.length), 1));
+    const next = validHunt({ map, own: true, foes }, progress);
+    if (!old.own || next.map !== old.map || next.foes.join() !== old.foes.join()) return next;
+  }
+}
+
 /** What every point is worth in a hunt with chosen zombies: harder ones pay more. */
 export const worthOf = (foes: readonly FoeName[]) =>
   Math.round(FOES.filter(f => foes.includes(f.name)).reduce((n, f) => n + f.bonus, 1) * 100) / 100;
