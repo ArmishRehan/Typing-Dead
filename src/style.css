@@ -391,7 +391,6 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
 .difficulty .modes button { padding: 6px 14px; min-height: 40px; }
 .go { grid-area: go; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 4px 0 20px; }
 .go .primary { min-width: 210px; }
-.go .difficulty { margin-left: auto; }
 .extras summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 10px; color: var(--dim); list-style: none; }
 .extras summary::-webkit-details-marker { display: none; }
 .extras summary::before { content: "▸"; color: var(--ember); }
@@ -421,7 +420,6 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
   .go { padding: 0 0 14px; gap: 12px; }
   .go > .primary { order: 1; flex: 1 1 100%; }
   .go > .secondary { order: 2; flex: 1 1 100%; }
-  .go .difficulty { margin: 0; flex: 1 1 100%; justify-content: space-between; }
 }
 @media (max-height: 480px) {
   .overlay.map { gap: 6px 22px; padding: 6px 14px 0; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); background: rgb(5 9 11 / .88); }
@@ -533,6 +531,13 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
 .speed span { color: var(--dim); white-space: nowrap; font-size: 10px; }
 /* Many days: the dates of the first and the last are enough. */
 .speed li:nth-child(n+2):nth-last-child(n+2) span { visibility: hidden; }
+.record .card dl { grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; margin: 0; }
+.day-dots { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; }
+.day-dots li { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--dim); }
+.day-dots i { display: grid; place-items: center; width: 100%; max-width: 26px; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 5px; font-style: normal; font-size: 12px; color: var(--ink); }
+.day-dots .done i { background: var(--ember); border-color: var(--ember); }
+.day-dots .today i { outline: 2px solid var(--bone); outline-offset: 1px; }
+.day-dots .today span { color: var(--bone); font-weight: 700; }
 .letters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .letters li { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--dim); }
 .letters b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: var(--bone); color: var(--ink); font-size: 16px; }
@@ -543,6 +548,24 @@ blockquote span { display: block; margin-bottom: 2px; font-size: 12px; color: va
   .speed { height: 96px; }
   .new-rank { padding: 2px 12px; font-size: 14px; }
   .overlay.menu .links { max-width: 340px; }
+}
+
+/* The practice for a new player: what to do, at the top, over the field. */
+#practice { position: absolute; z-index: 3; top: 12px; left: 0; right: 0; margin: 0 auto; width: min(560px, calc(100% - 20px)); padding: 12px 18px 4px; text-align: center; background: rgb(5 9 11 / .86); border: 1px solid var(--line); border-top: 3px solid var(--ember); border-radius: 10px; pointer-events: none; }
+#practice p { margin: 0; line-height: 1.4; text-wrap: balance; }
+#practice h2 { margin: 2px 0 6px; font: 400 clamp(24px, 5vw, 32px)/1.1 var(--title); }
+#practice b { color: var(--ember); }
+#practice button { pointer-events: auto; }
+#practice .ghost { font-size: 14px; }
+#practice.done { top: 50%; transform: translateY(-50%); padding: 24px; }
+#practice.done .primary { margin-top: 18px; }
+.practising #hud > .stat:not(.fence) { visibility: hidden; }
+@media (max-height: 480px) {
+  #practice { top: 4px; padding: 4px 12px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; text-align: left; width: min(680px, calc(100% - 20px)); }
+  #practice .kicker { display: none; }
+  #practice h2 { font-size: 18px; margin: 0; }
+  #practice p { font-size: 13.5px; }
+  #practice.done { padding: 14px 18px; } #practice.done .primary { margin: 0; }
 }
 
 /* How loud each group of sounds is (in the settings). */

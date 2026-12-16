@@ -2,6 +2,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { Hud } from './components/Hud';
+import { Practice } from './components/Practice';
 import { Radio } from './components/Radio';
 import { Script } from './components/Script';
 import { Reward } from './components/Reward';
@@ -20,9 +21,10 @@ function canRun3D(): boolean {
 export function App() {
   const [flat, setFlat] = useState(() => !canRun3D());
   const touch = useGame(s => s.touch), phase = useGame(s => s.phase), typing = useGame(s => s.phase === 'playing' || (s.phase === 'scene' && s.typed !== null));
+  const practice = useGame(s => !!s.engine.plan.practice);
   useEffect(attachInput, []);
   return (
-    <div id="app" className={(touch ? 'touch ' : '') + (typing ? 'playing ' : '') + 'phase-' + phase}>
+    <div id="app" className={(touch ? 'touch ' : '') + (typing ? 'playing ' : '') + (practice ? 'practising ' : '') + 'phase-' + phase}>
       <Hud />
       <main id="stage">
         <Radio />
@@ -30,6 +32,7 @@ export function App() {
         <Script />
         <StartCard />
         <Reward />
+        <Practice />
         <Screens />
       </main>
       <TouchKeyboard />

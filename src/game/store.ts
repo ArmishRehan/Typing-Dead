@@ -11,6 +11,7 @@ import { afterSkip, nextScene, owedChoice, picked, sceneById, storyOf, typeChoic
 import type { Scene } from '../story/types';
 import { dailyOf, DAY_WAVES, streakOf, today } from './daily';
 import { medalsOf, planOf, validHunt, type HuntChoice } from './hunt';
+import { PRACTICE } from './practice';
 import { rankOf } from './ranks';
 import { storage } from './storage';
 
@@ -151,6 +152,10 @@ interface Store {
   setStory(on: boolean): void;
   /** Plays the level chosen on the map: from its saved checkpoint if asked, otherwise from the start. */
   start(fromCheckpoint?: boolean): void;
+  /** The practice, from the menu. It also comes by itself before a new player's first game. */
+  openPractice(): void;
+  /** The practice is over or skipped: on to what it came before. */
+  endPractice(): void;
   /** Rank, lifetime counts, and how the player types. */
   openRecord(): void;
   /** The screen where an endless hunt is set up. */
@@ -276,7 +281,7 @@ function keepHunt(e: GameEngine): void {
 /** Adds a game to the lifetime counts, once, whether it was finished or abandoned. */
 const counted = new WeakSet<GameEngine>();
 function recordRun(e: GameEngine) {
-  if (counted.has(e) || e.strokes === e.resumed.strokes) return;
+  if (e.plan.practice || counted.has(e) || e.strokes === e.resumed.strokes) return;
   counted.add(e);
   // What came with the checkpoint was counted when that game ended.
   const had = e.resumed;
@@ -393,6 +398,14 @@ export const useGame = create<Store>((set, get) => ({
     if (scene) get().playScene(scene, 'level');
     else launch(fromCheckpoint);
   },
+  openPractice() { practise('menu'); },
+  endPractice() {
+    if (!get().engine.plan.practice) return;
+    storage.savePractised();
+    if (practiceBefore === 'menu') get().toMenu();
+    else if (practiceBefore === 'hunt') get().startEndless();
+    else launch(false);
+  },
   openRecord() { set({ phase: 'record' }); },
   openHunt() {
     // Giving up a hunt keeps what it scored; the field is cleared behind the screen.
@@ -417,6 +430,7 @@ export const useGame = create<Store>((set, get) => ({
     wakeAudio();
     // Midnight passed since it was set up: show the new day's hunt first.
     if (get().hunt.day && get().hunt.day !== today()) { get().openHunt(); return; }
+    if (isNew()) { practise('hunt'); return; }
     const engine = new GameEngine({ mode: get().mode, plan: planOf(get().hunt) });
     before.set(engine, recordFor(get()));
     engine.getReady(CONFIG.getReady);
@@ -447,6 +461,8 @@ export const useGame = create<Store>((set, get) => ({
   toMenu() {
     leaveHunt();
     if (get().phase === 'paused') recordRun(get().engine);
+    // The practice is always at the Cabin: back to where the player is in the story.
+    if (get().engine.plan.practice) set({ levelId: currentLevel(get().progress).id });
     const engine = makeEngine(get().mode, levelById(get().levelId)!);
     set({ phase: 'menu', endless: false, engine, hud: hudOf(engine), result: null });
   },
@@ -579,9 +595,25 @@ function leadIn(levelId: string): string | undefined {
   return before && storyOf(before.id)?.after?.id;
 }
 
+/** Nobody has played here yet: no practice, no game, and no progress from another device. */
+const isNew = () => !storage.practised() && !Object.keys(useGame.getState().progress).length && totals(local.get()).games === 0;
+
+/** What the practice comes before. */
+let practiceBefore: 'level' | 'hunt' | 'menu' = 'menu';
+function practise(before: typeof practiceBefore) {
+  practiceBefore = before;
+  wakeAudio();
+  // Always the same difficulty, at the Cabin, where the story begins.
+  const engine = new GameEngine({ mode: 'normal', plan: PRACTICE });
+  useGame.setState({ phase: 'playing', endless: false, levelId: LEVELS[0]!.id, engine, hud: hudOf(engine), result: null });
+}
+/** The button that ends the practice says where it leads. */
+export const practiceNext = () => practiceBefore === 'menu' ? 'Back to the menu' : practiceBefore === 'hunt' ? 'Start the hunt' : 'Start Level 1';
+
 /** Starts the chosen level: from its saved checkpoint if asked, otherwise from the beginning. afterScene: its opening scene just ended. */
 function launch(fromCheckpoint: boolean, afterScene = false) {
   wakeAudio();
+  if (isNew()) { practise('level'); return; }
   const s = useGame.getState(), { levelId, mode } = s, level = levelById(levelId)!, saved = checkpointOf(s);
   let resume: Checkpoint | undefined;
   // The fence is patched up a little, so a checkpoint is never a lost cause.

@@ -218,6 +218,8 @@ export interface Plan {
   waves: readonly WaveSpec[];
   /** Endless hunts make their waves as they come: wave n. `waves` then only shows what can come. */
   wave?: (n: number) => WaveSpec;
+  /** The practice for a new player (game/practice.ts): no waves come, and nothing is counted. */
+  practice?: boolean;
   /** A reward to choose after every few waves (engine/endless.ts). */
   rewards?: boolean;
   /** Multiplies every point scored. */

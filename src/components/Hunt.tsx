@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { MEDALS, PERKS, REWARD_EVERY, type Perk } from '../engine/endless';
 import type { FoeName } from '../engine/types';
 import { DAY_WAVES, streakOf, today } from '../game/daily';
-import { FOES, foeOpen, mapOpen, medalsOf, twistOf, worthOf } from '../game/hunt';
+import { FOES, foeOpen, mapOpen, medalsOf, randomHunt, twistOf, worthOf } from '../game/hunt';
 import { canStart, useGame } from '../game/store';
 import { LEVELS, levelById } from '../levels';
 import { noHunt } from '../save/save';
-import { MainButton, Modes } from './Screens';
+import { MainButton } from './Screens';
 
 /** Three medals, coloured in for each one earned. */
 export function Medals({ count }: { count: number }) {
@@ -108,7 +108,7 @@ export function Hunt() {
       </article>
       <div className="go">
         <MainButton onClick={startEndless} disabled={!ready}>{ready ? 'Start the hunt' : 'Loading…'}</MainButton>
-        <div className="difficulty"><span>Difficulty</span><Modes /></div>
+        <button className="secondary" onClick={() => setHunt(randomHunt(hunt, progress))}>Random mix</button>
       </div>
     </section>
   );

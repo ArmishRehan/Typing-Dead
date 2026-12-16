@@ -57,7 +57,7 @@ function Settings() {
   );
 }
 
-export function Modes() {
+function Modes() {
   const mode = useGame(s => s.mode);
   return (
     <div className="modes" role="group" aria-label="Difficulty">
@@ -77,7 +77,7 @@ function Stars({ count, of = 3, big = false }: { count: number; of?: number; big
 
 function Menu() {
   const ready = useGame(s => s.ready), best = useGame(s => s.best), started = useGame(s => Object.keys(s.progress).length > 0);
-  const { openMap, openHunt, openSave, openCredits, openRecord } = useGame.getState();
+  const { openMap, openHunt, openSave, openCredits, openRecord, openPractice } = useGame.getState();
   const finished = useGame(s => (s.progress[LEVELS[LEVELS.length - 1]!.id]?.stars ?? 0) > 0);
   const sceneReady = useGame(canStart);
   const [settings, setSettings] = useState(false);
@@ -94,6 +94,7 @@ function Menu() {
       </div>
       <nav className="links" aria-label="More">
         <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
+        <button onClick={openPractice} disabled={!ready}>How to play</button>
         <button onClick={openRecord}>Your record</button>
         <button onClick={() => openSave('save')}>Save game</button>
         <button onClick={() => openSave('load')}>Load game</button>
@@ -145,7 +146,6 @@ function LevelMap() {
           <MainButton onClick={() => start(true)} disabled={!ready}>{ready ? `Continue from ${checkpointName(level, checkpoint)}` : loading}</MainButton>
           <button className="secondary" onClick={() => start()} disabled={!ready}>Start over</button>
         </> : <MainButton onClick={() => start()} disabled={!ready}>{ready ? 'Start hunting' : loading}</MainButton>}
-        <div className="difficulty"><span>Difficulty</span><Modes /></div>
       </div>
     </section>
   );
@@ -257,19 +257,20 @@ function Missions({ level }: { level: LevelDef }) {
 
 function Paused() {
   const endless = useGame(s => s.endless), checkpoint = useGame(checkpointOf), level = useGame(s => levelById(s.levelId));
-  const { resume, openHunt, openMap } = useGame.getState();
+  const practice = useGame(s => !!s.engine.plan.practice);
+  const { resume, openHunt, openMap, endPractice, toMenu } = useGame.getState();
   const [settings, setSettings] = useState(false);
   return (
     <section className="overlay paused">
       <h2>Paused</h2>
-      {endless ? <HuntSoFar /> : level && <Missions level={level} />}
-      <MainButton onClick={resume}>Keep hunting</MainButton>
+      {practice ? <p className="lead">This is only practice. Nothing here counts.</p> : endless ? <HuntSoFar /> : level && <Missions level={level} />}
+      <MainButton onClick={resume}>{practice ? 'Keep practising' : 'Keep hunting'}</MainButton>
       <nav className="links" aria-label="More">
         <button aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? 'Hide settings' : 'Settings'}</button>
-        {endless ? <button onClick={openHunt}>End the hunt</button> : <button onClick={openMap}>Quit to the map</button>}
+        {practice ? <><button onClick={endPractice}>Skip practice</button><button onClick={toMenu}>Main menu</button></> : endless ? <button onClick={openHunt}>End the hunt</button> : <button onClick={openMap}>Quit to the map</button>}
       </nav>
       {settings && <div className="panel"><Settings /><Volumes /><Keys /></div>}
-      {endless ? <p className="hint small">Your score and medals are kept if you end it.</p> : <p className="hint small">{checkpoint
+      {practice ? null : endless ? <p className="hint small">Your score and medals are kept if you end it.</p> : <p className="hint small">{checkpoint
         ? `Checkpoint saved at ${checkpointName(level, checkpoint)}. If you quit, you can carry on from there.`
         : 'No checkpoint yet. If you quit now, the level starts over.'}</p>}
     </section>

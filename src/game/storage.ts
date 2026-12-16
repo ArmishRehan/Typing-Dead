@@ -29,6 +29,9 @@ export const storage = {
     return out;
   },
   saveVolumes(v: Record<SoundGroup, number>) { write('volumes', JSON.stringify(v)); },
+  /** The practice was played or skipped on this device. */
+  practised(): boolean { return read('practised') === '1'; },
+  savePractised() { write('practised', '1'); },
   /** The last endless hunt set up on this device. Checked again before it is used (see hunt.ts). */
   hunt(): Partial<HuntChoice> | null {
     try { return JSON.parse(read('hunt') ?? 'null') as Partial<HuntChoice> | null; } catch { return null; }

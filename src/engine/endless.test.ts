@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG, MODES } from './config';
 import { huntPlan, huntWave, MEDALS, medalsFor, PERKS } from './endless';
 import { GameEngine } from './engine';
-import { FOES, foeOpen, mapOpen, planOf, twistOf, validHunt, worthOf } from '../game/hunt';
+import { FOES, foeOpen, mapOpen, planOf, randomHunt, twistOf, validHunt, worthOf } from '../game/hunt';
 import { LEVELS } from '../levels';
 import { PHRASES, SENTENCES, WORDS } from './words';
 import type { FoeName, GameEvent, PerkName } from './types';
@@ -202,5 +202,23 @@ describe('setting up a hunt', () => {
   it('medals come at 5, 10 and 20 waves', () => {
     expect([4, 5, 9, 10, 19, 20].map(medalsFor)).toEqual([0, 1, 1, 2, 2, 3]);
     expect(MEDALS).toHaveLength(3);
+  });
+});
+
+describe('a random mix', () => {
+  it('only uses what is open, always changes, and goes everywhere', () => {
+    const all = Object.fromEntries(LEVELS.map(l => [l.id, { stars: 1, best: 1 }])), maps = new Set<string>(), foes = new Set<string>();
+    for (const progress of [{}, { cabin: { stars: 1, best: 1 }, 'gas-station': { stars: 1, best: 1 } }, all]) {
+      let h = validHunt(null, progress);
+      for (let i = 0; i < 300; i++) {
+        const next = randomHunt(h, progress);
+        expect(next).not.toEqual(h);
+        expect(next).toEqual(validHunt(next, progress));
+        expect(next.own && next.foes.length >= 1 && next.foes.length <= 5).toBe(true);
+        h = next;
+        if (progress === all) { maps.add(h.map); h.foes.forEach(f => foes.add(f)); }
+      }
+    }
+    expect([maps.size, foes.size]).toEqual([LEVELS.length, FOES.length]);
   });
 });
