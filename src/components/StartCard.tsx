@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CONFIG } from '../engine/config';
 import { levelById, partsOf } from '../levels';
+import { DAY_WAVES } from '../game/daily';
+import { twistOf } from '../game/hunt';
 import { useGame } from '../game/store';
 
 /**
@@ -22,7 +24,16 @@ export function StartCard() {
     tick();
     return () => cancelAnimationFrame(id);
   }, [engine]);
+  const hunt = useGame(s => s.endless ? s.hunt : null);
   const level = levelById(levelId);
+  if (playing && left > 0 && hunt) return (
+    <div id="start-card" role="status" aria-label={hunt.day ? "Today's hunt" : 'Endless hunt'}>
+      <p className="eyebrow">{hunt.day ? "Today's hunt" : 'Endless hunt'}</p>
+      <h2>{levelById(hunt.map)!.title}</h2>
+      <p className="goal">{hunt.day ? `Survive ${DAY_WAVES} waves to make today count` : hunt.own ? 'Survive as many waves as you can' : twistOf(hunt.map).text}</p>
+      <b className="count" aria-hidden="true" key={left}>{left}</b>
+    </div>
+  );
   if (!playing || left <= 0 || !level) return null;
   const parts = partsOf(level), part = parts.length ? (atBoss ? 1 : 0) : -1;
   return (

@@ -4,9 +4,14 @@ export type ModeName = 'easy' | 'normal' | 'hard';
  * theo: Kai's little brother, only in story scenes. boss: the boss of a level (see BossSpec).
  * spitter: stops partway down the field and spits on the word of an infected near it, covering some of its letters.
  * crawler: low along the ground, in quick bursts with still moments between (see CONFIG.crawl).
+ * giant: the boss of every tenth wave of an endless hunt: huge and slow, with a whole sentence to type, a word at a time.
  * soldier: in a helmet and body armour (level 8). It takes two words: its call sign breaks the armour, then its own word kills it.
  */
-export type KindName = 'walker' | 'runner' | 'brute' | 'spitter' | 'crawler' | 'soldier' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
+export type KindName = 'walker' | 'runner' | 'brute' | 'giant' | 'spitter' | 'crawler' | 'soldier' | 'barrel' | 'page' | 'survivor' | 'mom' | 'theo' | 'boss';
+/** What a player can have in an endless hunt beside walkers (engine/endless.ts). talker: says a phrase. barrel: not a foe, but chosen with them. */
+export type FoeName = 'runner' | 'brute' | 'spitter' | 'crawler' | 'soldier' | 'talker' | 'survivor' | 'barrel';
+/** Rewards of an endless hunt, one chosen after every fifth wave. */
+export type PerkName = 'mend' | 'slow' | 'double' | 'barrel' | 'guard' | 'focus' | 'revive' | 'keen';
 export type PoolName = 'short' | 'medium' | 'long' | 'barrel' | 'page' | 'survivor' | 'callsign';
 
 export interface Mode { cross: number; gap: number; score: number }
@@ -24,6 +29,8 @@ export interface Kind {
   boss?: boolean;
   /** Stops partway and spits on other infected's words (see CONFIG.spit). */
   spits?: boolean;
+  /** An endless hunt's boss: says a whole sentence, and a blast does nothing to it. */
+  giant?: boolean;
   /** Crawls: comes on in quick bursts, still between them (see CONFIG.crawl). */
   crawls?: boolean;
   /** Comes on in armour: its first word (from its pool) breaks the armour, then a second word kills it (see CONFIG.armour). */
@@ -153,6 +160,8 @@ export interface WaveSpec {
    * CONFIG.phrase.most at once. Walkers, a little slower than the rest.
    */
   phrases?: number;
+  /** A giant comes on first (endless hunts). It is not one of `count`. */
+  giant?: boolean;
 }
 
 export type Objective =
@@ -207,6 +216,12 @@ export interface BossJoin { kind: 'walker' | 'runner' | 'brute' | 'mom'; lane: n
 export interface Plan {
   objective: Objective;
   waves: readonly WaveSpec[];
+  /** Endless hunts make their waves as they come: wave n. `waves` then only shows what can come. */
+  wave?: (n: number) => WaveSpec;
+  /** A reward to choose after every few waves (engine/endless.ts). */
+  rewards?: boolean;
+  /** Multiplies every point scored. */
+  points?: number;
   /** Waves you can restart from after losing. */
   checkpoints: readonly number[];
   /** The most infected on the field at once, if fewer than CONFIG.maxAlive. */
@@ -244,7 +259,8 @@ export type GameEvent =
   | { type: 'shot'; bullet: Bullet }
   | { type: 'kill'; bullet: Bullet }
   | { type: 'blast'; zombie: Zombie; victims: number }
-  | { type: 'bite'; zombie: Zombie }
+  /** blocked: barbed wire held it (a reward), so the fence lost nothing. */
+  | { type: 'bite'; zombie: Zombie; blocked?: boolean }
   | { type: 'wave'; wave: number }
   | { type: 'checkpoint'; wave: number }
   | { type: 'page'; id: string }
@@ -281,4 +297,14 @@ export type GameEvent =
   /** The boss is beaten. The level is won a moment later. */
   | { type: 'bossDown' }
   | { type: 'won' }
+  /** A wave of an endless hunt is over: nobody is left of it. */
+  | { type: 'cleared'; wave: number }
+  /** An endless hunt stops for a reward to be chosen (GameEngine.offer), and one was. */
+  | { type: 'offer' }
+  | { type: 'perk'; perk: PerkName }
+  /** The giant of an endless hunt has come on, and was shot. */
+  | { type: 'giant'; zombie: Zombie }
+  | { type: 'giantDown'; zombie: Zombie; points: number; mended: boolean }
+  /** The fence fell and went back up (the Last stand reward). */
+  | { type: 'revived' }
   | { type: 'over' };

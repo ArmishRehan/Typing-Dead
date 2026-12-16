@@ -12,6 +12,7 @@ import { live as story } from '../story/live';
 import { bodies, chestOf, headOf } from './Zombies';
 import { phraseWords } from '../engine/engine';
 import { CONFIG } from '../engine/config';
+import { perkOf } from '../engine/endless';
 import { ROOM } from './scenery/room';
 import { backShot } from './lookBack';
 
@@ -106,7 +107,10 @@ export class WordLayer {
       // A boss fight has no big banners: its health and song count are in the HUD, and nothing covers the stage.
       else if (e.type === 'boss') { if (e.first) this.fadeTime = 1.6; }
       else if (e.type === 'checkpoint') { if (!engine.boss) this.say('Checkpoint'); }
-      else if (e.type === 'bite') this.hit();
+      else if (e.type === 'bite') { if (e.blocked) this.float('Held', 'safe', new THREE.Vector3(zombieX(e.zombie.lane, END_Z), 1.9, END_Z)); else this.hit(); }
+      else if (e.type === 'perk') this.say(perkOf(e.perk).title);
+      else if (e.type === 'revived') this.say('The fence is back up');
+      else if (e.type === 'giantDown') this.float(`Giant +${e.points.toLocaleString()}${e.mended ? ' · fence +1' : ''}`, 'safe', new THREE.Vector3(0, 2.6, -8));
       else if (e.type === 'saved') {
         // Where the fence is: the body has already turned to leave.
         const z = e.zombie;
@@ -211,7 +215,7 @@ export class WordLayer {
       if (!t) {
         const kind = z.kind.blast ? ' barrel' : z.kind.pickup ? ' page' : z.kind.survivor ? ' survivor' : z.kind.spits ? ' spitter' : z.kind.crawls ? ' crawler'
           // A soldier: a steel tag marked 2 while its armour is on (two words to go), a plain one marked 1 after, popping in.
-          : z.phrase ? ' phrase' : z.armour ? (z.armour.stage === 'off' ? ' soldier fresh' : ' soldier armoured') : '';
+          : z.phrase ? (z.kind.giant ? ' phrase giant' : ' phrase') : z.armour ? (z.armour.stage === 'off' ? ' soldier fresh' : ' soldier armoured') : '';
         const el = this.add('div', 'word' + kind), done = document.createElement('i'), rest = document.createElement('span');
         if (z.phrase) fillPhrase(el, z.phrase, '');
         else { rest.textContent = z.word; el.append(done, rest); }

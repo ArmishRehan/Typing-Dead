@@ -60,6 +60,13 @@ export const CONFIG = {
    * reel where it stands for `reel` seconds. At most `most` on the field.
    */
   phrase: { pace: 0.8, reel: 0.3, most: 2 },
+  /**
+   * The giant of an endless hunt: at `pace` times a walker's speed, whatever the wave, it reels for `reel` seconds after
+   * each word. Shooting it pays `points` (before difficulty) and mends one fence section.
+   */
+  giant: { pace: 0.34, faster: 0.04, reel: 0.35, points: 1000 },
+  /** Endless rewards: fence sections mended, how much slower each Heavy legs makes them, waves of double points, bites held. */
+  perk: { mend: 2, slow: 0.92, double: 5, guard: 2, revive: 2 },
   /** Seconds the start card counts down at the start of a level, or of a boss fight after its scene. */
   getReady: 3,
 } as const;
@@ -75,6 +82,7 @@ export const KINDS: Record<KindName, Kind> = {
   walker: { name: 'walker', pool: 'medium', speed: 1, damage: 1 },
   runner: { name: 'runner', pool: 'short', speed: 1.35, damage: 1 },
   brute: { name: 'brute', pool: 'long', speed: 0.7, damage: 2 },
+  giant: { name: 'giant', pool: 'long', speed: 1, damage: 3, giant: true },
   spitter: { name: 'spitter', pool: 'medium', speed: 0.9, damage: 1, spits: true },
   // Short words: its tag sits low, near the ground, and should stay small.
   crawler: { name: 'crawler', pool: 'short', speed: 1, damage: 1, crawls: true },

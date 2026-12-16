@@ -33,6 +33,7 @@ async function begin(page: Page, touch: boolean, level = 'cabin') {
     const endless = page.getByRole('button', { name: 'Endless hunt' });
     await expect(endless).toBeEnabled({ timeout: 60_000 });
     if (touch) await endless.tap(); else await endless.click();
+    await tapOrEnter(page, 'Start the hunt', touch);
   } else {
     await tapOrEnter(page, /the story/, touch);
     if (level !== 'cabin') {
@@ -132,6 +133,7 @@ test('a long game stays clean: bodies are removed and never stretch', async ({ p
     const { engine } = (window as unknown as { deadKeys: Session }).deadKeys.getState();
     engine.lives = 1e6;
     setInterval(() => {
+      if (engine.offer) engine.takePerk(engine.offer[0].name);
       const z = engine.target ?? engine.match('');
       if (z && z.p > 0.1) engine.type(z.word[engine.typed.length]);
     }, 40);

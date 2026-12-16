@@ -9,7 +9,7 @@ function minutes(seconds: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-function LifetimeStats() {
+export function LifetimeStats() {
   const t = totals(useSyncExternalStore(local.listen, local.get));
   const rows: [string, string | number][] = [
     ['Games', t.games], ['Levels cleared', t.wins], ['Stars', t.stars], ['Kills', t.kills.toLocaleString()],

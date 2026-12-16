@@ -1,21 +1,25 @@
 import { create } from 'zustand';
-import { ambience, hush, setMuted, wakeAudio } from '../audio/sound';
+import { ambience, hush, setMuted, setVolumes, wakeAudio, type SoundGroup } from '../audio/sound';
 import { CONFIG } from '../engine/config';
+import { MEDALS, medalsFor } from '../engine/endless';
 import { GameEngine } from '../engine/engine';
 import type { Checkpoint, ModeName } from '../engine/types';
 import { countBits, currentLevel, LEVELS, levelById, nextLevel, starBits, starsEarned, type LevelDef, type LevelRecord, type Progress, type SceneryName } from '../levels';
 import { local } from '../save/local';
-import { addRun, type Chosen, type SaveData, type ViewName } from '../save/save';
+import { addDaily, addRun, noHunt, totals, type Chosen, type Daily, type HuntRecord, type SaveData, type ViewName } from '../save/save';
 import { afterSkip, nextScene, owedChoice, picked, sceneById, storyOf, typeChoice } from '../story';
 import type { Scene } from '../story/types';
+import { dailyOf, DAY_WAVES, streakOf, today } from './daily';
+import { medalsOf, planOf, validHunt, type HuntChoice } from './hunt';
+import { rankOf } from './ranks';
 import { storage } from './storage';
 
 export type { ViewName } from '../save/save';
 export type Quality = 'low' | 'medium' | 'high';
 export type QualityChoice = 'auto' | Quality;
-export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save' | 'credits';
+export type Phase = 'menu' | 'map' | 'journal' | 'scene' | 'playing' | 'paused' | 'over' | 'save' | 'credits' | 'hunt' | 'record';
 /** The screens before a game, where the scene idles behind the menus. */
-export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal' || phase === 'credits';
+export const inMenus = (phase: Phase) => phase === 'menu' || phase === 'map' || phase === 'save' || phase === 'journal' || phase === 'credits' || phase === 'hunt' || phase === 'record';
 /**
  * What happens when a story scene ends. level: the chosen level starts. map: back to the map. result: the cleared level's results.
  * resume: back into the game that was being played (a scene in the middle of a level, at a boss's door).
@@ -49,6 +53,13 @@ export interface Result {
   level: string | null;
   /** Which of the level's three stars this run earned. */
   stars: boolean[];
+  /** Endless: waves survived, and how many medals this place had before the run. */
+  waves?: number;
+  medals?: number;
+  /** Today's hunt: how many days in a row now, if this day counts. */
+  dayStreak?: number;
+  /** A new rank this run earned. */
+  rank?: string;
 }
 
 /** Seconds as 2:05. */
@@ -103,7 +114,14 @@ interface Store {
   ready: boolean;
   /** Running the flat backup, which has no scenery to wait for. */
   flat: boolean;
+  /** The best endless score anywhere. */
   best: number;
+  /** What is kept of the endless hunts, by place. */
+  hunts: Readonly<Record<string, HuntRecord>>;
+  daily: Daily;
+  /** The endless hunt as it is set up: the place and the zombies. */
+  hunt: HuntChoice;
+  volumes: Readonly<Record<SoundGroup, number>>;
   hud: Hud;
   result: Result | null;
   openMap(): void;
@@ -133,7 +151,13 @@ interface Store {
   setStory(on: boolean): void;
   /** Plays the level chosen on the map: from its saved checkpoint if asked, otherwise from the start. */
   start(fromCheckpoint?: boolean): void;
+  /** Rank, lifetime counts, and how the player types. */
+  openRecord(): void;
+  /** The screen where an endless hunt is set up. */
+  openHunt(): void;
+  setHunt(change: Partial<HuntChoice>): void;
   startEndless(): void;
+  setVolume(group: SoundGroup, level: number): void;
   /** Plays the same thing again, from the checkpoint if asked and there is one. */
   retry(fromCheckpoint?: boolean): void;
   /** After a cleared level: the map, with the next level chosen. */
@@ -143,6 +167,8 @@ interface Store {
   toMenu(): void;
   finish(): void;
   saveCheckpoint(): void;
+  /** A wave of a hunt is over: keeps a medal it earned. True if there was a new one. */
+  saveMedal(): boolean;
   setMode(mode: ModeName): void;
   toggleMute(): void;
   setTouch(touch: boolean): void;
@@ -181,19 +207,18 @@ export function guessQuality(): Quality {
   return cores >= 6 ? 'high' : 'medium';
 }
 
-/** The scenery to show: the story scene's, or else the chosen level's. Endless mode plays there too. */
-export function sceneryOf(s: { levelId: string; phase?: Phase; scene?: { id: string } | null }): SceneryName {
+/** The scenery to show: the story scene's, the endless hunt's, or else the chosen level's. */
+export function sceneryOf(s: { levelId: string; phase?: Phase; scene?: { id: string } | null; endless?: boolean; hunt?: HuntChoice }): SceneryName {
   const scene = s.phase === 'scene' ? sceneById(s.scene?.id) : undefined;
-  return scene?.scenery ?? (levelById(s.levelId) ?? LEVELS[0]!).scenery;
+  return scene?.scenery ?? (levelById(s.hunt && (s.endless || s.phase === 'hunt') ? s.hunt.map : s.levelId) ?? LEVELS[0]!).scenery;
 }
 
 /** The chosen level can start: everything it shows has loaded. */
-export const canStart = (s: { ready: boolean; flat: boolean; sceneryReady: SceneryName | null; levelId: string }) =>
+export const canStart = (s: { ready: boolean; flat: boolean; sceneryReady: SceneryName | null; levelId: string; phase?: Phase; endless?: boolean; hunt?: HuntChoice }) =>
   s.ready && (s.flat || s.sceneryReady === sceneryOf(s));
 
-/** A game of the level (or endless), with the journal pages not yet found set out in their waves. */
-function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint, found: readonly string[] = []) {
-  if (!level) return new GameEngine({ mode, resume });
+/** A game of the level, with the journal pages not yet found set out in their waves. */
+function makeEngine(mode: ModeName, level: LevelDef, resume?: Checkpoint, found: readonly string[] = []) {
   const pages = (storyOf(level.id)?.journal ?? []).filter(p => !found.includes(p.id)).map(({ id, wave, word }) => ({ id, wave, word }));
   return new GameEngine({ mode, plan: { ...level, pages }, resume });
 }
@@ -202,7 +227,7 @@ function makeEngine(mode: ModeName, level: LevelDef | null, resume?: Checkpoint,
 function fromSave(s: SaveData) {
   return {
     mode: s.settings.mode, view: s.settings.view, blood: s.settings.blood, story: s.settings.story,
-    progress: s.progress, best: s.endlessBest, seen: s.story.seen, pages: s.story.pages, choices: s.story.choices,
+    progress: s.progress, best: s.endlessBest, hunts: s.hunts, daily: s.daily, seen: s.story.seen, pages: s.story.pages, choices: s.story.choices,
   };
 }
 const changeSettings = (change: Partial<SaveData['settings']>) =>
@@ -217,12 +242,48 @@ function changeLevel(id: string, change: (r: LevelRecord) => LevelRecord) {
 export const checkpointOf = (s: { levelId: string; progress: Progress }): Checkpoint | null =>
   s.progress[s.levelId]?.checkpoint ?? null;
 
+/** A hunt as it can be played now. Today's hunt is worked out afresh, so it is never yesterday's. */
+const settle = (h: Partial<HuntChoice> | null, progress: Progress): HuntChoice => {
+  if (!h?.day) return validHunt(h, progress);
+  const day = today();
+  return { ...dailyOf(day, progress), own: true, day };
+};
+/** What was there to beat before a hunt: the place's record, or today's best score for today's hunt. */
+const recordFor = ({ hunt, hunts, daily }: Pick<Store, 'hunt' | 'hunts' | 'daily'>): HuntRecord =>
+  hunt.day ? { ...noHunt(), ownBest: daily.day === hunt.day ? daily.best : 0 } : hunts[hunt.map] ?? noHunt();
+
+/** What a place had when each hunt there began. */
+const before = new WeakMap<GameEngine, HuntRecord>();
+
+/** Keeps an endless hunt's score and waves, whether it was lost or given up. */
+function keepHunt(e: GameEngine): void {
+  const { hunt, hunts } = useGame.getState(), old = hunts[hunt.map] ?? noHunt();
+  const score = e.score;
+  if (hunt.day) {
+    const day = hunt.day;
+    local.update(s => ({ ...addDaily(s, day, score, e.cleared >= DAY_WAVES), endlessBest: Math.max(s.endlessBest, score) }));
+    return;
+  }
+  if (score <= (hunt.own ? old.ownBest : old.best) && e.cleared <= (hunt.own ? old.ownWaves : old.waves)) return;
+  local.update(s => {
+    const r = s.hunts[hunt.map] ?? noHunt();
+    return { ...s, endlessBest: Math.max(s.endlessBest, score), hunts: { ...s.hunts, [hunt.map]: hunt.own
+      ? { ...r, ownBest: Math.max(r.ownBest, score), ownWaves: Math.max(r.ownWaves, e.cleared) }
+      : { ...r, best: Math.max(r.best, score), waves: Math.max(r.waves, e.cleared) } } };
+  });
+}
+
 /** Adds a game to the lifetime counts, once, whether it was finished or abandoned. */
 const counted = new WeakSet<GameEngine>();
 function recordRun(e: GameEngine) {
-  if (counted.has(e) || e.strokes === 0) return;
+  if (counted.has(e) || e.strokes === e.resumed.strokes) return;
   counted.add(e);
-  local.update(s => addRun(s, local.device(), { won: e.won, kills: e.kills, letters: e.hits, keystrokes: e.strokes, seconds: e.activeTime, wpm: e.wpm }));
+  // What came with the checkpoint was counted when that game ended.
+  const had = e.resumed;
+  local.update(s => addRun(s, local.device(), {
+    won: e.won, kills: e.kills - had.kills, letters: e.hits - had.hits, keystrokes: e.strokes - had.strokes, seconds: e.activeTime - had.activeTime,
+    wpm: e.wpm, day: today(), keys: e.letters,
+  }));
 }
 
 const firstQuality = storage.quality(), firstMuted = storage.muted();
@@ -230,6 +291,8 @@ const first = fromSave(local.get());
 const firstLevel = currentLevel(first.progress);
 const firstMode = first.mode;
 setMuted(firstMuted);
+const firstVolumes = storage.volumes();
+setVolumes(firstVolumes);
 
 export const useGame = create<Store>((set, get) => ({
   phase: 'menu',
@@ -254,6 +317,10 @@ export const useGame = create<Store>((set, get) => ({
   ready: false,
   flat: false,
   best: first.best,
+  hunts: first.hunts,
+  daily: first.daily,
+  hunt: validHunt(storage.hunt(), first.progress),
+  volumes: firstVolumes,
   hud: hudOf(makeEngine(firstMode, firstLevel)),
   result: null,
 
@@ -326,9 +393,33 @@ export const useGame = create<Store>((set, get) => ({
     if (scene) get().playScene(scene, 'level');
     else launch(fromCheckpoint);
   },
+  openRecord() { set({ phase: 'record' }); },
+  openHunt() {
+    // Giving up a hunt keeps what it scored; the field is cleared behind the screen.
+    leaveHunt();
+    const hunt = settle(get().hunt, get().progress), engine = new GameEngine({ mode: get().mode, plan: planOf(hunt) });
+    set({ phase: 'hunt', endless: false, hunt, engine, hud: hudOf(engine), result: null });
+  },
+  setHunt(change) {
+    // Today's hunt is not a choice to remember: after it, the player's own setup is back.
+    const old = get().hunt.day ? storage.hunt() : get().hunt, hunt = settle(change.day ? change : { ...old, ...change }, get().progress);
+    if (!hunt.day) storage.saveHunt(hunt);
+    // The field behind the screen is this hunt's, so its zombies are got ready while the player chooses.
+    set({ hunt, engine: new GameEngine({ mode: get().mode, plan: planOf(hunt) }) });
+  },
+  setVolume(group, level) {
+    const volumes = { ...get().volumes, [group]: Math.min(1, Math.max(0, level)) };
+    storage.saveVolumes(volumes);
+    setVolumes(volumes);
+    set({ volumes });
+  },
   startEndless() {
     wakeAudio();
-    const engine = makeEngine(get().mode, null);
+    // Midnight passed since it was set up: show the new day's hunt first.
+    if (get().hunt.day && get().hunt.day !== today()) { get().openHunt(); return; }
+    const engine = new GameEngine({ mode: get().mode, plan: planOf(get().hunt) });
+    before.set(engine, recordFor(get()));
+    engine.getReady(CONFIG.getReady);
     set({ phase: 'playing', endless: true, engine, hud: hudOf(engine), result: null });
   },
   retry(fromCheckpoint = false) {
@@ -354,19 +445,23 @@ export const useGame = create<Store>((set, get) => ({
     set({ phase: 'playing' });
   },
   toMenu() {
+    leaveHunt();
     if (get().phase === 'paused') recordRun(get().engine);
     const engine = makeEngine(get().mode, levelById(get().levelId)!);
     set({ phase: 'menu', endless: false, engine, hud: hudOf(engine), result: null });
   },
   finish() {
-    const { engine: e, best, endless, levelId, progress } = get();
+    const { engine: e, endless, levelId, progress, hunt } = get();
     get().syncHud();
+    const oldRank = rankOf(totals(local.get()).kills).number;
     recordRun(e);
-    const base = { score: e.score, wpm: e.wpm, accuracy: e.accuracy, kills: e.kills, streak: e.bestStreak, wave: e.wave, won: e.won };
+    const now = rankOf(totals(local.get()).kills), rank = now.number > oldRank ? now.rank.title : undefined;
+    const base = { score: e.score, wpm: e.wpm, accuracy: e.accuracy, kills: e.kills, streak: e.bestStreak, wave: e.wave, won: e.won, rank };
     if (endless) {
-      const record = e.score > best;
-      if (record) local.update(s => ({ ...s, endlessBest: Math.max(s.endlessBest, e.score) }));
-      set({ phase: 'over', result: { ...base, record, level: null, stars: [] } });
+      // Medals are kept the moment they are earned (saveMedal), so it is measured against what was there before the hunt.
+      const was = before.get(e) ?? recordFor(get()), medals = hunt.own ? 3 : medalsOf(was), record = e.score > (hunt.own ? was.ownBest : was.best);
+      keepHunt(e);
+      set({ phase: 'over', result: { ...base, record, level: null, stars: [], waves: e.cleared, medals, dayStreak: hunt.day && e.cleared >= DAY_WAVES ? streakOf(get().daily, hunt.day) : undefined } });
       return;
     }
     const level = levelById(levelId)!, old = progress[levelId];
@@ -384,6 +479,13 @@ export const useGame = create<Store>((set, get) => ({
     // One that ends on a choice is asked even with the story off.
     const after = e.won ? storyOf(levelId)?.after : undefined;
     if (after && (get().story || after.choice)) get().playScene(after.id, 'result', { atChoice: !get().story });
+  },
+  saveMedal() {
+    const { endless, engine, hunts, hunt } = get();
+    if (endless && hunt.day && engine.cleared === DAY_WAVES && !get().daily.days.includes(hunt.day)) { keepHunt(engine); return true; }
+    if (!endless || hunt.own || medalsFor(engine.cleared) <= medalsOf(hunts[hunt.map])) return false;
+    keepHunt(engine);
+    return true;
   },
   saveCheckpoint() {
     const { endless, engine, levelId } = get();
@@ -418,6 +520,19 @@ export const useGame = create<Store>((set, get) => ({
   setReady(flat = false) { if (!get().ready || flat !== get().flat) set({ ready: true, flat }); },
   setSceneryReady(name) { if (get().sceneryReady !== name) set({ sceneryReady: name }); },
 }));
+
+/** The medal the waves just survived earned, if the place did not have it when the hunt began. */
+export function newMedal(engine: GameEngine): typeof MEDALS[number] | undefined {
+  const { endless, hunt } = useGame.getState(), i = MEDALS.findIndex(m => m.waves === engine.cleared);
+  return endless && !hunt.own && i >= medalsOf(before.get(engine)) ? MEDALS[i] : undefined;
+}
+/** An endless hunt given up from the pause screen still counts. */
+function leaveHunt() {
+  const { phase, endless, engine } = useGame.getState();
+  if (phase !== 'paused' || !endless) return;
+  recordRun(engine);
+  keepHunt(engine);
+}
 
 /** Plays the scene that follows the one on screen, or leaves the story if there is none. */
 function followOn(next: Scene | undefined) {
@@ -485,6 +600,8 @@ local.listen((save, source) => {
   const update: Partial<Store> = fromSave(save);
   // The chosen level may now be locked (after erasing) or cleared (progress from another device).
   if (source === 'reset' || source === 'code') update.levelId = currentLevel(save.progress).id;
+  // Places and zombies may have opened, or been locked again by erasing.
+  update.hunt = settle(source === 'reset' ? null : useGame.getState().hunt, save.progress);
   useGame.setState(update);
 });
 

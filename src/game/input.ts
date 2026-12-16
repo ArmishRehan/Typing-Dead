@@ -32,7 +32,7 @@ export function attachInput(): () => void {
     const game = useGame.getState();
     if (e.key === 'Escape') {
       if (e.repeat) return;
-      if (game.phase === 'save') { game.toMenu(); return; }
+      if (game.phase === 'save' || game.phase === 'hunt' || game.phase === 'record') { game.toMenu(); return; }
       if (game.phase === 'journal') { game.openMap(); return; }
       if (game.phase === 'scene') { game.skipScene(); return; }
       if (game.phase === 'paused') game.resume(); else game.pause();

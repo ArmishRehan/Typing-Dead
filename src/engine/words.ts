@@ -14,6 +14,16 @@ export const PHRASES: readonly string[] = [
   'all is well', 'keep it on',
 ];
 
+/**
+ * What a giant says in an endless hunt: a whole sentence off the broadcast, a word at a time. While it is on the field no
+ * other word may start, or be started by, any word of it (GameEngine.clashes).
+ */
+export const SENTENCES: readonly string[] = [
+  'stay indoors and do not open the door', 'keep listening until we tell you to stop', 'there is nothing outside to be afraid of',
+  'your family is already on the way home', 'do not answer anyone who knocks tonight', 'the lights will come back in the morning',
+  'nobody needs to leave the house again', 'sit down and turn the volume up',
+];
+
 export const WORDS: Record<PoolName, readonly string[]> = {
   short: list(`
     axe bat bite bone claw cold crow dark dawn dead door dusk fang fear fire fog gate gore

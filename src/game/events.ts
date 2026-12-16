@@ -44,6 +44,8 @@ export function connectEvents(engine: GameEngine): () => void {
       useGame.getState().finish();
       return;
     }
+    if (e.type === 'cleared') { if (useGame.getState().saveMedal()) sound.medal(); else sound.cleared(); return; }
+    if (e.type === 'bite' && e.blocked) { sound.blocked(); return; }
     if (e.type === 'checkpoint') useGame.getState().saveCheckpoint();
     if (e.type === 'page') useGame.getState().findPage(e.id);
     if (e.type === 'kill') { if (glass && e.bullet.zombie.kind.boss) { if (engine.bossDown) glassSound.shatter(); else glassSound.crack(); } }
@@ -52,7 +54,7 @@ export function connectEvents(engine: GameEngine): () => void {
     else if (e.type !== 'phraseHit' && !(glass && e.type === 'bossDown')) sound[e.type]();
     if (e.type === 'blast') navigator.vibrate?.(200);
     if (e.type === 'bite' || e.type === 'survivorShot' || e.type === 'bossRead') navigator.vibrate?.(120);
-    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'boss' || e.type === 'bossRead' || e.type === 'bossDown') useGame.getState().syncHud();
+    if (e.type === 'shot' || e.type === 'bite' || e.type === 'miss' || e.type === 'saved' || e.type === 'survivorShot' || e.type === 'perk' || e.type === 'giantDown' || e.type === 'revived' || e.type === 'boss' || e.type === 'bossRead' || e.type === 'bossDown') useGame.getState().syncHud();
   });
   return () => { clearInterval(chant); clearInterval(pulse); if (chanting) quiet(); stop(); };
 }
